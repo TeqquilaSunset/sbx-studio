@@ -39,11 +39,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import os
 import re
 import shutil
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -64,7 +66,6 @@ from sbx_studio.distribution.operations import (
 )
 from sbx_studio.distribution.passport import (
     checksum_path_for,
-    file_sha256,
     passport_path_for,
     write_checksum,
     write_passport,
@@ -169,6 +170,18 @@ _CHECK_STATUS: dict[str, StepStatus] = {
     "requires_auth": StepStatus.FAILED,
     "failed": StepStatus.FAILED,
 }
+#: Окно скользящей скорости прогресса передачи (последние байты), секунды.
+PROGRESS_WINDOW_SECONDS = 5.0
+#: Порог простоя передачи: после него прогресс помечается «стоит», секунды.
+PUBLISH_STALL_SECONDS = 10.0
+#: Период проверки простоя передачи, секунды.
+PUBLISH_WATCH_SECONDS = 0.5
+#: Период опроса размера собираемого тара, секунды.
+PREPARE_POLL_SECONDS = 0.2
+#: Период событий прогресса при расчёте суммы тара, секунды.
+HASH_PROGRESS_SECONDS = 0.1
+#: Размер блока чтения тара при расчёте суммы, байты (1 МиБ).
+HASH_CHUNK_BYTES = 1024 * 1024
 
 
 class CatalogItem(CamelModel):
@@ -241,6 +254,129 @@ class _CheckStep:
         self.params = params
         self.hint = hint
         self.error = error
+
+
+class _RateWindow:
+    """Скользящая скорость по байтам за последние `window` секунд."""
+
+    __slots__ = ("_samples", "_window")
+
+    def __init__(self, window: float | None = None) -> None:
+        self._window = PROGRESS_WINDOW_SECONDS if window is None else window
+        self._samples: deque[tuple[float, int]] = deque()
+
+    def add(self, now: float, done: int) -> float | None:
+        """Добавляет отсчёт `(время, байты)` и возвращает скорость по окну."""
+        self._samples.append((now, done))
+        cutoff = now - self._window
+        while len(self._samples) > 1 and self._samples[0][0] < cutoff:
+            self._samples.popleft()
+        if len(self._samples) < 2:
+            return None
+        base_time, base_done = self._samples[0]
+        moved = done - base_done
+        if moved <= 0:
+            return None
+        span = now - base_time
+        if span <= 0:
+            return 0.0
+        return moved / span
+
+
+class _UploadProgress:
+    """Прогресс байтов шага публикации: скользящая скорость, простой и его снятие."""
+
+    def __init__(
+        self,
+        ctx: OperationContext,
+        *,
+        step_id: str | None = None,
+        title: Localized | None = None,
+        subject: str = "upload",
+        stall_seconds: float | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._step_id = step_id
+        self._title = title
+        self._subject = subject
+        self._stall_seconds = PUBLISH_STALL_SECONDS if stall_seconds is None else stall_seconds
+        self._window = _RateWindow()
+        self._done = 0
+        self._total: int | None = None
+        self._last_done: int | None = None
+        self._last_change = time.monotonic()
+        self._stalled = False
+        self._closed = False
+        self._window.add(self._last_change, 0)
+        self._watcher: asyncio.Task[None] | None = None
+        self._logs: set[asyncio.Task[None]] = set()
+        if step_id is not None and title is not None:
+            self._watcher = asyncio.get_running_loop().create_task(self._watch())
+
+    def __call__(self, done: int, total: int | None) -> None:
+        self._report(done, total)
+
+    def report_download(self, progress: DownloadProgress) -> None:
+        self._report(progress.done, progress.total)
+
+    async def close(self) -> None:
+        self._closed = True
+        if self._watcher is not None:
+            self._watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._watcher
+            self._watcher = None
+        if self._logs:
+            await asyncio.gather(*self._logs, return_exceptions=True)
+
+    def _report(self, done: int, total: int | None) -> None:
+        now = time.monotonic()
+        self._done = done
+        if total is not None:
+            self._total = total
+        increased = self._last_done is None or done > self._last_done
+        if increased:
+            self._last_done = done
+            self._last_change = now
+        rate = self._window.add(now, done)
+        if increased and self._stalled:
+            self._stalled = False
+            self._set_stalled_detail(False)
+            self._spawn_log(f"{self._subject} resumed")
+        self._ctx.progress(done, self._total, unit="bytes", rate=rate)
+
+    async def _watch(self) -> None:
+        interval = min(PUBLISH_WATCH_SECONDS, max(self._stall_seconds / 4, 0.01))
+        while True:
+            await asyncio.sleep(interval)
+            if self._closed:
+                return
+            if self._stalled:
+                continue
+            if time.monotonic() - self._last_change < self._stall_seconds:
+                continue
+            self._stalled = True
+            self._ctx.progress(self._done, self._total, unit="bytes", rate=0.0)
+            self._set_stalled_detail(True)
+            await self._ctx.log(
+                f"{self._subject} stalled: no data for {self._stall_seconds:g} s",
+                level=LogLevel.WARNING,
+            )
+
+    def _set_stalled_detail(self, stalled: bool) -> None:
+        if self._step_id is None or self._title is None:
+            return
+        detail: Params = {"stalled": True} if stalled else {}
+        self._ctx.step(self._step_id, self._title, StepStatus.RUNNING, detail=detail)
+
+    def _spawn_log(self, text: str) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(self._ctx.log(text))
+        self._logs.add(task)
+        task.add_done_callback(self._logs.discard)
 
 
 class RegistryOperations:
@@ -696,15 +832,14 @@ class RegistryOperations:
         return bound.root / ".studio" / "images" / image_id / "kit"
 
     @staticmethod
-    def _oci_progress(ctx: OperationContext) -> Callable[[int, int | None], None]:
-        started = time.monotonic()
-
-        def report(done: int, total: int | None) -> None:
-            elapsed = time.monotonic() - started
-            rate = done / elapsed if elapsed > 0 else 0.0
-            ctx.progress(done, total, unit="bytes", rate=rate)
-
-        return report
+    def _oci_progress(
+        ctx: OperationContext,
+        *,
+        step_id: str | None = None,
+        title: Localized | None = None,
+        subject: str = "upload",
+    ) -> _UploadProgress:
+        return _UploadProgress(ctx, step_id=step_id, title=title, subject=subject)
 
     @staticmethod
     def _file_progress(ctx: OperationContext) -> Callable[[DownloadProgress], None]:
@@ -805,22 +940,33 @@ async def run_publish(
                         )
                     )
                 await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
+                ctx.progress(0, None, unit="bytes")
                 sandbox = export_sandbox_name(image, ctx.op_id)
-                await save_sandbox_to_tar(
-                    ctx,
-                    sbx,
-                    name=image,
-                    version=version,
-                    expected_reference=template_ref,
-                    tar_path=temp_tar,
-                    sandbox=sandbox,
-                )
+                async with _poll_tar_bytes(ctx, temp_tar):
+                    await save_sandbox_to_tar(
+                        ctx,
+                        sbx,
+                        name=image,
+                        version=version,
+                        expected_reference=template_ref,
+                        tar_path=temp_tar,
+                        sandbox=sandbox,
+                    )
                 await checkpoint(ctx)
-                hashing_started = time.monotonic()
-                digest = await asyncio.to_thread(file_sha256, temp_tar)
-                hashing_seconds = round(time.monotonic() - hashing_started, 1)
                 try:
                     size = await asyncio.to_thread(lambda: temp_tar.stat().st_size)
+                except OSError as error:
+                    raise CodeError(
+                        ErrorBody(
+                            code="store.transfer_failed",
+                            params={"operation": "prepare"},
+                            technical=f"cannot stat release tar: {type(error).__name__}",
+                        )
+                    ) from error
+                hashing_started = time.monotonic()
+                digest = await _hash_tar_with_progress(ctx, temp_tar, size)
+                hashing_seconds = round(time.monotonic() - hashing_started, 1)
+                try:
                     await asyncio.to_thread(write_checksum, temp_checksum, digest, tar_path.name)
                 except OSError as error:
                     raise CodeError(
@@ -906,31 +1052,40 @@ async def run_publish(
                     exists = await service._release_exists(client, model, image, version)
                     if exists:
                         raise _tag_exists(image, version)
-                if model.kind == "oci":
-                    oci_result = await client.publish(
-                        temp_tar,
-                        image,
-                        version,
-                        progress=service._oci_progress(ctx),
-                        is_cancelled=ctx.cancel.is_set,
-                        passport=passport,
-                    )
-                    reference = str(oci_result.url)
-                    digest_value = str(oci_result.digest)
-                    size_value = int(oci_result.size)
-                else:
-                    file_result = await client.publish(
-                        image,
-                        version,
-                        temp_tar,
-                        manifest_json_for_passport(passport),
-                        progress=service._file_progress(ctx),
-                        is_cancelled=ctx.cancel.is_set,
-                        overwrite=replace,
-                    )
-                    reference = str(file_result.url)
-                    digest_value = str(file_result.sha256)
-                    size_value = int(file_result.size)
+                upload_progress = service._oci_progress(
+                    ctx,
+                    step_id="upload",
+                    title=_title(_PUBLISH_STEPS["upload"]),
+                    subject=f"upload {image}:{version}",
+                )
+                try:
+                    if model.kind == "oci":
+                        oci_result = await client.publish(
+                            temp_tar,
+                            image,
+                            version,
+                            progress=upload_progress,
+                            is_cancelled=ctx.cancel.is_set,
+                            passport=passport,
+                        )
+                        reference = str(oci_result.url)
+                        digest_value = str(oci_result.digest)
+                        size_value = int(oci_result.size)
+                    else:
+                        file_result = await client.publish(
+                            image,
+                            version,
+                            temp_tar,
+                            manifest_json_for_passport(passport),
+                            progress=upload_progress.report_download,
+                            is_cancelled=ctx.cancel.is_set,
+                            overwrite=replace,
+                        )
+                        reference = str(file_result.url)
+                        digest_value = str(file_result.sha256)
+                        size_value = int(file_result.size)
+                finally:
+                    await upload_progress.close()
                 await _commit_published_files(
                     temp_tar,
                     temp_checksum,
@@ -1378,6 +1533,65 @@ async def run_fetch(
             )
     finally:
         await asyncio.to_thread(shutil.rmtree, workdir, ignore_errors=True)
+
+
+# --- подготовка тара и проверка публикации ---------------------------------
+
+
+@asynccontextmanager
+async def _poll_tar_bytes(ctx: OperationContext, path: Path) -> AsyncIterator[None]:
+    """Сообщает о росте собираемого тара, пока внешняя команда пишет файл."""
+    window = _RateWindow()
+    last = -1
+
+    async def poll() -> None:
+        nonlocal last
+        while True:
+            try:
+                size = (await asyncio.to_thread(path.stat)).st_size
+            except OSError:
+                size = 0
+            if size != last:
+                last = size
+                rate = window.add(time.monotonic(), size)
+                ctx.progress(size, None, unit="bytes", rate=rate)
+            await asyncio.sleep(PREPARE_POLL_SECONDS)
+
+    task = asyncio.create_task(poll())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def _hash_tar_with_progress(ctx: OperationContext, path: Path, size: int) -> str:
+    """Считает sha256 тара блоками, сообщая прогресс в байтах и скользящую скорость."""
+    hasher = hashlib.sha256()
+    window = _RateWindow()
+    done = 0
+    last_emit = 0.0
+    ctx.progress(0, size, unit="bytes")
+    handle = await asyncio.to_thread(path.open, "rb")
+    try:
+        while True:
+            await checkpoint(ctx)
+            block = await asyncio.to_thread(handle.read, HASH_CHUNK_BYTES)
+            if not block:
+                break
+            hasher.update(block)
+            done += len(block)
+            now = time.monotonic()
+            if now - last_emit >= HASH_PROGRESS_SECONDS:
+                last_emit = now
+                ctx.progress(done, size, unit="bytes", rate=window.add(now, done))
+    finally:
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(handle.close)
+    digest = hasher.hexdigest()
+    ctx.progress(done, size, unit="bytes", rate=window.add(time.monotonic(), done))
+    return digest
 
 
 # --- проверка публикации и импорта ------------------------------------------

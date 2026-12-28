@@ -15,6 +15,7 @@ import pytest
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.registry import operations as operations_module
 from sbx_studio.registry.files import FileStoreClient
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
@@ -196,6 +197,8 @@ class FakeOciStore:
         self.publish_error: BaseException | None = None
         self.publish_digest = "sha256:" + "a" * 64
         self.publish_size = 64
+        self.publish_paused: asyncio.Event | None = None
+        self.publish_release: asyncio.Event | None = None
         self.manifest_calls: list[tuple[str, str]] = []
         self.manifest_digest: str | None = None
         self.fetch_bytes: bytes = b""
@@ -241,6 +244,10 @@ class FakeOciStore:
             raise self.publish_error
         if progress is not None:
             progress(0, self.publish_size)
+        if self.publish_paused is not None and self.publish_release is not None:
+            self.publish_paused.set()
+            await self.publish_release.wait()
+        if progress is not None:
             progress(self.publish_size, self.publish_size)
         return PublishResult(
             image=image,
@@ -972,6 +979,15 @@ async def _wait_event(event: Any, timeout: float = 4.0) -> None:
     raise AssertionError("event was not set in time")
 
 
+async def _wait_until(predicate: Any, timeout: float = 4.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while asyncio.get_running_loop().time() < deadline:
+        if predicate():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition was not met in time")
+
+
 async def test_fetch_oci_verifies_and_creates_image(tmp_path: Path) -> None:
     sbx = StubClient()
     sbx.load_adds_template = template("docker.io/library/dotnet10", "1.0.0", "sha256:loaded")
@@ -1619,6 +1635,82 @@ async def test_publish_file_index_entry_without_files_is_restored(tmp_path: Path
         assert restored["releases"][0]["sha256"] == hashlib.sha256(b"tar-payload").hexdigest()
     finally:
         await http.aclose()
+
+
+async def test_publish_prepare_reports_byte_progress(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    payload = b"tar-payload"
+    sbx.template_save_content = payload
+    client = FakeOciStore()
+    client.publish_size = 42
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    progress_events: list[dict[str, Any]] = []
+    for envelope in engine.bus.events_for_op(operation.id):
+        if envelope.kind != "op.updated":
+            continue
+        current = envelope.data.get("operation")
+        if not isinstance(current, dict):
+            continue
+        progress = current.get("progress")
+        if isinstance(progress, dict):
+            progress_events.append(cast(dict[str, Any], progress))
+    prepare_progress = [
+        item
+        for item in progress_events
+        if item.get("unit") == "bytes" and item.get("total") == len(payload)
+    ]
+    assert prepare_progress
+    assert prepare_progress[-1]["done"] == len(payload)
+
+
+async def test_publish_upload_reports_stalled_and_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(operations_module, "PUBLISH_STALL_SECONDS", 0.05)
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_size = 42
+    client.publish_paused = asyncio.Event()
+    client.publish_release = asyncio.Event()
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    await _wait_event(client.publish_paused)
+
+    def upload_step() -> Any:
+        current = engine.get(operation.id)
+        assert current is not None
+        return next(step for step in current.steps if step.id == "upload")
+
+    await _wait_until(lambda: upload_step().detail.get("stalled") is True)
+    assert upload_step().detail == {"stalled": True}
+    state = engine.get(operation.id)
+    assert state is not None and state.progress is not None
+    assert state.progress.rate == 0.0
+
+    client.publish_release.set()
+    await _wait_until(lambda: not upload_step().detail.get("stalled"))
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    log = engine.logs.read_text(operation.id)
+    assert "stalled: no data for" in log
+    assert "resumed" in log
 
 
 __all__ = ["Factory", "FakeFileStore", "FakeOciStore"]
