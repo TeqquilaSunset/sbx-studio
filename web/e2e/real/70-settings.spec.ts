@@ -35,8 +35,7 @@ test('тема применяется без перезагрузки, язык 
 test('порт сохраняется в настройках ядра', async ({ page }) => {
   await page.goto('/settings')
   const section = page.getByRole('region', { name: new RegExp(t('server')) })
-  // У поля порта 0.1 нет подписи в смысле accessible name (textbox в регионе)
-  const portInput = section.getByRole('textbox')
+  const portInput = section.getByLabel(t('port'))
   await expect(portInput).toBeVisible()
   const save = page.getByRole('button', { name: t('save') })
   await portInput.fill('5191')
@@ -45,10 +44,12 @@ test('порт сохраняется в настройках ядра', async (
   await expect(portInput).toHaveValue('5191')
   await expect(save).toBeDisabled()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // Возвращаем автоматический выбор порта
+  // Возвращаем автоматический выбор порта: «0» показывается как «авто»
   await portInput.fill('0')
+  await expect(portInput).toHaveValue('')
   await save.click()
-  await expect(portInput).toHaveValue('0')
+  await expect(portInput).toHaveValue('')
+  await expect(portInput).toHaveAttribute('placeholder', 'авто')
   await expect(save).toBeDisabled()
 })
 

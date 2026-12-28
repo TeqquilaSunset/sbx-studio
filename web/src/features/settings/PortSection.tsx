@@ -24,6 +24,11 @@ function shownPort(port: number): string {
   return port === 0 ? '' : String(port)
 }
 
+/** Ввод «0» — тоже автоматический порт: поле очищается, видна подсказка «авто» */
+function normalizeDraft(text: string): string {
+  return text.trim() === '0' ? '' : text
+}
+
 export function PortSection({ settings }: { settings: Settings }) {
   const { t } = useTranslation('settings')
   const update = useUpdateSettings()
@@ -46,11 +51,11 @@ export function PortSection({ settings }: { settings: Settings }) {
   }
 
   const titleId = 'settings-server-title'
-  const normalized = draft.trim() === '' ? '0' : draft.trim()
-  const dirty = normalized !== String(settings.serverPort)
+  const parsedPort = draft.trim() === '' ? 0 : parsePort(draft.trim())
+  const dirty = parsedPort === null || parsedPort !== settings.serverPort
 
   const save = async () => {
-    const port = draft.trim() === '' ? 0 : parsePort(draft.trim())
+    const port = parsedPort
     if (port === null) {
       setInvalid(true)
       return
@@ -92,7 +97,7 @@ export function PortSection({ settings }: { settings: Settings }) {
             aria-invalid={invalid || undefined}
             autoComplete="off"
             onChange={(event) => {
-              setDraft(event.target.value)
+              setDraft(normalizeDraft(event.target.value))
               setEdited(true)
               setInvalid(false)
             }}
