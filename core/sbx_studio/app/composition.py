@@ -596,7 +596,7 @@ def compose(
     pty = build_pty_part(client, publish=bridge.publish)
 
     # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
-    volumes = build_volumes_part(client)
+    volumes = build_volumes_part(client, engine=engine)
 
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     # Служба входящих разрешений (T-3.2.1) — источник «Доктора» и опроса

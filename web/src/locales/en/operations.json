@@ -418,5 +418,9 @@
   "step.mcp.verify": "Verifying the result",
   "step.mcp_auth.start": "Starting the authorization",
   "step.mcp_auth.wait": "Waiting for sign-in",
-  "step.mcp_auth.verify": "Checking the authorization state"
+  "step.mcp_auth.verify": "Checking the authorization state",
+  "op.volume.remove": "Removing volume {{name}}",
+  "step.volume.check": "Checking the volume",
+  "step.volume.remove": "Removing the volume",
+  "step.volume.verify": "Verifying removal"
 }

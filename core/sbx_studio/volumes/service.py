@@ -8,8 +8,8 @@
 перечитывается: том остался — ``volume.remove_failed``.
 
 Удаление как операция ``system.volume_remove`` подаётся методом
-``submit_remove``; тип операции регистрирует оркестратор (реестр ``ops/types.py``),
-служба получает необязательный движок операций.
+``submit_remove``; тип зарегистрирован в ``ops/types.py``, обработчик — в
+``volumes/operations.py``, обработчику передаётся движок операций.
 
 Поля ``VolumeView`` — модели API (camelCase): ``sandbox`` — имя песочницы тома,
 ``sandboxExists`` — песочница с этим именем есть в списке песочниц (включая
@@ -115,7 +115,7 @@ class VolumeService:
         self.ensure_removed(name)
 
     def submit_remove(self, name: str) -> Operation:
-        """Подать операцию ``system.volume_remove`` (тип регистрирует оркестратор)."""
+        """Подать операцию ``system.volume_remove``; проверки — до подачи и в шаге ``check``."""
         self.require_client()
         engine = self._engine
         if engine is None:

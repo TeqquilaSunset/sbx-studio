@@ -418,5 +418,9 @@
   "step.mcp.verify": "Проверка результата",
   "step.mcp_auth.start": "Запуск авторизации",
   "step.mcp_auth.wait": "Ожидание входа",
-  "step.mcp_auth.verify": "Проверка состояния авторизации"
+  "step.mcp_auth.verify": "Проверка состояния авторизации",
+  "op.volume.remove": "Удаление тома {{name}}",
+  "step.volume.check": "Проверка тома",
+  "step.volume.remove": "Удаление тома",
+  "step.volume.verify": "Проверка удаления"
 }

@@ -1,10 +1,11 @@
 """Маршруты постоянных томов: список, карточка и удаление (FR-VOL-01…03).
 
 Тонкий слой над службой ``volumes.service``: вызовы CLI уходят в поток, модели
-отдаются в camelCase. Без клиента ``sbx`` — 503 ``system.no_sbx``; неизвестный
-том — 404 ``volume.not_found``; песочница существует или том используется —
-409 ``volume.in_use``; том остался после команды — 409 ``volume.remove_failed``.
-Бизнес-логики в модуле нет.
+отдаются в camelCase. Удаление — операция ``system.volume_remove``: проверка до
+подачи отдаёт прежние коды (неизвестный том — 404 ``volume.not_found``;
+песочница существует или том используется — 409 ``volume.in_use``), успех —
+202 с операцией. Без клиента ``sbx`` — 503 ``system.no_sbx``, в демо-режиме —
+409 ``system.demo``. Бизнес-логики в модуле нет.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from collections.abc import Callable
 
 from fastapi import APIRouter, Query
 
+from sbx_studio.api.deps import StateDep
 from sbx_studio.api.errors import ApiError
+from sbx_studio.ops.models import Operation
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.volumes.service import VolumeService, VolumeView
 
@@ -58,9 +61,17 @@ def build_volumes_router(service: VolumeService) -> APIRouter:
     async def read_volume(name: str) -> VolumeView:
         return await asyncio.to_thread(_call, lambda: service.read(name))
 
-    @router.delete("/volumes/{name}", status_code=204)
-    async def delete_volume(name: str) -> None:
-        await asyncio.to_thread(_call, lambda: service.remove(name))
+    @router.delete("/volumes/{name}", status_code=202, response_model=Operation)
+    async def delete_volume(name: str, state: StateDep) -> Operation:
+        if state.demo:
+            raise ApiError(
+                409,
+                "system.demo",
+                params={"action": "remove_volume"},
+                technical="volumes action remove_volume is unavailable in demo mode",
+            )
+        await asyncio.to_thread(_call, lambda: service.check_removable(name))
+        return _call(lambda: service.submit_remove(name))
 
     return router
 
