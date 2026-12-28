@@ -74,6 +74,35 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {}
 }
 
+// jsdom не считает раскладку: getClientRects у видимого элемента пуст.
+// Помощник фокуса отсекает элементы нулевого размера, поэтому элементам,
+// не скрытым разметкой или вычисленным стилем, даём ненулевой прямоугольник.
+HTMLElement.prototype.getClientRects = function getClientRects(): DOMRectList {
+  const style = window.getComputedStyle(this)
+  if (
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    style.visibility === 'collapse' ||
+    this.closest('[hidden], [inert]') !== null
+  ) {
+    return [] as unknown as DOMRectList
+  }
+  const rect = {
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+    top: 0,
+    left: 0,
+    right: 10,
+    bottom: 10,
+    toJSON() {
+      return {}
+    },
+  }
+  return [rect] as unknown as DOMRectList
+}
+
 // Прокручивается область содержания каркаса (6.3): маршрутизатор при
 // переходе сбрасывает её вызовом element.scrollTo — в jsdom его нет
 if (typeof Element.prototype.scrollTo !== 'function') {
