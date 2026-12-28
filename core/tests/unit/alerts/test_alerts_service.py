@@ -554,7 +554,7 @@ def test_certificate_alerts_only_expiring_and_expired(harness: Harness) -> None:
             "severity": "warn",
             "message": {
                 "code": "alert.certificate_expiring",
-                "params": {"file": "b-soon.pem", "days": 12},
+                "params": {"file": "b-soon.pem", "count": 12},
             },
             "action": {
                 "code": "alert.action.open_certificates",

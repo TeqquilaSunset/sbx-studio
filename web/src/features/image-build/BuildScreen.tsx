@@ -72,7 +72,7 @@ function ImageNotFound() {
       hint={t('notFound.hint')}
       action={
         <Button asChild variant="secondary">
-          <Link to="/images">{t('notFound.toList')}</Link>
+          <Link to="/images">{t('ui:formBar.back')}</Link>
         </Button>
       }
     />

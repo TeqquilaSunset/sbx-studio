@@ -196,7 +196,7 @@ describe('VolumesSection', () => {
       await screen.findByText('sbx-vol-dotnet10-nuget-4f2a9c1e'),
     ).toBeInTheDocument()
     expect(screen.getByText('/home/agent/.nuget/packages')).toBeInTheDocument()
-    expect(screen.getByText('2g')).toBeInTheDocument()
+    expect(screen.getByText(/2\sГБ/)).toBeInTheDocument()
     expect(screen.getByText('смонтирован')).toBeInTheDocument()
     expect(screen.getByText('не смонтирован')).toBeInTheDocument()
     expect(screen.getByText('используется')).toBeInTheDocument()
@@ -219,7 +219,7 @@ describe('VolumesSection', () => {
       }),
     )
     const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
-    expect(within(dialog).getByText('2g')).toBeInTheDocument()
+    expect(within(dialog).getByText(/2\sГБ/)).toBeInTheDocument()
     expect(within(dialog).getByText('0755')).toBeInTheDocument()
     expect(
       within(dialog).getByText('Смонтирован').nextElementSibling,

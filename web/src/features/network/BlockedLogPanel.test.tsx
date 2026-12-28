@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -434,6 +434,74 @@ describe('BlockedLogPanel — действия из журнала', () => {
     expect(
       await screen.findByText(/Хост example\.com:443 снова виден в журнале/),
     ).toBeInTheDocument()
+  })
+
+  it('уведомление о скрытом хосте закрывается кнопкой', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const patch = vi
+      .spyOn(api, 'patchSettings')
+      .mockResolvedValue(settings({ hiddenHosts: ['example.com:443'] }))
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Скрыть хост всегда',
+      }),
+    )
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({
+        hiddenHosts: ['example.com:443'],
+      }),
+    )
+    const notice = await screen.findByText(
+      /Хост example\.com:443 скрыт в журнале/,
+    )
+    const box = notice.closest('[role="status"]')
+    if (!box) throw new Error('no notice')
+    await user.click(
+      within(box as HTMLElement).getByRole('button', { name: 'Закрыть' }),
+    )
+    expect(
+      screen.queryByText(/Хост example\.com:443 скрыт в журнале/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('уведомление о скрытом хосте гаснет само через 8 секунд', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+      shouldAdvanceTime: true,
+    })
+    try {
+      const user = userEvent.setup({
+        advanceTimers: vi.advanceTimersByTime,
+      })
+      mockBase()
+      vi.spyOn(api, 'patchSettings').mockResolvedValue(
+        settings({ hiddenHosts: ['example.com:443'] }),
+      )
+      renderPanel()
+
+      const row = (await screen.findByText('example.com:443')).closest('tr')
+      await user.click(
+        within(row as HTMLElement).getByRole('button', {
+          name: 'Скрыть хост всегда',
+        }),
+      )
+      expect(
+        await screen.findByText(/Хост example\.com:443 скрыт в журнале/),
+      ).toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(8_000)
+      })
+      expect(
+        screen.queryByText(/Хост example\.com:443 скрыт в журнале/),
+      ).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('фильтр по песочнице передаёт её в запрос журнала', async () => {

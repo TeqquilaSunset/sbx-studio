@@ -42,7 +42,7 @@ test.describe('Сетевые группы', () => {
     await expect(save).toBeEnabled()
     await save.click()
 
-    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
+    await page.getByRole('button', { name: 'Назад', exact: true }).click()
     await expect(
       page.getByRole('cell', { name: /Сквозная группа/ }),
     ).toBeVisible()
@@ -73,7 +73,7 @@ test.describe('Сетевые группы', () => {
       page.getByText(/Ссылка в images\/opencode\.yaml/),
     ).toBeVisible()
     // Группа осталась в списке
-    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
+    await page.getByRole('button', { name: 'Назад', exact: true }).click()
     await expect(page.getByRole('row', { name: /OpenCode/ })).toBeVisible()
   })
 
@@ -132,7 +132,7 @@ test.describe('Сетевые группы', () => {
     )
     await page.keyboard.press('Enter')
     await expect(save).toBeDisabled()
-    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
+    await page.getByRole('button', { name: 'Назад', exact: true }).click()
     await expect(page.getByRole('cell', { name: /kb-group/ })).toBeVisible()
   })
 })

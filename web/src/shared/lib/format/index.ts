@@ -7,7 +7,11 @@ export {
   formatPercent,
   type FormatNumberOptions,
 } from '@/shared/lib/format/number'
-export { formatSize } from '@/shared/lib/format/size'
+export {
+  formatSize,
+  formatVolumeSize,
+  parseVolumeSize,
+} from '@/shared/lib/format/size'
 export {
   formatClock,
   formatDuration,

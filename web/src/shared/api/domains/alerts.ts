@@ -97,7 +97,7 @@ const MOCK_ALERT_ITEMS: Alert[] = [
     severity: 'warn',
     message: {
       code: 'alert.certificate_expiring',
-      params: { file: 'corp.pem', days: 12 },
+      params: { file: 'corp.pem', count: 12 },
     },
     action: {
       code: 'alert.action.open_certificates',

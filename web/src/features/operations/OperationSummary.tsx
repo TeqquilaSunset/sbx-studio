@@ -40,10 +40,7 @@ export function OperationSummary({
         </span>
       )
     }
-    if (
-      step.id === 'restart' &&
-      step.detail?.reason === 'agent_restart_unverified'
-    ) {
+    if (step.id === 'restart' && step.detail?.reason === 'no_agent_server') {
       return t('certificates:sandboxTab.restartSkipped')
     }
     return null

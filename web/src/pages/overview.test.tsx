@@ -261,7 +261,7 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
     )
     if (!approvals) throw new Error('no approvals row')
     expect(
-      within(approvals).getByText('Входящие разрешения ожидают решения: 1'),
+      within(approvals).getByText('Ожидают решения: 1'),
     ).toBeInTheDocument()
     expect(within(approvals).queryByText('ожидают: 1')).not.toBeInTheDocument()
     await user.click(within(approvals).getByRole('button', { name: 'Открыть' }))
@@ -588,6 +588,28 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     ).toBeInTheDocument()
   })
 
+  it('пустое состояние «Последних операций» ведёт в журнал операций', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    vi.spyOn(api, 'listOperations').mockResolvedValue([])
+    const router = renderOverview()
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Последние операции',
+    })
+    const section = heading.closest('section') as HTMLElement
+    expect(
+      await within(section).findByText('Операций пока нет'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(section).getByRole('button', { name: 'Все операции' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/operations')
+    })
+  })
+
   it('«Обновить» перечитывает окружение GET/health, оповещения, песочницы и операции без сетевой пробы', async () => {
     const user = userEvent.setup()
     const healthSpy = vi
@@ -744,9 +766,7 @@ describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
     const summary = await screen.findByTestId('health-summary')
     expect(summary).not.toHaveTextContent('политика')
     expect(summary).not.toHaveTextContent('телеметрия')
-    expect(
-      screen.queryByText('Входящие разрешения ожидают решения: 2'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Ожидают решения: 2')).not.toBeInTheDocument()
 
     const alerts = await screen.findByTestId('overview-alerts')
     expect(
@@ -769,9 +789,7 @@ describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
         'политика deny-all',
       ),
     )
-    expect(
-      await screen.findByText('Входящие разрешения ожидают решения: 2'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Ожидают решения: 2')).toBeInTheDocument()
     expect(
       screen.queryByTestId('health-hidden-in-simple'),
     ).not.toBeInTheDocument()

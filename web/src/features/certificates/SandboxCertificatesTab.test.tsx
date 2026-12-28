@@ -141,7 +141,7 @@ function installOperation(
         id: 'restart',
         title: { code: 'step.cert.restart', params: {} },
         status: 'skipped',
-        detail: { reason: 'agent_restart_unverified' },
+        detail: { reason: 'no_agent_server' },
         startedAt: now,
         finishedAt: now,
       },
@@ -277,7 +277,7 @@ describe('SandboxCertificatesTab', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(/издатель ещё не доверен/)).toBeInTheDocument()
     expect(
-      screen.getByText(/Сервер агента не перезапускался/),
+      screen.getByText('Сервера агента нет — перезапуск не нужен'),
     ).toBeInTheDocument()
     expect(
       screen.getByText('Установка сертификата new-ca в песочницу dotnet10'),

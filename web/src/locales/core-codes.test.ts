@@ -146,13 +146,17 @@ function dictionary(ns: string, lang: string): Record<string, unknown> {
   ) as Record<string, unknown>
 }
 
+// Формы числа i18next: код с параметром count переводится ключами с суффиксом формы
+const PLURAL_SUFFIXES = ['_one', '_few', '_many', '_other']
+
 /**
  * Есть ли ключ в словаре: плоский ключ с точками (keySeparator: false,
  * как в issueText) или путь по вложенности (keySeparator по умолчанию,
- * как в messageText для operations).
+ * как в messageText для operations); плоский ключ кода с count — формы числа.
  */
 function hasKey(dict: Record<string, unknown>, code: string): boolean {
   if (code in dict) return true
+  if (PLURAL_SUFFIXES.some((suffix) => `${code}${suffix}` in dict)) return true
   let node: unknown = dict
   for (const part of code.split('.')) {
     if (node === null || typeof node !== 'object' || !(part in node)) {

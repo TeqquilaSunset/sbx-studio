@@ -144,7 +144,7 @@
     "demo": "Demo mode: installing and removing certificates is unavailable — data comes from the demo recordings.",
     "operationFailed": "Certificate operation failed",
     "issuerNotTrusted": "The certificate is in the trust store, but its issuer is not trusted yet: install the issuer certificate (root or intermediate CA).",
-    "restartSkipped": "The agent server was not restarted: restarting after a trust store change is not verified. New agent connections will see the certificate after it restarts.",
+    "restartSkipped": "There is no agent server — no restart is needed",
     "openLog": "Open operation log"
   },
   "tls": {

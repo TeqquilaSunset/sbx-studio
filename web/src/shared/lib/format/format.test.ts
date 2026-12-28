@@ -12,6 +12,8 @@ import {
   formatRelativeTime,
   formatSize,
   formatTime,
+  formatVolumeSize,
+  parseVolumeSize,
 } from '@/shared/lib/format'
 
 // Неразрывный пробел — разделитель групп и между числом и единицей
@@ -67,6 +69,36 @@ describe('formatSize', () => {
   it('отрицательное и нечисловое — пустая строка', () => {
     expect(formatSize(-1)).toBe('')
     expect(formatSize(Number.NaN)).toBe('')
+  })
+})
+
+describe('parseVolumeSize, formatVolumeSize', () => {
+  it('разбирает единицы sbx без учёта регистра и пробела между числом и единицей', () => {
+    expect(parseVolumeSize('2g')).toBe(2 * 1024 ** 3)
+    expect(parseVolumeSize('512mb')).toBe(512 * 1024 ** 2)
+    expect(parseVolumeSize('1.5 GB')).toBe(1.5 * 1024 ** 3)
+    expect(parseVolumeSize('2K')).toBe(2 * 1024)
+    expect(parseVolumeSize('512b')).toBe(512)
+    expect(parseVolumeSize('1T')).toBe(1024 ** 4)
+    expect(parseVolumeSize('0,5g')).toBe(0.5 * 1024 ** 3)
+  })
+
+  it('неразборное значение — null и как есть', () => {
+    expect(parseVolumeSize('')).toBeNull()
+    expect(parseVolumeSize('big')).toBeNull()
+    expect(parseVolumeSize('2x')).toBeNull()
+    expect(parseVolumeSize('g2')).toBeNull()
+    expect(formatVolumeSize('big')).toBe('big')
+  })
+
+  it('форматирует по языку интерфейса, как размеры файлов', () => {
+    expect(formatVolumeSize('2g')).toBe(`2${NBSP}ГБ`)
+    expect(formatVolumeSize('512mb')).toBe(`512${NBSP}МБ`)
+    expect(formatVolumeSize('1.5 GB')).toBe(`1,5${NBSP}ГБ`)
+    expect(formatVolumeSize('512b')).toBe(`512${NBSP}Б`)
+    expect(formatVolumeSize('2g', { lang: 'en' })).toBe(`2${NBSP}GB`)
+    expect(formatVolumeSize('512mb', { lang: 'en' })).toBe(`512${NBSP}MB`)
+    expect(formatVolumeSize('1.5 GB', { lang: 'en' })).toBe(`1.5${NBSP}GB`)
   })
 })
 

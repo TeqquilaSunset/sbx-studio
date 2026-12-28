@@ -854,7 +854,6 @@ export function ImageWizard() {
         onBack={() => {
           void navigate({ to: '/images' })
         }}
-        backAria={t('wizard.backAria')}
         submitLabel={t('wizard.create')}
         onSubmit={() => {
           void createImage(false)
