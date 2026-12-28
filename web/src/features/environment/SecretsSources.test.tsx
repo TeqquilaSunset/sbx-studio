@@ -630,4 +630,61 @@ describe('SecretsPage — пакетная настройка из файла (F
     ).toBeInTheDocument()
     expect(document.body.textContent ?? '').not.toContain('one-value-MARKER')
   })
+
+  it('после правки текста сбрасывает предпросмотр и требует нового', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    const previewImport = vi
+      .spyOn(api, 'previewImport')
+      .mockResolvedValue(preview())
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Пакетная настройка из файла…',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Пакетная настройка из файла',
+    })
+    const text = within(dialog).getByLabelText('Файл или текст')
+    await user.type(text, 'api.example.com A_KEY=one-value-MARKER')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Предпросмотр' }),
+    )
+    expect(
+      await within(dialog).findByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).toBeInTheDocument()
+    const importButton = within(dialog).getAllByRole('button', {
+      name: 'Импортировать',
+    })[0] as HTMLElement
+    expect(importButton).toBeEnabled()
+
+    await user.type(text, ' ')
+    expect(
+      within(dialog).getByText('Текст изменён — повторите предпросмотр'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).not.toBeInTheDocument()
+    expect(importButton).toBeDisabled()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Предпросмотр' }),
+    )
+    await waitFor(() => expect(previewImport).toHaveBeenCalledTimes(2))
+    expect(
+      await within(dialog).findByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText('Текст изменён — повторите предпросмотр'),
+    ).not.toBeInTheDocument()
+    expect(importButton).toBeEnabled()
+  })
 })

@@ -260,6 +260,7 @@
       "invalidHint": "The line could not be parsed or failed validation.",
       "select": "Select entry {{env}}",
       "summary": "Entries: {{total}}; to import: {{accepted}}.",
+      "previewStale": "The text has changed — run the preview again",
       "nothingSelected": "Select at least one entry with the “new” or “update” status.",
       "submit": "Import",
       "submitting": "Importing…",
