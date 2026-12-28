@@ -60,16 +60,19 @@ export function TopBar() {
     if (tail !== null) parts.push(tail)
   }
   const trailText = parts.join(' › ')
+  // Заголовок вкладки: у страницы верхнего уровня — имя раздела из меню,
+  // у остальных — путь экрана (D-40, T-3.13.106)
+  const titleText = topLevel ? (leaf ?? '') : trailText
 
   // Заголовок вкладки браузера / окна приложения: «●» — есть несохранённые
-  // изменения, путь экрана — тот же, что в верхней строке
+  // изменения, раздел и путь экрана — «● <Раздел> — sbx-studio»
   useEffect(() => {
-    const path = trailText === '' ? '' : `${trailText} — `
+    const path = titleText === '' ? '' : `${titleText} — `
     document.title = `${anyDirty ? '● ' : ''}${path}${t('app.title')}`
     return () => {
       document.title = t('app.title')
     }
-  }, [anyDirty, trailText, t])
+  }, [anyDirty, titleText, t])
 
   const running = (operations.data ?? []).filter(
     (item) => item.status === 'running' || item.status === 'cancelling',

@@ -424,16 +424,16 @@ describe('AppShell: несохранённые изменения формы (T-
     expect(document.title).toBe('Окружение › Ключи — sbx-studio')
   })
 
-  it('на обзоре без пути заголовок — имя приложения, с правками — с «●»', async () => {
+  it('на обзоре без пути заголовок — раздел и имя приложения, с правками — с «●»', async () => {
     renderShell('/')
     await screen.findByRole('navigation', { name: 'sbx-studio' })
     const banner = await screen.findByRole('banner')
-    expect(document.title).toBe('sbx-studio')
+    expect(document.title).toBe('Обзор — sbx-studio')
 
     act(() => {
       setFormState('profile', { dirty: true, saving: false })
     })
     expect(within(banner).getByText('●')).toBeInTheDocument()
-    expect(document.title).toBe('● sbx-studio')
+    expect(document.title).toBe('● Обзор — sbx-studio')
   })
 })
