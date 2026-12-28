@@ -98,6 +98,8 @@
     "button": "Validate library",
     "running": "Validating…",
     "error": "Validation did not run",
+    "errorCode": "Error code: {{code}}",
+    "technical": "Technical details",
     "ok": "No errors",
     "failed": "Errors found: {{count}}"
   }

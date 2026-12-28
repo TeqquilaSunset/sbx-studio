@@ -160,12 +160,56 @@ describe('LibraryPage', () => {
     await waitFor(() => expect(validate).toHaveBeenCalledOnce())
   })
 
+  it('ошибка проверки библиотеки: код, технические подробности, повтор и журнал операций', async () => {
+    const user = userEvent.setup()
+    const validate = vi.spyOn(api, 'validateLibrary').mockRejectedValue(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'sbx binary not found',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+
+    renderAt('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Проверить библиотеку' }),
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Проверка не выполнена')
+    expect(alert).toHaveTextContent('Код ошибки: system.no_sbx')
+    expect(alert).toHaveTextContent('Технические подробности')
+    expect(alert).toHaveTextContent('sbx binary not found')
+    expect(
+      within(alert).getByRole('link', { name: 'Открыть журнал операций' }),
+    ).toHaveAttribute('href', '/operations')
+    await user.click(
+      within(alert).getByRole('button', { name: 'Проверить библиотеку' }),
+    )
+    await waitFor(() => expect(validate).toHaveBeenCalledTimes(2))
+  })
+
   it('колонка «Проверки» показывает «Ошибка проверки» при проваленной сборке', async () => {
     const base = await api.imageReport('dotnet10')
     expect(base).not.toBeNull()
     vi.spyOn(api, 'imageReport').mockImplementation(async (id) =>
       id === 'dotnet10' && base !== null ? { ...base, failed: 1 } : null,
     )
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        version: '1.0.0',
+        built: true,
+        outdated: false,
+        changedInputs: [],
+        lastBuiltAt: '2026-12-16T08:15:00.000Z',
+        report: null,
+        references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+      },
+    ])
 
     renderAt('/library')
 

@@ -570,9 +570,31 @@ export function ImageWizard() {
             </p>
           ) : null}
           {catalog.isError ? (
-            <p className="m-0 text-md text-danger">
-              {t('editor.catalogLoadFailed')}
-            </p>
+            <div className="flex flex-col items-start gap-2">
+              <ApiErrorCard
+                title={t('editor.catalogLoadFailed')}
+                error={
+                  catalog.error instanceof ApiError
+                    ? catalog.error.body
+                    : {
+                        code: 'api.unknown',
+                        params: {},
+                        technical: String(catalog.error),
+                        details: [],
+                        hints: [],
+                        output: '',
+                      }
+                }
+                namespaces={['images', 'network']}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void catalog.refetch()}
+              >
+                {t('common:actions.retry')}
+              </Button>
+            </div>
           ) : null}
           <Field
             label={t('wizard.agentLabel')}

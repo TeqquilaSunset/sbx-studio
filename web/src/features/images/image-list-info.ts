@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '@/shared/api'
 import type {
   BuildReport,
+  ImageState,
   PublicationView,
   TarView,
   TemplateView,
@@ -136,42 +137,51 @@ function templateForImage(
  */
 export async function loadImageListInfo(): Promise<ImageListInfo[]> {
   const summaries = await listImages()
-  const [templates, tars, publications, rows] = await Promise.all([
+  const [templates, tars, publications, states] = await Promise.all([
     loadSource(() => api.listTemplates(), [] as TemplateView[]),
     loadSource(() => api.listTars(), [] as TarView[]),
     loadSource(() => api.publications(), [] as PublicationView[]),
-    Promise.all(
-      summaries.map(async (summary) => {
-        const [document, checks] = await Promise.all([
-          readImage(summary.id)
-            .then((envelope) => {
-              const image = normalizeImageDocument(envelope.document)
-              return {
-                title: image.title || summary.title,
-                version: image.version,
-                agent:
-                  image.agent.kind === 'opencode' && image.agent.release
-                    ? `opencode ${image.agent.release}`
-                    : image.agent.kind,
-                tools: image.tools
-                  .map(toolEntryName)
-                  .filter((name) => name !== ''),
-                modifiedAt: envelope.modifiedAt,
-              }
-            })
-            .catch(() => ({
-              title: summary.title,
-              version: '—',
-              agent: '—',
-              tools: [] as string[],
-              modifiedAt: summary.modifiedAt,
-            })),
-          loadChecks(summary.id),
-        ])
-        return { summary, document, checks }
-      }),
-    ),
+    loadSource(() => api.listImageStates(), [] as ImageState[]),
   ])
+  const rows = await Promise.all(
+    summaries.map(async (summary) => {
+      // Несобранному образу отчёт не запрашиваем: иначе на каждый такой
+      // образ уходит 404 (T-3.13.108, производительность). Неизвестное
+      // состояние — запасной путь к отчёту.
+      const state = states.known
+        ? (states.value.find((item) => item.id === summary.id) ?? null)
+        : null
+      const [document, checks] = await Promise.all([
+        readImage(summary.id)
+          .then((envelope) => {
+            const image = normalizeImageDocument(envelope.document)
+            return {
+              title: image.title || summary.title,
+              version: image.version,
+              agent:
+                image.agent.kind === 'opencode' && image.agent.release
+                  ? `opencode ${image.agent.release}`
+                  : image.agent.kind,
+              tools: image.tools
+                .map(toolEntryName)
+                .filter((name) => name !== ''),
+              modifiedAt: envelope.modifiedAt,
+            }
+          })
+          .catch(() => ({
+            title: summary.title,
+            version: '—',
+            agent: '—',
+            tools: [] as string[],
+            modifiedAt: summary.modifiedAt,
+          })),
+        state?.built === false
+          ? Promise.resolve({ known: true, value: null })
+          : loadChecks(summary.id),
+      ])
+      return { summary, document, checks }
+    }),
+  )
 
   return rows.map(({ summary, document, checks }) => {
     const matched = templates.known

@@ -22,6 +22,7 @@ import type {
   ImageState,
   Operation,
   PreflightReport,
+  PublicationView,
 } from '@/shared/api/contracts'
 import { resetMockLibrary } from '@/shared/api/mock/world'
 import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
@@ -271,6 +272,7 @@ describe('ImageEditor — полоса действий, баннер сборк
     vi.spyOn(api, 'listImageStates').mockResolvedValue([
       state({ built: false }),
     ])
+    vi.spyOn(api, 'publications').mockResolvedValue([])
     renderEditor()
     await screen.findByLabelText(/^Название/)
 
@@ -287,8 +289,37 @@ describe('ImageEditor — полоса действий, баннер сборк
     ).toBeInTheDocument()
   })
 
+  it('при публикациях баннер «Образ ещё не собран» не показывается', async () => {
+    const publication: PublicationView = {
+      store: 'corp-nexus',
+      storeTitle: 'Корпоративный Nexus',
+      image: 'dotnet10',
+      version: '1.0.0',
+      title: '.NET 10 SDK',
+      reference: 'nexus.corp.local:8443/sbx/dotnet10:1.0.0',
+      digest: null,
+      size: null,
+      publishedAt: '2026-12-13T08:07:42.000Z',
+      stale: false,
+    }
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      state({ built: false }),
+    ])
+    const publications = vi
+      .spyOn(api, 'publications')
+      .mockResolvedValue([publication])
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+
+    await waitFor(() => expect(publications).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByText('Образ ещё не собран')).not.toBeInTheDocument(),
+    )
+  })
+
   it('у собранного образа баннера «Образ ещё не собран» нет', async () => {
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    vi.spyOn(api, 'publications').mockResolvedValue([])
     renderEditor()
     await screen.findByLabelText(/^Название/)
     await waitFor(() =>

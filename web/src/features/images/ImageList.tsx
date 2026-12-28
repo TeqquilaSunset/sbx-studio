@@ -554,7 +554,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           {t('list.open')}
                         </Button>
                         {status === 'notBuilt' || status === 'outdated' ? (
-                          <Button variant="primary" size="sm" asChild>
+                          <Button variant="secondary" size="sm" asChild>
                             <Link
                               to="/images"
                               search={{ image: row.id, build: '1' }}

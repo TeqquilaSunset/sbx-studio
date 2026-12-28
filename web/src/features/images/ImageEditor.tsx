@@ -41,7 +41,7 @@ import {
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
 import { PublishToStoreDialog } from '@/features/stores/PublishToStoreDialog'
-import { publicationKeys } from '@/features/stores/use-stores'
+import { publicationKeys, usePublications } from '@/features/stores/use-stores'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 
 import { readImage, readFileSource, saveFileSource, saveImage } from './api'
@@ -417,6 +417,12 @@ function ImageForm({
   const envRowsKey = baseHash ?? 'new'
   const envRows = envRowsState?.key === envRowsKey ? envRowsState.rows : null
   const imageState = useImageState(isNew ? undefined : id)
+  const publications = usePublications(
+    isNew ? undefined : id,
+    undefined,
+    !isNew,
+  )
+  const hasPublications = (publications.data?.length ?? 0) > 0
   const build = useImageBuild(id, { onOpenBuild })
 
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -962,7 +968,10 @@ function ImageForm({
             }
           />
         ) : null}
-        {!isNew && imageState?.built === false && outdatedState === null ? (
+        {!isNew &&
+        imageState?.built === false &&
+        outdatedState === null &&
+        !hasPublications ? (
           <Banner
             title={t('editor.notBuiltTitle')}
             description={t('editor.notBuiltDescription')}

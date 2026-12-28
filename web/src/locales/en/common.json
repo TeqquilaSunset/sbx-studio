@@ -188,6 +188,7 @@
   "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
   "demo.hint.try_another_image": "This image is marked as failing in the demo library: to see a successful render, pick another image",
   "yaml.edit_source": "Edit the file in a text editor: the app would save it differently from how it is written",
+  "yaml.source_roundtrip": "The source contains something the app will not preserve: a second document `---`, comments, or constructs outside the nodes. Remove them or save the file in an external editor.",
   "browse.pick_existing": "Pick a folder that exists",
   "browse.pick_another": "Pick another folder or grant access to this one",
   "builder.bootstrap_failed": "The kit builder did not start (exit code {{exitCode}}).",

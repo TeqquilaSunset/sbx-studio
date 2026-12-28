@@ -755,6 +755,9 @@ describe('ImageList — состояние образа, ссылки и дей�
     expect(opencodeBuild.getAttribute('href')).toMatch(
       /^\/images\?image=opencode&build=/,
     )
+    // В каждой строке кнопка вторичная: основная кнопка на экране одна
+    expect(opencodeBuild).toHaveClass('bg-surface')
+    expect(opencodeBuild).not.toHaveClass('bg-fg')
     const legacyBuild = within(row('legacy')).getByRole('link', {
       name: 'Собрать',
     })

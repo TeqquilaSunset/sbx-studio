@@ -9,6 +9,7 @@ import type {
   BuildReport,
   DocumentEnvelope,
   DocumentSummary,
+  ImageState,
   TarView,
   TemplateView,
 } from '@/shared/api/contracts'
@@ -117,7 +118,20 @@ const NO_SBX = new ApiError(503, {
   output: '',
 })
 
-function mockBase() {
+function imageState(id: string, built = true): ImageState {
+  return {
+    id,
+    version: '1.0.0',
+    built,
+    outdated: false,
+    changedInputs: [],
+    lastBuiltAt: built ? '2026-12-16T08:15:00.000Z' : null,
+    report: null,
+    references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+  }
+}
+
+function mockBase(states?: ImageState[]) {
   vi.spyOn(api, 'listImages').mockResolvedValue([
     summary('dotnet10', '.NET 10'),
     summary('legacy', 'Старый'),
@@ -147,12 +161,18 @@ function mockBase() {
     tar('dotnet10-1.0.0.tar', 'dotnet10'),
     tar('legacy-0.9.9.tar', null),
   ])
-  vi.spyOn(api, 'imageReport').mockImplementation(async (id) => {
-    if (id === 'dotnet10') {
-      return report(8, 1, 2, '2026-12-16T08:15:00.000Z')
-    }
-    return null
-  })
+  vi.spyOn(api, 'listImageStates').mockResolvedValue(
+    states ?? [imageState('dotnet10'), imageState('legacy')],
+  )
+  const reportSpy = vi
+    .spyOn(api, 'imageReport')
+    .mockImplementation(async (id) => {
+      if (id === 'dotnet10') {
+        return report(8, 1, 2, '2026-12-16T08:15:00.000Z')
+      }
+      return null
+    })
+  return reportSpy
 }
 
 afterEach(() => {
@@ -256,5 +276,22 @@ describe('loadImageListInfo (T-2.2.2)', () => {
     const legacy = rows.find((row) => row.id === 'legacy')
     expect(legacy?.checks).toBeNull()
     expect(legacy?.checksKnown).toBe(false)
+  })
+
+  it('не запрашивает отчёт о сборке для несобранного образа', async () => {
+    const reportSpy = mockBase([
+      imageState('dotnet10'),
+      imageState('legacy', false),
+    ])
+
+    const rows = await loadImageListInfo()
+
+    const dotnet = rows.find((row) => row.id === 'dotnet10')
+    expect(dotnet?.checks?.passed).toBe(8)
+    const legacy = rows.find((row) => row.id === 'legacy')
+    expect(legacy?.checks).toBeNull()
+    expect(legacy?.checksKnown).toBe(true)
+    expect(reportSpy).toHaveBeenCalledWith('dotnet10')
+    expect(reportSpy).not.toHaveBeenCalledWith('legacy')
   })
 })
