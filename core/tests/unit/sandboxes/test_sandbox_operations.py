@@ -440,7 +440,9 @@ async def test_create_same_name_waits_for_previous_operation(tmp_path: Path) -> 
     await asyncio.sleep(0.05)
 
     assert second.queue_class == first.queue_class == "sandbox:demo"
-    assert engine.get(second.id).status is OperationStatus.QUEUED
+    queued = engine.get(second.id)
+    assert queued is not None
+    assert queued.status is OperationStatus.QUEUED
     assert len(client.create_calls) == 1
 
     client.create_release.set()
