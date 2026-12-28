@@ -29,9 +29,13 @@ from sbx_studio.sbx.parsers import (
     parse_json,
     raw_fragment,
 )
+from sbx_studio.shared.scrubber import SecretScrubber
 
 if TYPE_CHECKING:
     from sbx_studio.mcp.service import McpServerBody
+
+#: Статический фильтр аргументов отказа демо-режима: заголовки скрываются всегда.
+_ARG_SCRUBBER = SecretScrubber()
 
 #: Кандидаты значений транспорта для удалённого адреса и локальной команды.
 _URL_TRANSPORTS = frozenset({"url", "http", "https", "sse", "streamable-http"})
@@ -834,10 +838,11 @@ class McpFake:
         return [_copy_demo_server(server) for server in _DEMO_SERVERS.values()]
 
     def _reject(self, args: Sequence[str], what: str) -> SbxError:
+        hidden = _ARG_SCRUBBER.hide_args(args)
         return SbxError(
             "sbx.demo_no_record",
-            {"args": cast(JsonValue, list(args))},
-            f"fake sbx: {what} is unavailable in demo: {list(args)}",
+            {"args": cast(JsonValue, hidden)},
+            f"fake sbx: {what} is unavailable in demo: {hidden}",
         )
 
     def mcp_list(self, *, on_output: OutputCallback | None = None) -> list[dict[str, Any]]:

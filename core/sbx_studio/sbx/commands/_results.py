@@ -13,7 +13,17 @@ from pydantic import JsonValue
 
 from sbx_studio.platform.processes import OutputCallback, OutputStream, ProcessResult
 from sbx_studio.sbx.parsers import SbxError, combine_fragments, raw_fragment
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Params
+
+#: Статический фильтр для аргументов в теле ошибки: зарегистрированные значения
+#: операции сюда не приходят, но заголовки и ключеподобные строки скрываются всегда.
+_ARG_SCRUBBER = SecretScrubber()
+
+
+def _hidden_args(args: Sequence[str]) -> list[str]:
+    """Аргументы для тела ошибки — без значений заголовков и ключей."""
+    return _ARG_SCRUBBER.hide_args(args)
 
 
 def stderr_only(on_output: OutputCallback | None) -> OutputCallback | None:
@@ -37,12 +47,16 @@ def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
     if result.cancelled:
         raise SbxError(
             "sbx.cancelled",
-            {"args": list(args)},
+            {"args": cast(JsonValue, _hidden_args(args))},
             f"{what}: command was cancelled",
             raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
         )
     if result.timed_out:
-        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
+        raise SbxError(
+            "sbx.timeout",
+            {"args": cast(JsonValue, _hidden_args(args))},
+            f"{what}: command timed out",
+        )
     if result.exit_code != 0:
         raise SbxError(
             "sbx.command_failed",
@@ -54,9 +68,9 @@ def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
 
 
 def command_params(args: Sequence[str], exit_code: int | None) -> Params:
-    """Параметры ошибки команды: аргументы и код выхода."""
+    """Параметры ошибки команды: скрытые аргументы и код выхода."""
     # Список строк валиден как JsonValue; cast повторяет стиль client.py.
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
+    return {"args": cast(JsonValue, _hidden_args(args)), "exitCode": exit_code}
 
 
 __all__ = ["command_params", "ensure_ok"]
