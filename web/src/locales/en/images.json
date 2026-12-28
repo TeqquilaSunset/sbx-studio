@@ -258,7 +258,18 @@
     "unavailable": "Render preview is not available in this build",
     "unavailableHint": "This sbx version does not support the render preview; the described files are built when the image is built.",
     "failed": "Render preview failed",
-    "interrupted": "The render was interrupted — run it again."
+    "interrupted": "The render was interrupted — run it again.",
+    "showAll": "Show all",
+    "collapse": "Collapse",
+    "contentUnavailable": "File content is not included in the render report — only the hash is available.",
+    "fileNew": "new",
+    "fileChanged": "changed",
+    "changesTitle": "Changes since the previous render",
+    "changesNone": "No files changed",
+    "changesAdded": "Added: {{files}}",
+    "changesChanged": "Changed: {{files}}",
+    "changesRemoved": "Removed: {{files}}",
+    "showDiff": "Show differences"
   },
   "actions": {
     "idLabel": "Identifier",
