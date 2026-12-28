@@ -193,6 +193,11 @@ export function DiskSection() {
   const daemonDown =
     errorBody?.code === 'daemon.not_running' ||
     apiErrorBody(preview.error)?.code === 'daemon.not_running'
+  const cleanupHint = daemonDown
+    ? t('disk.cleanupDaemonDownHint')
+    : candidates.length === 0 && !preview.isPending
+      ? t('disk.cleanupDisabledHint')
+      : undefined
   // Сверка перечня не прошла — панель операции не нужна, карточка всё объясняет
   const showOperation = operation !== null && changed === null
 
@@ -215,13 +220,8 @@ export function DiskSection() {
             size="sm"
             className="ml-auto"
             disabled={cleanupDisabled || daemonDown}
-            title={
-              daemonDown
-                ? t('disk.cleanupDaemonDownHint')
-                : candidates.length === 0 && !preview.isPending
-                  ? t('disk.cleanupDisabledHint')
-                  : undefined
-            }
+            title={cleanupHint}
+            aria-description={cleanupHint}
             onClick={() => {
               setSubmitChanged(null)
               setOperation(null)

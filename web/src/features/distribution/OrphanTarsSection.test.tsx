@@ -200,6 +200,11 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
         name: 'Тары вне образов библиотеки',
       }),
     ).toBeInTheDocument()
+    // Зона нажатия флажка «выбрать все» — 24×24 (T-3.13.116)
+    expect(
+      within(section).getByRole('checkbox', { name: 'Выбрать все' })
+        .parentElement,
+    ).toHaveClass('size-6')
     for (const column of ['Тар', 'Размер', 'Действия']) {
       expect(
         within(section).getByRole('columnheader', { name: column }),

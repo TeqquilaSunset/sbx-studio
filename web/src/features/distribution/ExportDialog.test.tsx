@@ -403,6 +403,10 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
       'title',
       'Дождитесь окончания публикации кита',
     )
+    expect(exportButton).toHaveAttribute(
+      'aria-description',
+      'Дождитесь окончания публикации кита',
+    )
     const cancelButton = within(progressBlock).getByRole('button', {
       name: 'Отменить публикацию',
     })

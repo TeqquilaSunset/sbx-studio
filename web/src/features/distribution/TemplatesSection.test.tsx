@@ -371,6 +371,8 @@ describe('TemplatesSection — выбор строк', () => {
     expect(used).not.toBeChecked()
 
     const selectAll = screen.getByRole('checkbox', { name: 'Выбрать все' })
+    // Зона нажатия флажка «выбрать все» — 24×24 (T-3.13.116)
+    expect(selectAll.parentElement).toHaveClass('size-6')
     expect(selectAll).toBeChecked()
     expect(selectAll).not.toBePartiallyChecked()
     await user.click(selectAll)

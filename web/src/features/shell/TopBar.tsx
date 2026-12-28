@@ -107,23 +107,32 @@ export function TopBar() {
           : 'accent'
 
   const authorized = session.data?.authorized
+  const dirtyMarker = anyDirty ? (
+    <>
+      <span className="text-warning" aria-hidden="true">
+        {'●'}
+      </span>{' '}
+      <span className="sr-only">{t('topbar.unsaved')}</span>
+    </>
+  ) : null
 
   return (
     <header className="sbx-topbar">
-      <div
-        className="min-w-0 flex-1 truncate text-sm font-medium"
-        aria-label={trailText === '' ? undefined : trailText}
-      >
-        {anyDirty ? (
-          <>
-            <span className="text-warning" aria-hidden="true">
-              {'●'}
-            </span>{' '}
-            <span className="sr-only">{t('topbar.unsaved')}</span>
-          </>
-        ) : null}
-        {trailText === '' ? null : trailText}
-      </div>
+      {trailText === '' ? (
+        <div className="min-w-0 flex-1 truncate text-sm font-medium">
+          {dirtyMarker}
+        </div>
+      ) : (
+        // Путь к экрану — ориентир навигации с подписью (T-3.13.116):
+        // aria-label на обычном div программы чтения не объявляют
+        <nav
+          className="min-w-0 flex-1 truncate text-sm font-medium"
+          aria-label={t('topbar.trailAria')}
+        >
+          {dirtyMarker}
+          {trailText}
+        </nav>
+      )}
 
       {status.data?.demo ? (
         <span className="sbx-chip" data-tone="warning" title={t('demo')}>

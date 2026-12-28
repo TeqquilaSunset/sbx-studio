@@ -307,7 +307,21 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(within(current).getByText('Опубликован')).toBeInTheDocument()
     expect(
       within(current).getByRole('button', { name: 'Импортировать' }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Шаблон этого выпуска уже есть на этой машине',
+    )
+    expect(
+      within(current).getByRole('button', { name: 'Импортировать' }),
     ).toBeDisabled()
+    expect(
+      within(current).getByRole('button', {
+        name: 'Использовать без загрузки',
+      }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Шаблон этого выпуска уже есть на этой машине',
+    )
     expect(
       within(current).getByRole('button', {
         name: 'Использовать без загрузки',
@@ -317,6 +331,9 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     const old = row('dotnet10:0.9.0')
     expect(within(old).getByText('Нет на машине')).toBeInTheDocument()
     expect(within(old).queryByText('Опубликован')).not.toBeInTheDocument()
+    expect(
+      within(old).getByRole('button', { name: 'Импортировать' }),
+    ).toHaveAttribute('aria-description', 'Импортировать выпуск dotnet10 0.9.0')
     expect(
       within(old).getByRole('button', { name: 'Импортировать' }),
     ).toBeEnabled()

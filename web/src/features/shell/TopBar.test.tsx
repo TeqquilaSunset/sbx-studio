@@ -28,6 +28,22 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
     expect(within(banner).getByText('Окружение › Ключи')).toBeInTheDocument()
   })
 
+  it('путь к экрану — навигация с подписью (T-3.13.116)', async () => {
+    renderShell('/environment/keys')
+    const banner = await screen.findByRole('banner')
+    const trail = within(banner).getByRole('navigation', {
+      name: 'Путь к экрану',
+    })
+    expect(trail.tagName).toBe('NAV')
+    expect(trail).toHaveTextContent('Окружение › Ключи')
+  })
+
+  it('на странице верхнего уровня без пути навигации нет', async () => {
+    renderShell('/sandboxes')
+    const banner = await screen.findByRole('banner')
+    expect(within(banner).queryByRole('navigation')).toBeNull()
+  })
+
   it('/settings → «Настройки приложения» без владельца «Настройки»', async () => {
     renderShell('/settings')
     const banner = await screen.findByRole('banner')
