@@ -62,6 +62,58 @@ def test_looks_like_secret_is_hidden_without_registration() -> None:
     )
 
 
+def test_authorization_basic_and_proxy_masks() -> None:
+    scrubber = SecretScrubber()
+
+    assert scrubber.hide("Authorization: Basic dXNlcjpwYXNz") == f"Authorization: Basic {MASK}"
+    assert scrubber.hide("authorization=Basic xxx") == f"authorization=Basic {MASK}"
+    assert scrubber.hide("Proxy-Authorization: Basic dXNlcjpwYXNz") == (
+        f"Proxy-Authorization: Basic {MASK}"
+    )
+    assert scrubber.hide("Proxy-Authorization: dXNlcjpwYXNz") == f"Proxy-Authorization: {MASK}"
+    assert scrubber.hide("Authorization: Bearer short") == f"Authorization: Bearer {MASK}"
+    # Повторное сокрытие ничего не портит.
+    assert scrubber.hide(f"Authorization: Basic {MASK}") == f"Authorization: Basic {MASK}"
+    # Обычные строки со словом Basic не трогаются.
+    plain = "Basic authentication is disabled"
+    assert scrubber.hide(plain) == plain
+
+
+def test_hide_args_masks_header_values() -> None:
+    scrubber = SecretScrubber()
+
+    assert scrubber.hide_args(
+        [
+            "mcp",
+            "add",
+            "srv",
+            "https://mcp.example.test/mcp",
+            "--header",
+            "Authorization: Bearer abc",
+            "--header",
+            "X-Api-Key=secret-value",
+            "--skip-auth",
+        ]
+    ) == [
+        "mcp",
+        "add",
+        "srv",
+        "https://mcp.example.test/mcp",
+        "--header",
+        f"Authorization: {MASK}",
+        "--header",
+        f"X-Api-Key={MASK}",
+        "--skip-auth",
+    ]
+    assert scrubber.hide_args(
+        ["--header=Authorization: Basic dXNlcjpwYXNz", "--headers", "Proxy-Authorization: x"]
+    ) == [
+        f"--header=Authorization: {MASK}",
+        "--headers",
+        f"Proxy-Authorization: {MASK}",
+    ]
+
+
 def test_forget_removes_value_and_variants() -> None:
     scrubber = SecretScrubber()
     scrubber.register("secret-value-1")

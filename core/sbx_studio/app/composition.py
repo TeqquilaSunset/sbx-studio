@@ -491,7 +491,7 @@ def compose(
         if sbx_api is not None:
             client = sbx_api
         else:
-            runner = ProcessRunner()
+            runner = ProcessRunner(scrubber=state.scrubber)
             client = SbxClient(runner=runner)
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
     # Вход в Docker (FR-ONB-04): служба, маршруты и закрытие сессии на остановке.
@@ -523,6 +523,7 @@ def compose(
         approvals=late_approvals.pending,
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
+        scrubber=state.scrubber,
     )
 
     # Часть «Управление демоном» (T-3.6.1, FR-DIA-07): операции start/restart/stop
