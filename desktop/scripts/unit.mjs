@@ -202,6 +202,7 @@ test('shell-settings: язык читается из settings.json ядра, с�
   }
 });
 
+// FR-APP-09: окно помнит размер, положение и масштаб; масштаб — клавишами и в меню трея.
 test('shell-settings: масштаб и границы окна переживают запись и чтение', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-settings-'));
   try {
