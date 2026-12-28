@@ -128,6 +128,7 @@
   "render.previous_missing": "Image {{name}} has no previous render",
   "render.kit_invalid": "The kit check of {{name}} found issues",
   "render.verify_failed": "Kit files of {{name}} do not match the manifest",
+  "render.zip_failed": "Could not package the kit {{name}} (stage {{stage}})",
   "render.agent_unknown": "Unknown agent '{{agent}}'",
   "render.tool_unknown": "Tool '{{tool}}' is not in the catalog",
   "render.tool_entry_invalid": "Tool entry is invalid: a name or {name: parameters}",

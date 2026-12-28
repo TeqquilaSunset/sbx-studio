@@ -128,6 +128,7 @@
   "render.previous_missing": "Предыдущего рендера образа {{name}} нет",
   "render.kit_invalid": "Проверка кита {{name}} нашла проблемы",
   "render.verify_failed": "Файлы кита {{name}} не совпадают с манифестом",
+  "render.zip_failed": "Не удалось упаковать кит {{name}} (стадия {{stage}})",
   "render.agent_unknown": "Неизвестный агент «{{agent}}»",
   "render.tool_unknown": "Инструмент «{{tool}}» отсутствует в каталоге",
   "render.tool_entry_invalid": "Запись инструмента неверна: имя или {имя: параметры}",
