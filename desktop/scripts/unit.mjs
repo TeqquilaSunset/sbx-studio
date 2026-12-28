@@ -6,7 +6,7 @@
 // Сборка в отдельные CJS-файлы esbuild'ом, запуск через node:test.
 // Запуск: pnpm test
 import { build } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as http from 'node:http';
@@ -23,6 +23,9 @@ await build({
     'shell-options': 'src/shell-options.ts',
     'core-session': 'src/core-session.ts',
     'dialog-bridge': 'src/dialog-bridge.ts',
+    i18n: 'src/i18n.ts',
+    'shell-page': 'src/shell-page.ts',
+    'shell-settings': 'src/shell-settings.ts',
   },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
@@ -38,6 +41,108 @@ const navigation = await import(pathToFileURL(path.join(outDir, 'navigation.cjs'
 const shellOptions = await import(pathToFileURL(path.join(outDir, 'shell-options.cjs')).href);
 const coreSession = await import(pathToFileURL(path.join(outDir, 'core-session.cjs')).href);
 const dialogBridge = await import(pathToFileURL(path.join(outDir, 'dialog-bridge.cjs')).href);
+const i18n = await import(pathToFileURL(path.join(outDir, 'i18n.cjs')).href);
+const shellPage = await import(pathToFileURL(path.join(outDir, 'shell-page.cjs')).href);
+const shellSettings = await import(pathToFileURL(path.join(outDir, 'shell-settings.cjs')).href);
+
+test('i18n: словари ru и en полны и подставляют параметры', () => {
+  const ruKeys = Object.keys(i18n.SHELL_MESSAGES.ru).sort();
+  const enKeys = Object.keys(i18n.SHELL_MESSAGES.en).sort();
+  assert.deepEqual(enKeys, ruKeys);
+  assert.equal(
+    i18n.t('ru', 'launchError.detail', { code: 'profile.not_found' }),
+    'Код ошибки: profile.not_found',
+  );
+  assert.equal(
+    i18n.t('en', 'launchError.message', { profile: 'Demo' }),
+    'Profile “Demo” was not launched.',
+  );
+  assert.equal(i18n.t('ru', 'tray.open'), 'Открыть sbx-studio');
+  assert.equal(i18n.t('en', 'tray.open'), 'Open sbx-studio');
+  assert.equal(i18n.t('ru', 'unsaved.message'), 'Есть несохранённые изменения. Выйти без сохранения?');
+});
+
+test('resolveShellLanguage: явный выбор побеждает язык ОС, auto и сбой — язык ОС', () => {
+  assert.equal(i18n.resolveShellLanguage('ru', 'en-US'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('en', 'ru-RU'), 'en');
+  assert.equal(i18n.resolveShellLanguage('auto', 'ru-RU'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('auto', 'en-US'), 'en');
+  assert.equal(i18n.resolveShellLanguage(null, 'RU-ru'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('xx', 'de-DE'), 'en');
+  assert.equal(i18n.parseAppLanguage('auto'), 'auto');
+  assert.equal(i18n.parseAppLanguage('de'), null);
+});
+
+test('shell-page: текст состояния по языку и фрагменту адреса', () => {
+  assert.deepEqual(shellPage.buildShellPageState('ru', 'starting'), {
+    kind: 'starting',
+    lang: 'ru',
+    message: 'Запуск sbx-studio…',
+  });
+  assert.equal(shellPage.buildShellPageState('en', 'restart').message, 'The core is restarting');
+  assert.equal(shellPage.buildShellPageState('ru', 'stopped').message, 'Ядро остановлено');
+  assert.equal(
+    shellPage.buildShellPageState('ru', 'blocked').message,
+    'Переход на чужой адрес заблокирован.',
+  );
+  assert.equal(shellPage.parseShellPageKind('restart'), 'restart');
+  assert.equal(shellPage.parseShellPageKind('blocked'), 'blocked');
+  assert.equal(shellPage.parseShellPageKind('other'), null);
+});
+
+test('shell-page: мост доступен только главному фрейму страницы оболочки', () => {
+  const allowed = dialogBridge.isShellPageSenderAllowed;
+  const shellDir = path.join(os.tmpdir(), 'sbx-shell-page-test', 'out');
+  const page = pathToFileURL(path.join(shellDir, 'restarting.html')).href;
+  const expected = { windowWebContentsIds: [7], shellDir };
+  const sender = { webContentsId: 7, frameUrl: `${page}#stopped`, isMainFrame: true };
+  assert.equal(allowed(sender, expected), true);
+  assert.equal(allowed({ ...sender, webContentsId: 8 }, expected), false);
+  assert.equal(allowed({ ...sender, isMainFrame: false }, expected), false);
+  assert.equal(allowed({ ...sender, frameUrl: 'http://127.0.0.1:52341/' }, expected), false);
+  assert.equal(allowed({ webContentsId: 7, frameUrl: null, isMainFrame: null }, expected), false);
+});
+
+test('restarting.html без пользовательских текстов в разметке', () => {
+  const html = readFileSync(
+    fileURLToPath(new URL('../src/restarting.html', import.meta.url)),
+    'utf8',
+  );
+  assert.equal(/[А-Яа-яЁё]/.test(html), false);
+  assert.match(html, /Content-Security-Policy/);
+});
+
+test('shell-settings: каталог данных повторяет правило ядра', () => {
+  assert.equal(
+    shellSettings.defaultDataDir({ LOCALAPPDATA: 'C:/Users/x/AppData/Local' }, 'C:/Users/x'),
+    path.join('C:/Users/x/AppData/Local', 'sbx-studio'),
+  );
+  assert.equal(
+    shellSettings.defaultDataDir({}, 'C:/Users/x'),
+    path.join('C:/Users/x', '.local', 'share', 'sbx-studio'),
+  );
+  assert.equal(
+    shellSettings.resolveDataDir(['app.exe', '--data-dir', 'C:/data'], {}, '/home/u'),
+    'C:/data',
+  );
+  assert.equal(
+    shellSettings.resolveDataDir(['app.exe', '--data-dir=C:/data2'], {}, '/home/u'),
+    'C:/data2',
+  );
+});
+
+test('shell-settings: язык читается из settings.json ядра, сбой — null', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-lang-'));
+  try {
+    assert.equal(shellSettings.readCoreLanguage(dir), null);
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language: 'en' }));
+    assert.equal(shellSettings.readCoreLanguage(dir), 'en');
+    writeFileSync(path.join(dir, 'settings.json'), '{not json');
+    assert.equal(shellSettings.readCoreLanguage(dir), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('splitCommandLine разбирает команду с кавычками', () => {
   assert.deepEqual(core.splitCommandLine('python -I "C:/Program Files/x.py" serve'), [

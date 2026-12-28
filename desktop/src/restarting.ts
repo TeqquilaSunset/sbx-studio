@@ -1,16 +1,39 @@
-// Страница состояния ядра: вариант текста выбирается по фрагменту адреса.
-// Тексты живут в restarting.html; скрипт только переключает видимость.
-const restarting = document.getElementById('restarting');
-const stopped = document.getElementById('stopped');
-const blocked = document.getElementById('blocked');
+// Страница состояния ядра: текст и язык приходят из главного процесса мостом
+// страницы (preload, только file://). Без моста (страница открыта отдельно)
+// язык берётся из navigator.language, вид — из фрагмента адреса.
+import { resolveShellLanguage } from './i18n';
+import { buildShellPageState, parseShellPageKind } from './shell-page';
+import type { ShellPageState } from './types';
 
-const states = new Map<string, HTMLElement | null>([
-  ['#stopped', stopped],
-  ['#blocked', blocked],
-]);
+const message = document.getElementById('message');
 
-const target = states.get(window.location.hash);
-if (target !== undefined) {
-  restarting?.setAttribute('hidden', '');
-  target?.removeAttribute('hidden');
+function render(state: ShellPageState): void {
+  document.documentElement.lang = state.lang;
+  if (message !== null) {
+    message.textContent = state.message;
+  }
+}
+
+const bridge = window.sbxShellPage;
+if (bridge !== undefined) {
+  bridge.onState(render);
+  void bridge
+    .getState()
+    .then(render)
+    .catch(() => {
+      render(
+        buildShellPageState(
+          resolveShellLanguage('auto', navigator.language),
+          'starting',
+        ),
+      );
+    });
+} else {
+  const fromHash = parseShellPageKind(window.location.hash.replace(/^#/, ''));
+  render(
+    buildShellPageState(
+      resolveShellLanguage('auto', navigator.language),
+      fromHash ?? 'starting',
+    ),
+  );
 }

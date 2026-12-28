@@ -32,6 +32,7 @@ import { CoreRequestError, createCoreSession, type CoreSession } from './core-se
 
 import {
   isDialogSenderAllowed,
+  isShellPageSenderAllowed,
   isWindowCommandSenderAllowed,
   parseDirectoryDialogOptions,
   parseOperationId,
@@ -58,11 +59,15 @@ import {
 
 import {
   OPEN_OPERATION_LOG_CHANNEL,
+  SHELL_PAGE_STATE_CHANNEL,
+  SHELL_PAGE_UPDATED_CHANNEL,
   SHOW_MAIN_WINDOW_CHANNEL,
 } from './shell-channels';
 
 import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
 import { readCoreLanguage, resolveDataDir } from './shell-settings';
+import { buildShellPageState, parseShellPageKind } from './shell-page';
+import type { ShellPageKind, ShellPageState } from './types';
 
 import { TRAY_ICON_PNG_BASE64 } from './tray-icon';
 
@@ -82,6 +87,8 @@ const dataDir = resolveDataDir(process.argv);
 let mainWindow: BrowserWindow | null = null;
 let progressWindow: BrowserWindow | null = null;
 let shellLanguage: ShellLanguage = 'ru';
+// Вид страницы состояния ядра в каждом окне, где она показана.
+const shellPageKinds = new Map<number, ShellPageKind>();
 let core: CoreHandle | null = null;
 let coreReady: CoreReady | null = null;
 let coreSession: CoreSession | null = null;
@@ -132,7 +139,9 @@ function coreUrl(): string {
 // фрагмента: в `#t=<билет>` одноразовый билет.
 function blockAndShowError(window: BrowserWindow, url: string, reason: string): void {
   console.error(`${reason}: ${stripUrlFragment(url)}`);
+  shellPageKinds.set(window.webContents.id, 'blocked');
   void window.loadURL(shellPageUrl('restarting.html#blocked', __dirname));
+  notifyShellPages();
 }
 
 // Разрешён только источник ядра и страницы каталога оболочки; остальное
@@ -206,6 +215,7 @@ function createWindow(target: string, show = true): BrowserWindow {
   // Уничтоженное окно нельзя показывать и загружать в него адрес: сбрасываем
   // ссылку, чтобы трей и перезапуск ядра создали окно заново.
   window.on('closed', () => {
+    shellPageKinds.delete(window.webContents.id);
     if (mainWindow === window) {
       mainWindow = null;
     }
@@ -249,6 +259,32 @@ function shellWindowWebContentsIds(): number[] {
   return ids;
 }
 
+function shellWindowById(id: number): BrowserWindow | null {
+  for (const window of [currentWindow(), currentProgressWindow()]) {
+    if (window !== null && window.webContents.id === id) {
+      return window;
+    }
+  }
+  return null;
+}
+
+function shellPageStateFor(id: number): ShellPageState {
+  const kind = shellPageKinds.get(id) ?? 'starting';
+  return buildShellPageState(shellLanguage, kind);
+}
+
+// Рассылка состояния страницам состояния ядра: смена языка, вида состояния.
+function notifyShellPages(): void {
+  for (const id of [...shellPageKinds.keys()]) {
+    const window = shellWindowById(id);
+    if (window === null) {
+      shellPageKinds.delete(id);
+      continue;
+    }
+    window.webContents.send(SHELL_PAGE_UPDATED_CHANNEL, shellPageStateFor(id));
+  }
+}
+
 // Свежий одноразовый билет по пропуску запуска для новой страницы/окна.
 async function freshCoreUrlFor(pagePath: string): Promise<string | null> {
   const ready = coreReady;
@@ -274,12 +310,17 @@ async function freshCoreUrlFor(pagePath: string): Promise<string | null> {
 
 function showPage(page: string): void {
   const target = shellPageUrl(page, __dirname);
+  const kind = parseShellPageKind(page.split('#')[1] ?? '') ?? 'starting';
   const current = currentWindow();
   if (current === null) {
     mainWindow = createWindow(target);
+    shellPageKinds.set(mainWindow.webContents.id, kind);
+    notifyShellPages();
     return;
   }
+  shellPageKinds.set(current.webContents.id, kind);
   void current.loadURL(target);
+  notifyShellPages();
 }
 
 function showMainWindow(): void {
@@ -312,6 +353,7 @@ function showOperationPage(operationId: string): void {
     mainWindow = createWindow(target);
     return;
   }
+  shellPageKinds.delete(current.webContents.id);
   if (current.isMinimized()) {
     current.restore();
   }
@@ -434,6 +476,18 @@ function installDialogBridge(): void {
     }
     showOperationPage(operationId);
   });
+  ipcMain.handle(SHELL_PAGE_STATE_CHANNEL, (event) => {
+    if (
+      !isShellPageSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        shellDir: __dirname,
+      })
+    ) {
+      console.error('shell page state rejected: sender is not a shell page of a shell window');
+      return buildShellPageState(shellLanguage, 'starting');
+    }
+    return shellPageStateFor(event.sender.id);
+  });
 }
 
 /** Команда запуска ядра: SBX_STUDIO_CORE (разработка), ресурсы сборки, dist. */
@@ -493,6 +547,12 @@ function applyAutostart(enabled: boolean): void {
 }
 
 async function refreshShellSettings(): Promise<void> {
+  const nextLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
+  if (nextLanguage !== shellLanguage) {
+    shellLanguage = nextLanguage;
+    tray?.setToolTip(t(shellLanguage, 'tray.tooltip'));
+    notifyShellPages();
+  }
   const current = coreSession;
   if (current === null) {
     return;
@@ -529,14 +589,14 @@ function buildTrayMenuTemplate(): MenuItemConstructorOptions[] {
   return trayMenuItems(trayProfiles).map((item: TrayMenuItem): MenuItemConstructorOptions => {
     switch (item.kind) {
       case 'open':
-        return { label: 'Открыть sbx-studio', click: () => showMainWindow() };
+        return { label: t(shellLanguage, 'tray.open'), click: () => showMainWindow() };
       case 'profile':
         return { label: item.label, click: () => enqueueLaunch(item.id) };
       case 'separator':
         return { type: 'separator' };
       case 'quit':
         return {
-          label: 'Выход',
+          label: t(shellLanguage, 'tray.quit'),
           click: () => {
             app.quit();
           },
@@ -560,7 +620,7 @@ function createTray(): void {
   try {
     const image = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'));
     const created = new Tray(image);
-    created.setToolTip('sbx-studio');
+    created.setToolTip(t(shellLanguage, 'tray.tooltip'));
     created.on('click', () => showMainWindow());
     created.on('right-click', () => popupTrayMenu());
     tray = created;
@@ -752,6 +812,7 @@ function launchCore(): void {
     if (current === null) {
       mainWindow = createWindow(coreUrl(), showOnReady);
     } else {
+      shellPageKinds.delete(current.webContents.id);
       void current.loadURL(coreUrl());
     }
     startShellWatchers();

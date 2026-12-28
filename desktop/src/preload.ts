@@ -1,13 +1,17 @@
 // Мост preload: сведения о приложении, системный диалог выбора папки
-// (T-3.11.3, 10.61) и команды окну из страницы запуска (T-3.13.79).
-// Произвольных вызовов нет: один канал на операцию, параметры типизированы,
-// отправителя проверяет главный процесс.
+// (T-3.11.3, 10.61) и команды окну из страницы запуска (T-3.13.79). Для
+// страниц состояния ядра (restarting.html, file://) — отдельный мост с
+// состоянием и его обновлениями (T-3.13.81). Произвольных вызовов нет: один
+// канал на операцию, параметры типизированы, отправителя проверяет главный
+// процесс.
 import { contextBridge, ipcRenderer } from 'electron';
 
-import type { SbxDesktopApi } from './types';
+import type { SbxDesktopApi, SbxShellPageApi, ShellPageState } from './types';
 import { SELECT_DIRECTORY_CHANNEL } from './dialog-channel';
 import {
   OPEN_OPERATION_LOG_CHANNEL,
+  SHELL_PAGE_STATE_CHANNEL,
+  SHELL_PAGE_UPDATED_CHANNEL,
   SHOW_MAIN_WINDOW_CHANNEL,
 } from './shell-channels';
 
@@ -31,3 +35,22 @@ const api: SbxDesktopApi = {
 };
 
 contextBridge.exposeInMainWorld('sbxDesktop', api);
+
+// Мост страниц состояния оболочки — только для локальных страниц file://;
+// на странице ядра (http://127.0.0.1) он не выставляется.
+if (window.location.protocol === 'file:') {
+  const shellPage: SbxShellPageApi = {
+    getState: () =>
+      ipcRenderer.invoke(SHELL_PAGE_STATE_CHANNEL) as Promise<ShellPageState>,
+    onState: (listener) => {
+      const handler = (_event: unknown, state: ShellPageState) => {
+        listener(state);
+      };
+      ipcRenderer.on(SHELL_PAGE_UPDATED_CHANNEL, handler);
+      return () => {
+        ipcRenderer.removeListener(SHELL_PAGE_UPDATED_CHANNEL, handler);
+      };
+    },
+  };
+  contextBridge.exposeInMainWorld('sbxShellPage', shellPage);
+}

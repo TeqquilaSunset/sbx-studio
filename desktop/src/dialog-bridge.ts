@@ -4,6 +4,7 @@
 // без Electron. Канал — в dialog-channel.ts: его импортирует и preload.
 
 import { SELECT_DIRECTORY_CHANNEL } from './dialog-channel';
+import { isShellPageUrl } from './navigation';
 
 export { SELECT_DIRECTORY_CHANNEL };
 
@@ -112,4 +113,21 @@ export function parseOperationId(value: unknown): string | null {
     return null;
   }
   return OPERATION_ID_PATTERN.test(value) ? value : null;
+}
+
+/**
+ * Страница состояния ядра обращается к мосту, только когда это главный фрейм
+ * доверенного окна оболочки и адрес — файл каталога сборки оболочки.
+ */
+export function isShellPageSenderAllowed(
+  sender: DialogSender,
+  expected: { windowWebContentsIds: readonly number[]; shellDir: string },
+): boolean {
+  if (!expected.windowWebContentsIds.includes(sender.webContentsId)) {
+    return false;
+  }
+  if (sender.isMainFrame !== true) {
+    return false;
+  }
+  return sender.frameUrl !== null && isShellPageUrl(sender.frameUrl, expected.shellDir);
 }
