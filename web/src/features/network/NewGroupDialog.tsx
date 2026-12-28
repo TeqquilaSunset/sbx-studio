@@ -75,6 +75,9 @@ export function NewGroupDialog({
       open={open}
       onClose={close}
       title={t('new.title')}
+      onPrimary={() => {
+        if (valid && !exists) void submit()
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

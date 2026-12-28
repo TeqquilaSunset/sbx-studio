@@ -388,6 +388,7 @@ export function SandboxCertificatesTab({
           }}
           title={t('sandboxTab.installTitle', { sandbox })}
           size="sm"
+          onPrimary={submitInstall}
           footer={
             <>
               <Button

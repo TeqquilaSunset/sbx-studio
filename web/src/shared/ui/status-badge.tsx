@@ -60,6 +60,7 @@ export function StatusBadge({
   return (
     <span
       data-tone={tone}
+      data-status-badge={variant}
       className={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap',
         variant === 'pill'

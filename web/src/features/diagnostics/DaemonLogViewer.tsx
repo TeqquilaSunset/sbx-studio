@@ -341,7 +341,7 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
               {t('daemonLog.clear')}
             </Button>
             <span
-              className="sbx-mono sbx-subtle text-xs"
+              className="sbx-mono sbx-subtle text-sm"
               data-testid="daemon-log-count"
             >
               {t('daemonLog.shownOf', { shown, total })}

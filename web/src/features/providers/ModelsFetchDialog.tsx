@@ -110,6 +110,17 @@ export function ModelsFetchDialog({
       onClose={onClose}
       size="md"
       title={t('editor.modelsFetch.title', { name: providerName })}
+      onPrimary={() => {
+        if (fetched !== null) {
+          if (selectedCount > 0) addSelected()
+          return
+        }
+        if (loading || effectiveSandbox === '' || fetchMutation.isPending) {
+          return
+        }
+        setError(null)
+        fetchMutation.mutate(effectiveSandbox)
+      }}
       footer={
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onClose}>

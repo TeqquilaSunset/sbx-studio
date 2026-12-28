@@ -319,7 +319,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 >
                   <span
                     className={cn(
-                      'flex size-5 flex-none items-center justify-center rounded-full border text-xs',
+                      'flex size-5 flex-none items-center justify-center rounded-full border text-sm',
                       done && 'border-success bg-success text-surface',
                       skipped && 'border-border bg-surface-2 text-fg-muted',
                       failed && 'border-danger bg-danger-bg text-danger',
@@ -338,7 +338,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                   </span>
                   <span
                     className={cn(
-                      'flex-none text-xs',
+                      'flex-none text-sm',
                       done && 'text-success',
                       failed && 'text-danger',
                       (skipped || numbered) && 'sbx-subtle',

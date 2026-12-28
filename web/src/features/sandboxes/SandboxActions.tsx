@@ -200,6 +200,7 @@ export function SandboxActions({
           {protectedDelete ? (
             <span className="inline-flex" title={t('actions.systemProtected')}>
               {menu}
+              <span className="sr-only">{t('actions.systemProtected')}</span>
             </span>
           ) : (
             menu

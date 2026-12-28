@@ -86,4 +86,34 @@ describe('CopyableRow', () => {
       screen.getByRole('button', { name: ruCommon.actions.show }),
     ).toHaveFocus()
   })
+
+  it('при отказе буфера показывает уведомление и выделяет значение', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn<(text: string) => Promise<void>>()
+    writeText.mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    const execCommand = vi.fn(() => false)
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommand,
+      configurable: true,
+    })
+    try {
+      render(<CopyableRow value={ruUi.copyable.command} />)
+      await user.click(
+        screen.getByRole('button', { name: ruCommon.actions.copy }),
+      )
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          ruCommon.actions.copyFailed,
+        )
+      })
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(window.getSelection()?.toString()).toBe(ruUi.copyable.command)
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand')
+    }
+  })
 })

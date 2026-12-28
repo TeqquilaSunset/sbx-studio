@@ -91,6 +91,7 @@ export function PublicationsBlock({ imageId }: { imageId: string }) {
                   <StatusBadge tone="warning" variant="pill">
                     {t('publications.stale')}
                   </StatusBadge>
+                  <span className="sr-only">{t('publications.staleHint')}</span>
                 </span>
               ) : (
                 <StatusBadge tone="success" variant="pill">

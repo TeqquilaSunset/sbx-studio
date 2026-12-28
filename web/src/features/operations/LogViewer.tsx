@@ -135,7 +135,7 @@ export function LogViewer({
           <Download size={14} aria-hidden="true" />
           {t('log.download')}
         </button>
-        <span className="sbx-mono sbx-subtle text-xs">
+        <span className="sbx-mono sbx-subtle text-sm">
           {t('log.linesCount', { count: visible.length })}
         </span>
       </div>

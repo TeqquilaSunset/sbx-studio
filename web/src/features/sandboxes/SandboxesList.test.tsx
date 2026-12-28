@@ -359,9 +359,16 @@ describe('SandboxesList — таблица и фильтры', () => {
     const builder = await findRow('sbx-kit-builder')
     expect(within(builder).getByText('системная')).toBeInTheDocument()
     // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
+    // и скрытом описании для диктора
     const reference = within(builder).getByText('other:1.0.0')
     expect(reference).toBeInTheDocument()
-    expect(reference).toHaveAttribute('title', 'docker.io/library/other:1.0.0')
+    expect(reference.closest('[title]')).toHaveAttribute(
+      'title',
+      'docker.io/library/other:1.0.0',
+    )
+    expect(
+      within(builder).getByText('docker.io/library/other:1.0.0'),
+    ).toHaveClass('sr-only')
     expect(within(builder).getByText(/4\s*CPU/)).toBeInTheDocument()
 
     const web = await findRow('web')
@@ -394,7 +401,8 @@ describe('SandboxesList — таблица и фильтры', () => {
     const usedCell = within(row).getByText(usedDate)
     const cell = createdCell.closest('td')
     expect(cell).toBe(usedCell.closest('td'))
-    expect(usedCell).toHaveClass('text-fg-muted')
+    expect(usedCell.parentElement).toHaveClass('text-fg-muted')
+    expect(cell?.querySelectorAll('.sr-only')).toHaveLength(2)
     expect(normalized(cell?.getAttribute('title') ?? '')).toBe(
       `Создана: ${normalized(
         formatDateTime(new Date('2026-12-13T14:57:23Z'), { lang: 'ru' }),

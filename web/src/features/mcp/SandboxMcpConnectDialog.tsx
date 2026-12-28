@@ -87,6 +87,7 @@ export function SandboxMcpConnectDialog({
       onClose={close}
       title={t('sandbox.dialogTitle', { sandbox })}
       size="md"
+      onPrimary={submit}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={close}>

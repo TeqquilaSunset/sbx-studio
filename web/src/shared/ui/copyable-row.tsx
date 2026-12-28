@@ -1,9 +1,11 @@
 import { Check, Copy, Eye, EyeOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { copyText } from '@/shared/lib/clipboard'
 import { cn } from '@/shared/lib/cn'
+import { Notification } from '@/shared/ui/notification'
 
 /*
    Строка для копирования (T-1.7.2, 12.9): команда, адрес, хеш, пароль —
@@ -30,7 +32,9 @@ export function CopyableRow({
 }: CopyableRowProps) {
   const { t } = useTranslation(['common', 'ui'])
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const [revealed, setRevealed] = useState(false)
+  const valueRef = useRef<HTMLSpanElement>(null)
   const timer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -44,8 +48,20 @@ export function CopyableRow({
   const copy = async () => {
     const ok = await copyText(value)
     if (!ok) {
+      setCopied(false)
+      setCopyFailed(true)
+      // Поле остаётся выделенным: пользователь скопирует значение вручную
+      const node = valueRef.current
+      const selection = window.getSelection()
+      if (node !== null && selection !== null) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
       return
     }
+    setCopyFailed(false)
     setCopied(true)
     if (timer.current !== null) {
       window.clearTimeout(timer.current)
@@ -67,6 +83,7 @@ export function CopyableRow({
     >
       {label && <span className="flex-none text-fg-muted">{label}</span>}
       <span
+        ref={valueRef}
         className="min-w-0 truncate font-mono"
         title={hidden ? undefined : value}
       >
@@ -114,6 +131,18 @@ export function CopyableRow({
           </button>
         )}
       </span>
+      {copyFailed &&
+        createPortal(
+          <Notification
+            tone="error"
+            className="fixed right-4 bottom-4 z-[60] max-w-md"
+            title={t('common:actions.copyFailed')}
+            onDismiss={() => {
+              setCopyFailed(false)
+            }}
+          />,
+          document.body,
+        )}
     </span>
   )
 }

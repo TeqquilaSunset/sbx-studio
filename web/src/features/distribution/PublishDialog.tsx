@@ -210,6 +210,7 @@ export function PublishDialog({
       onClose={onClose}
       title={t('tars.publishDialogTitle')}
       size="md"
+      onPrimary={submit}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

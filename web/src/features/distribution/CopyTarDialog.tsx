@@ -106,6 +106,7 @@ export function CopyTarDialog({
         onClose={handleClose}
         title={t('tars.copyDialogTitle')}
         size="md"
+        onPrimary={() => submit(false)}
         footer={
           <>
             <Button variant="secondary" onClick={handleClose}>

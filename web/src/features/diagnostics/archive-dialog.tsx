@@ -134,6 +134,7 @@ export function ArchiveDialog({
       onClose={close}
       title={t('archive.dialogTitle')}
       size="md"
+      onPrimary={() => void handleSubmit()}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

@@ -150,7 +150,7 @@ function PortsCell({ name }: { name: string }) {
   if (ports.isError || !ports.data) {
     return (
       <span className="text-fg-muted" title={t('list.unknownTemplate')}>
-        —
+        —<span className="sr-only"> {t('list.unknownTemplate')}</span>
       </span>
     )
   }
@@ -193,7 +193,8 @@ function TemplateCell({ sandbox }: { sandbox: SandboxSummary }) {
   // ссылка не растягивает колонку за край области содержания
   return (
     <span className="sbx-mono text-sm break-all" title={match.reference}>
-      {shortTemplateRef(match.reference)}
+      <span aria-hidden="true">{shortTemplateRef(match.reference)}</span>
+      <span className="sr-only">{match.reference}</span>
     </span>
   )
 }
@@ -209,7 +210,12 @@ function FoldersCell({ sandbox }: { sandbox: SandboxSummary }) {
   if (folders.length === 0) {
     return <span className="text-fg-muted">{t('list.workspacesNone')}</span>
   }
-  return <span>{t('list.foldersCount', { count: folders.length })}</span>
+  return (
+    <span>
+      {t('list.foldersCount', { count: folders.length })}
+      <span className="sr-only"> {folders.join(', ')}</span>
+    </span>
+  )
 }
 
 function SandboxCell({
@@ -260,6 +266,7 @@ function GridSelectionCell({
         type="checkbox"
         className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
         aria-label={label}
+        aria-description={disabledReason}
         checked={checked}
         disabled={disabled}
         readOnly
@@ -378,9 +385,25 @@ function SandboxCells({
         })}`}
       >
         <span className="flex flex-col">
-          <span>{dateOnlyText(sandbox.createdAt, i18n.language)}</span>
+          <span>
+            <span aria-hidden="true">
+              {dateOnlyText(sandbox.createdAt, i18n.language)}
+            </span>
+            <span className="sr-only">
+              {t('list.createdTitle', {
+                date: dateOnlyText(sandbox.createdAt, i18n.language),
+              })}
+            </span>
+          </span>
           <span className="text-fg-muted">
-            {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
+            <span aria-hidden="true">
+              {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
+            </span>
+            <span className="sr-only">
+              {t('list.usedTitle', {
+                date: dateOnlyText(sandbox.lastUsedAt, i18n.language),
+              })}
+            </span>
           </span>
         </span>
       </SandboxCell>

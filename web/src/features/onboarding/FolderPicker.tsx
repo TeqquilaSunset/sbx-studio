@@ -99,6 +99,9 @@ export function FolderPicker({
       onClose={onClose}
       title={t('library.picker.title')}
       size="md"
+      onPrimary={() => {
+        if (currentPath !== null && !listing.isFetching) onChoose(currentPath)
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

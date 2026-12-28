@@ -132,6 +132,7 @@ export function McpAuthDialog({
         onClose={close}
         title={t('auth.title', { name: name ?? '' })}
         size="md"
+        onPrimary={demo ? undefined : submitAuth}
         footer={
           <>
             <Button variant="secondary" disabled={busy} onClick={close}>

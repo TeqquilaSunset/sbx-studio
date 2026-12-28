@@ -175,6 +175,7 @@ export function HostActionDialog({
       onClose={onClose}
       title={t('action.title', { host: entry.host })}
       size="md"
+      onPrimary={() => void apply()}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

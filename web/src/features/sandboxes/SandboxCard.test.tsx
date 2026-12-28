@@ -335,7 +335,7 @@ describe('SandboxCard — шапка и вкладки', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('шапка показывает число папок, а пути — только в подсказке', async () => {
+  it('шапка показывает число папок, пути — в подсказке и скрытом описании', async () => {
     const path = 'C:/work/proj'
     mockBase()
     vi.spyOn(api, 'getSandbox').mockResolvedValue(
@@ -352,12 +352,17 @@ describe('SandboxCard — шапка и вкладки', () => {
 
     const folders = screen.getByText('Папка: 1')
     expect(folders).toHaveAttribute('title', path)
+    expect(folders.querySelector('.sr-only')).toHaveTextContent(path)
     const header = folders.closest('header')
     expect(header).not.toBeNull()
-    expect(header?.textContent).not.toContain(path)
+    const visibleHeader = header?.cloneNode(true) as HTMLElement
+    visibleHeader.querySelectorAll('.sr-only').forEach((node) => node.remove())
+    expect(visibleHeader.textContent).not.toContain(path)
     // В «Обзоре» путь напечатан один раз — без повтора точек монтирования
     const article = screen.getByRole('article', { name: 'Песочница: dotnet10' })
-    expect(article.textContent?.split(path)).toHaveLength(2)
+    const visibleArticle = article.cloneNode(true) as HTMLElement
+    visibleArticle.querySelectorAll('.sr-only').forEach((node) => node.remove())
+    expect(visibleArticle.textContent?.split(path)).toHaveLength(2)
   })
 
   it('для opencode вкладка провайдера показывает провайдера песочницы', async () => {

@@ -248,6 +248,9 @@ export function LibrariesSection() {
         open={dialogOpen && dialog?.kind === 'rename'}
         onClose={closeDialog}
         title={t('libraries.renameTitle', { name: dialogLibrary?.name ?? '' })}
+        onPrimary={() => {
+          if (renameName.trim() !== '' && !rename.isPending) submitRename()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={closeDialog}>

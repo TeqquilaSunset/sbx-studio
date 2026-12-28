@@ -1,5 +1,11 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { trapTabKey } from '@/shared/lib/focus-trap'
@@ -19,6 +25,17 @@ export interface DialogProps {
   /** Ширина: sm — 480 px (подтверждение), md — 640 px (разрушающее) */
   size?: 'sm' | 'md'
   className?: string
+  /**
+     Действие основной кнопки: Ctrl+Enter/Meta+Enter внутри диалога
+     подтверждает его (6.9). В многострочном поле не срабатывает.
+  */
+  onPrimary?: () => void
+}
+
+function isMultilineField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.tagName === 'TEXTAREA' || target.isContentEditable) return true
+  return target.closest('[aria-multiline="true"]') !== null
 }
 
 export function Dialog({
@@ -29,6 +46,7 @@ export function Dialog({
   footer,
   size = 'sm',
   className,
+  onPrimary,
 }: DialogProps) {
   const { t } = useTranslation('common')
   const titleId = useId()
@@ -36,8 +54,10 @@ export function Dialog({
   // Свежий обработчик без перезапуска эффекта: эффект должен выполняться
   // только на переход open=false → true, иначе он крадёт фокус у поля ввода
   const onCloseRef = useRef(onClose)
+  const onPrimaryRef = useRef(onPrimary)
   useEffect(() => {
     onCloseRef.current = onClose
+    onPrimaryRef.current = onPrimary
   })
 
   useEffect(() => {
@@ -69,6 +89,21 @@ export function Dialog({
     return null
   }
 
+  // Ctrl+Enter/Meta+Enter подтверждает диалог в любом его месте: обработчик
+  // на панели ловит событие по восходящей, пока фокус внутри диалога
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      onPrimaryRef.current === undefined ||
+      event.key !== 'Enter' ||
+      !(event.ctrlKey || event.metaKey) ||
+      isMultilineField(event.target)
+    ) {
+      return
+    }
+    event.preventDefault()
+    onPrimaryRef.current()
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <div
@@ -82,6 +117,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        onKeyDown={handleKeyDown}
         className={cn(
           'relative flex max-h-full w-full flex-col gap-4 rounded-md border border-border bg-surface p-6 shadow-layer outline-none',
           size === 'sm' ? 'max-w-[480px]' : 'max-w-[640px]',

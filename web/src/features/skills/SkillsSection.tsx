@@ -318,6 +318,7 @@ export function SkillsSection() {
       >
         {t('experimental.title')} · {t('store')}:{' '}
         <span className="sbx-mono">{view.store ?? t('storeUnknown')}</span>
+        <span className="sr-only"> {t('experimental.description')}</span>
       </p>
     )
 
@@ -440,6 +441,7 @@ export function SkillsSection() {
         }}
         title={t('addDialog.title')}
         size="md"
+        onPrimary={submitAdd}
         footer={
           <>
             <Button
@@ -574,6 +576,9 @@ export function SkillsSection() {
         }}
         title={t('importDialog.title')}
         size="md"
+        onPrimary={() => {
+          if (canImport) submitImport()
+        }}
         footer={
           <>
             <Button
