@@ -27,6 +27,7 @@
     "idHint": "Letters, digits and hyphens; becomes the file groups/<name>.yaml",
     "idInvalid": "Name: 2–41 characters, letters, digits and hyphens",
     "idExists": "Group {{id}} already exists",
+    "listFailed": "The group list is unavailable",
     "create": "Create",
     "cancel": "Cancel"
   },
