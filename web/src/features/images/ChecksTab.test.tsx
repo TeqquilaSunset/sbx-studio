@@ -10,7 +10,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { ApiError, api } from '@/shared/api'
-import type { Operation, RenderManifest } from '@/shared/api/contracts'
+import type {
+  Operation,
+  RenderFile,
+  RenderManifest,
+} from '@/shared/api/contracts'
 import type { EnvironmentHealth } from '@/shared/api/domains/diagnostics'
 
 import { ChecksTab } from './ChecksTab'
@@ -254,6 +258,28 @@ describe('ChecksTab — прерванная операция (P1-3, T-3.13.3)',
   })
 })
 
+function previousMissing(): ApiError {
+  return new ApiError(404, {
+    code: 'render.previous_missing',
+    params: { name: 'dotnet10' },
+    technical: 'no previous render',
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+function fileNotFound(path: string): ApiError {
+  return new ApiError(404, {
+    code: 'render.file_not_found',
+    params: { path },
+    technical: `mock: file ${path} not found`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
 describe('ChecksTab — предпросмотр рендера: содержимое и различия (T-3.13.88)', () => {
   function manifest(
     outputs: Record<string, string>,
@@ -276,7 +302,30 @@ describe('ChecksTab — предпросмотр рендера: содержи�
     }
   }
 
-  it('раскрывает содержимое файла: первые строки и «Показать полностью»', async () => {
+  function mockManifestQueries(
+    readCurrent: () => RenderManifest,
+    readPrevious: () => RenderManifest | null,
+  ) {
+    return vi
+      .spyOn(api, 'readImageRenderManifest')
+      .mockImplementation(async (_id, revision = 'current') => {
+        if (revision === 'previous') {
+          const previous = readPrevious()
+          if (previous === null) throw previousMissing()
+          return previous
+        }
+        return readCurrent()
+      })
+  }
+
+  async function openRender(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      await screen.findByRole('button', { name: 'Предпросмотр рендера' }),
+    )
+    expect(await screen.findByText('Файлы кита')).toBeInTheDocument()
+  }
+
+  it('раскрывает содержимое файла из contents манифеста: первые строки и «Показать полностью»', async () => {
     const user = userEvent.setup()
     const renderOp = operation('image.render', 'op.image.render', 'op-render-1')
     vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
@@ -285,15 +334,13 @@ describe('ChecksTab — предпросмотр рендера: содержи�
       { length: 12 },
       (_, index) => `line ${index + 1}`,
     ).join('\n')
-    vi.spyOn(api, 'readImageRender').mockResolvedValue(
-      manifest({ 'kit.yaml': 'sha-kit' }, { 'kit.yaml': content }),
+    mockManifestQueries(
+      () => manifest({ 'kit.yaml': 'sha-kit' }, { 'kit.yaml': content }),
+      () => null,
     )
     renderTab()
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Предпросмотр рендера' }),
-    )
-    expect(await screen.findByText('Файлы кита')).toBeInTheDocument()
+    await openRender(user)
     await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
 
     expect(screen.getByText(/line 10/)).toBeInTheDocument()
@@ -302,25 +349,110 @@ describe('ChecksTab — предпросмотр рендера: содержи�
     expect(screen.getByText(/line 12/)).toBeInTheDocument()
   })
 
-  it('без содержимого в отчёте показывает только хеш и сообщает об этом', async () => {
+  it('раскрывает файл через render/file: загрузка, текст и обрезка', async () => {
     const user = userEvent.setup()
     const renderOp = operation('image.render', 'op.image.render', 'op-render-2')
     vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
     vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
-    vi.spyOn(api, 'readImageRender').mockResolvedValue(
-      manifest({ 'kit.yaml': 'sha-kit' }),
+    mockManifestQueries(
+      () => manifest({ 'kit.yaml': 'sha-kit' }),
+      () => null,
+    )
+    let resolveFile!: (file: RenderFile) => void
+    const pending = new Promise<RenderFile>((resolve) => {
+      resolveFile = resolve
+    })
+    const readFile = vi
+      .spyOn(api, 'readImageRenderFile')
+      .mockReturnValue(pending)
+    renderTab()
+
+    await openRender(user)
+    await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
+    expect(readFile).toHaveBeenCalledWith('dotnet10', 'kit.yaml', 'current')
+    expect(screen.getByText('Читаю файл…')).toBeInTheDocument()
+
+    resolveFile({
+      path: 'kit.yaml',
+      content: 'line 1\nline 2',
+      truncated: true,
+      binary: false,
+    })
+    expect(await screen.findByText(/line 2/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Показаны первые 256 КиБ файла'),
+    ).toBeInTheDocument()
+  })
+
+  it('двоичный файл: содержание не показывается', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation(
+      'image.render',
+      'op.image.render',
+      'op-render-bin',
+    )
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    mockManifestQueries(
+      () => manifest({ 'blob.bin': 'sha-bin' }),
+      () => null,
+    )
+    vi.spyOn(api, 'readImageRenderFile').mockResolvedValue({
+      path: 'blob.bin',
+      content: '',
+      truncated: false,
+      binary: true,
+    })
+    renderTab()
+
+    await openRender(user)
+    await user.click(screen.getByRole('button', { name: 'blob.bin' }))
+    expect(
+      await screen.findByText('Двоичный файл, содержание не показывается'),
+    ).toBeInTheDocument()
+  })
+
+  it('ошибка чтения файла — карточка ошибки', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation(
+      'image.render',
+      'op.image.render',
+      'op-render-err',
+    )
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    mockManifestQueries(
+      () => manifest({ 'kit.yaml': 'sha-kit' }),
+      () => null,
+    )
+    vi.spyOn(api, 'readImageRenderFile').mockRejectedValue(
+      fileNotFound('kit.yaml'),
     )
     renderTab()
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Предпросмотр рендера' }),
-    )
-    expect(await screen.findByText('Файлы кита')).toBeInTheDocument()
+    await openRender(user)
     await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
-
+    expect(await screen.findByText('Файл не прочитан')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Содержимое файла не передано в отчёте рендера — доступен только хеш.',
+      screen.getByText('Файл «kit.yaml» не входит в рендер образа'),
+    ).toBeInTheDocument()
+  })
+
+  it('без предыдущего рендера показывает строку вместо перечня изменений', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation('image.render', 'op.image.render', 'op-render-5')
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    mockManifestQueries(
+      () => manifest({ 'kit.yaml': 'sha-kit' }, { 'kit.yaml': 'title: A' }),
+      () => null,
+    )
+    renderTab()
+
+    await openRender(user)
+    expect(
+      await screen.findByText(
+        'Предыдущего рендера нет — различия покажутся после следующего рендера',
       ),
     ).toBeInTheDocument()
   })
@@ -343,17 +475,24 @@ describe('ChecksTab — предпросмотр рендера: содержи�
       { 'kit.yaml': 'sha-new', Dockerfile: 'sha-docker' },
       { 'kit.yaml': 'title: New', Dockerfile: 'FROM ubuntu' },
     )
-    vi.spyOn(api, 'readImageRender')
-      .mockResolvedValueOnce(first)
-      .mockResolvedValue(second)
+    let currentManifest = first
+    let previousManifest: RenderManifest | null = null
+    mockManifestQueries(
+      () => currentManifest,
+      () => previousManifest,
+    )
     renderTab()
 
-    await user.click(
-      await screen.findByRole('button', { name: 'Предпросмотр рендера' }),
+    await openRender(user)
+    await waitFor(() =>
+      expect(api.readImageRenderManifest).toHaveBeenCalledWith(
+        'dotnet10',
+        'current',
+      ),
     )
-    expect(await screen.findByText('Файлы кита')).toBeInTheDocument()
-    await waitFor(() => expect(api.readImageRender).toHaveBeenCalledTimes(1))
 
+    currentManifest = second
+    previousManifest = first
     await user.click(
       screen.getByRole('button', { name: 'Предпросмотр рендера' }),
     )
@@ -368,5 +507,151 @@ describe('ChecksTab — предпросмотр рендера: содержи�
     })
     expect(within(dialog).getByText('title: Old')).toBeInTheDocument()
     expect(within(dialog).getByText('title: New')).toBeInTheDocument()
+  })
+
+  it('диалог различия читает previous и current через render/file', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation('image.render', 'op.image.render', 'op-render-6')
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    const first = manifest({ 'kit.yaml': 'sha-old' })
+    const second = manifest({ 'kit.yaml': 'sha-new' })
+    mockManifestQueries(
+      () => second,
+      () => first,
+    )
+    const readFile = vi
+      .spyOn(api, 'readImageRenderFile')
+      .mockImplementation(async (_id, path, revision): Promise<RenderFile> => ({
+        path,
+        content: revision === 'previous' ? 'title: Old' : 'title: New',
+        truncated: false,
+        binary: false,
+      }))
+    renderTab()
+
+    await openRender(user)
+    expect(await screen.findByText('Изменены: kit.yaml')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Показать различия' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Различия: kit.yaml',
+    })
+    expect(await within(dialog).findByText('title: Old')).toBeInTheDocument()
+    expect(within(dialog).getByText('title: New')).toBeInTheDocument()
+    expect(readFile).toHaveBeenCalledWith('dotnet10', 'kit.yaml', 'previous')
+  })
+
+  it('файла в previous нет — показывает его как добавленный', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation('image.render', 'op.image.render', 'op-render-7')
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    const first = manifest({})
+    const second = manifest({ 'kit.yaml': 'sha-new' })
+    mockManifestQueries(
+      () => second,
+      () => first,
+    )
+    vi.spyOn(api, 'readImageRenderFile').mockImplementation(
+      async (_id, path, revision): Promise<RenderFile> => {
+        if (revision === 'previous') throw fileNotFound(path)
+        return {
+          path,
+          content: 'FROM ubuntu',
+          truncated: false,
+          binary: false,
+        }
+      },
+    )
+    renderTab()
+
+    await openRender(user)
+    expect(await screen.findByText('Новые: kit.yaml')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Показать различия' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Различия: kit.yaml',
+    })
+    expect(await within(dialog).findByText('FROM ubuntu')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/добавлено 1, удалено 0/),
+    ).toBeInTheDocument()
+  })
+
+  it('двоичный файл в различии — пояснение вместо сравнения', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation('image.render', 'op.image.render', 'op-render-8')
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    const first = manifest({ 'blob.bin': 'sha-old' })
+    const second = manifest({ 'blob.bin': 'sha-new' })
+    mockManifestQueries(
+      () => second,
+      () => first,
+    )
+    vi.spyOn(api, 'readImageRenderFile').mockImplementation(
+      async (_id, path): Promise<RenderFile> => ({
+        path,
+        content: '',
+        truncated: false,
+        binary: true,
+      }),
+    )
+    renderTab()
+
+    await openRender(user)
+    expect(await screen.findByText('Изменены: blob.bin')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'blob.bin' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Показать различия' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Различия: blob.bin',
+    })
+    expect(
+      await within(dialog).findByText('Двоичный файл — различия не строятся'),
+    ).toBeInTheDocument()
+  })
+
+  it('обрезанный файл в различии — пояснение вместо сравнения', async () => {
+    const user = userEvent.setup()
+    const renderOp = operation('image.render', 'op.image.render', 'op-render-9')
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    const first = manifest({ 'kit.yaml': 'sha-old' })
+    const second = manifest({ 'kit.yaml': 'sha-new' })
+    mockManifestQueries(
+      () => second,
+      () => first,
+    )
+    vi.spyOn(api, 'readImageRenderFile').mockImplementation(
+      async (_id, path): Promise<RenderFile> => ({
+        path,
+        content: 'partial',
+        truncated: true,
+        binary: false,
+      }),
+    )
+    renderTab()
+
+    await openRender(user)
+    expect(await screen.findByText('Изменены: kit.yaml')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'kit.yaml' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Показать различия' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Различия: kit.yaml',
+    })
+    expect(
+      await within(dialog).findByText(
+        'Файл обрезан до 256 КиБ — различия не строятся',
+      ),
+    ).toBeInTheDocument()
   })
 })

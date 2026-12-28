@@ -26,6 +26,8 @@ export interface DiffDialogProps {
   error: boolean
   /** Повторить чтение текущего файла */
   onRetry: () => void
+  /** Пояснение вместо различий (двоичный или обрезанный файл) */
+  note?: string | null
 }
 
 const ROW_CLASS: Record<DiffRow['kind'], string> = {
@@ -85,6 +87,7 @@ export function DiffDialog({
   loading,
   error,
   onRetry,
+  note = null,
 }: DiffDialogProps) {
   const { t } = useTranslation('ui')
   const rows = useMemo(
@@ -115,10 +118,20 @@ export function DiffDialog({
           </Button>
         </div>
       ) : null}
-      {!loading && !error && (baseText === null || currentText === null) ? (
+      {!loading && !error && note !== null ? (
+        <p className="m-0 text-md">{note}</p>
+      ) : null}
+      {!loading &&
+      !error &&
+      note === null &&
+      (baseText === null || currentText === null) ? (
         <p className="m-0 text-md">{t('diff.unavailable')}</p>
       ) : null}
-      {!loading && !error && baseText !== null && currentText !== null ? (
+      {!loading &&
+      !error &&
+      note === null &&
+      baseText !== null &&
+      currentText !== null ? (
         <div className="flex flex-col gap-2">
           <p className="sr-only">{t('diff.summary', { added, removed })}</p>
           {added === 0 && removed === 0 ? (

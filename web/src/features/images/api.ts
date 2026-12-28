@@ -10,9 +10,14 @@ import type {
   ImageDuplicateBody,
   ImageRenameBody,
   ImageState,
+  RenderFile,
+  RenderManifest,
+  RenderRevision,
   SourceFile,
   SourcePutRequest,
 } from '@/shared/api/contracts'
+
+export type { RenderFile, RenderRevision } from '@/shared/api/contracts'
 
 import type { ImageDocument } from './model'
 
@@ -57,9 +62,21 @@ export function submitImageRender(id: string) {
   return api.submitImageRender(id)
 }
 
-/** render.json последнего рендера (после завершения операции) */
-export function imageRenderResult(id: string) {
-  return api.readImageRender(id)
+/** Манифест рендера: текущего или предыдущего (render/manifest) */
+export function imageRenderManifest(
+  id: string,
+  revision: RenderRevision = 'current',
+): Promise<RenderManifest> {
+  return api.readImageRenderManifest(id, revision)
+}
+
+/** Файл кита из рендера: текст, обрезка, двоичность (render/file) */
+export function imageRenderFile(
+  id: string,
+  path: string,
+  revision: RenderRevision = 'current',
+): Promise<RenderFile> {
+  return api.readImageRenderFile(id, path, revision)
 }
 
 /** Исходник файла библиотеки: images/<имя>.yaml, groups/<имя>.yaml (только чтение) */

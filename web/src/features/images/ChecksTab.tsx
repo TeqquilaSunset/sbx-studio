@@ -1,9 +1,10 @@
 // Вкладка «Проверки» (T-1.8.3, FR-IMG-05/08, FR-IMG-13): «Проверить» и
 // «Предпросмотр рендера» — операции ядра: 202 и объект операции, слежение по
 // событиям op.updated (запасной путь — опрос getOperation). Проверка:
-// список проблем — из error.details завершённой операции. Рендер: по
-// завершении GET /images/{id}/render — render.json (файлы, ассеты, входы).
-// Точка рендера может отсутствовать в сборке — состояние «недоступно».
+// список проблем — из error.details завершённой операции. Рендер: манифест
+// рендера и файлы кита — маршрутами render/manifest и render/file (ревизии
+// current и previous для сравнения), файлы из старого поля contents — как
+// демо-данные. Точка рендера может отсутствовать в сборке — «недоступно».
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +33,9 @@ import type {
   ErrorBody,
   ErrorDetail,
   Operation,
+  RenderFile,
   RenderManifest,
+  RenderRevision,
 } from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -47,7 +50,8 @@ import { StatusBadge } from '@/shared/ui/status-badge'
 import { formatSize } from '@/shared/lib/format'
 
 import {
-  imageRenderResult,
+  imageRenderFile,
+  imageRenderManifest,
   isRenderUnavailable,
   submitImageRender,
   submitImageValidate,
@@ -64,42 +68,6 @@ interface RenderFileChanges {
   added: string[]
   changed: string[]
   removed: string[]
-}
-
-function previousManifestKey(imageId: string): string {
-  return `sbx.render.previous.${imageId}`
-}
-
-/** Прошлый манифест рендера в сеансе вкладки — для различий с новым */
-function readPreviousManifest(imageId: string): RenderManifest | null {
-  try {
-    const raw = window.sessionStorage.getItem(previousManifestKey(imageId))
-    if (raw === null) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (
-      parsed === null ||
-      typeof parsed !== 'object' ||
-      typeof (parsed as { outputs?: unknown }).outputs !== 'object'
-    ) {
-      return null
-    }
-    return parsed as RenderManifest
-  } catch {
-    return null
-  }
-}
-
-function writePreviousManifest(
-  imageId: string,
-  manifest: RenderManifest | null,
-): void {
-  try {
-    const key = previousManifestKey(imageId)
-    if (manifest === null) window.sessionStorage.removeItem(key)
-    else window.sessionStorage.setItem(key, JSON.stringify(manifest))
-  } catch {
-    // Хранилище недоступно — сравнение остаётся только в памяти
-  }
 }
 
 function renderFileChanges(
@@ -131,6 +99,45 @@ function previewText(content: string): { text: string; truncated: boolean } {
     text: lines.slice(0, PREVIEW_LINES).join('\n'),
     truncated: true,
   }
+}
+
+function manifestFile(path: string, content: string): RenderFile {
+  return { path, content, truncated: false, binary: false }
+}
+
+function renderFileErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
+
+/** Файл кита из рендера: contents манифеста (демо) или запрос render/file */
+function useRenderFileQuery(
+  imageId: string,
+  path: string | null,
+  revision: RenderRevision,
+  manifestContent: string | undefined,
+) {
+  return useQuery({
+    queryKey: [
+      'library',
+      'images',
+      imageId,
+      'render',
+      'file',
+      revision,
+      path ?? '',
+    ],
+    queryFn: () => imageRenderFile(imageId, path as string, revision),
+    enabled: path !== null && manifestContent === undefined,
+    retry: false,
+  })
 }
 
 /** Слежение за операцией: события op.updated кладут её в этот же кеш */
@@ -332,20 +339,52 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     (renderOp.isPending ||
       (renderOp.data !== undefined && !isTerminal(renderOp.data.status)))
 
-  /** render.json — после успешного завершения операции рендера */
+  /** render.json текущего рендера — после успешного завершения операции */
   const manifest = useQuery({
     queryKey: ['library', 'images', imageId, 'render'],
-    queryFn: () => imageRenderResult(imageId),
+    queryFn: () => imageRenderManifest(imageId, 'current'),
     enabled: renderOp.data?.status === 'succeeded',
   })
 
-  const [previousManifest, setPreviousManifest] =
-    useState<RenderManifest | null>(() => readPreviousManifest(imageId))
+  /** Манифест прошлого рендера из архива ядра: его нет — 404 render.previous_missing */
+  const previousManifest = useQuery({
+    queryKey: ['library', 'images', imageId, 'render', 'previous'],
+    queryFn: () => imageRenderManifest(imageId, 'previous'),
+    enabled: manifest.data !== undefined,
+    retry: false,
+  })
+
   const [expandedFile, setExpandedFile] = useState<string | null>(null)
   const [fullFile, setFullFile] = useState<string | null>(null)
   const [diffFile, setDiffFile] = useState<string | null>(null)
 
-  // Новый рендер завершён — перечитать render.json и сравнить с прошлым
+  const expandedManifestContent =
+    expandedFile !== null ? manifest.data?.contents?.[expandedFile] : undefined
+  const diffCurrentManifestContent =
+    diffFile !== null ? manifest.data?.contents?.[diffFile] : undefined
+  const diffPreviousManifestContent =
+    diffFile !== null ? previousManifest.data?.contents?.[diffFile] : undefined
+
+  const expandedFileQuery = useRenderFileQuery(
+    imageId,
+    expandedFile,
+    'current',
+    expandedManifestContent,
+  )
+  const diffCurrentQuery = useRenderFileQuery(
+    imageId,
+    diffFile,
+    'current',
+    diffCurrentManifestContent,
+  )
+  const diffPreviousQuery = useRenderFileQuery(
+    imageId,
+    diffFile,
+    'previous',
+    diffPreviousManifestContent,
+  )
+
+  // Новый рендер завершён — перечитать манифест и архив прошлого рендера
   useEffect(() => {
     const op = renderOp.data
     if (op === undefined || !isTerminal(op.status) || op.status !== 'succeeded')
@@ -355,28 +394,83 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     })
   }, [renderOp.data, imageId, queryClient])
 
-  // Последний прочитанный манифест — прошлый рендер для следующего сравнения
-  useEffect(() => {
-    if (manifest.data !== undefined) {
-      writePreviousManifest(imageId, manifest.data)
-    }
-  }, [manifest.data, imageId])
-
   const outputs = manifest.data ? Object.keys(manifest.data.outputs) : []
   const changes = useMemo(() => {
-    if (previousManifest === null || manifest.data === undefined) return null
-    return renderFileChanges(previousManifest, manifest.data)
-  }, [previousManifest, manifest.data])
+    if (previousManifest.data === undefined || manifest.data === undefined)
+      return null
+    return renderFileChanges(previousManifest.data, manifest.data)
+  }, [previousManifest.data, manifest.data])
   const hasChanges =
     changes !== null &&
     (changes.added.length > 0 ||
       changes.changed.length > 0 ||
       changes.removed.length > 0)
+  const previousMissing =
+    previousManifest.isError &&
+    previousManifest.error instanceof ApiError &&
+    previousManifest.error.body.code === 'render.previous_missing'
+
+  const diffPreviousIsMissing =
+    diffPreviousManifestContent === undefined &&
+    diffPreviousQuery.isError &&
+    diffPreviousQuery.error instanceof ApiError &&
+    (diffPreviousQuery.error.body.code === 'render.file_not_found' ||
+      diffPreviousQuery.error.body.code === 'render.previous_missing')
+  const diffCurrentFile: RenderFile | null =
+    diffFile === null
+      ? null
+      : diffCurrentManifestContent !== undefined
+        ? manifestFile(diffFile, diffCurrentManifestContent)
+        : (diffCurrentQuery.data ?? null)
+  const diffPreviousFile: RenderFile | null =
+    diffFile === null
+      ? null
+      : diffPreviousManifestContent !== undefined
+        ? manifestFile(diffFile, diffPreviousManifestContent)
+        : diffPreviousIsMissing
+          ? manifestFile(diffFile, '')
+          : (diffPreviousQuery.data ?? null)
+  const diffLoading =
+    diffFile !== null &&
+    ((diffCurrentManifestContent === undefined && diffCurrentQuery.isLoading) ||
+      (diffPreviousManifestContent === undefined &&
+        !diffPreviousIsMissing &&
+        diffPreviousQuery.isLoading))
+  const diffError =
+    diffFile !== null &&
+    ((diffCurrentManifestContent === undefined && diffCurrentQuery.isError) ||
+      (diffPreviousManifestContent === undefined &&
+        diffPreviousQuery.isError &&
+        !diffPreviousIsMissing))
+  const diffNote =
+    diffCurrentFile?.binary === true || diffPreviousFile?.binary === true
+      ? t('render.diffBinary')
+      : diffCurrentFile?.truncated === true ||
+          diffPreviousFile?.truncated === true
+        ? t('render.diffTruncated')
+        : null
+  const diffBaseText =
+    diffNote === null && diffPreviousFile !== null
+      ? diffPreviousFile.content
+      : null
+  const diffCurrentText =
+    diffNote === null && diffCurrentFile !== null
+      ? diffCurrentFile.content
+      : null
+  const retryDiff = () => {
+    if (diffCurrentManifestContent === undefined && diffCurrentQuery.isError) {
+      void diffCurrentQuery.refetch()
+    }
+    if (
+      diffPreviousManifestContent === undefined &&
+      diffPreviousQuery.isError &&
+      !diffPreviousIsMissing
+    ) {
+      void diffPreviousQuery.refetch()
+    }
+  }
 
   const startRender = () => {
-    const previous = manifest.data ?? previousManifest
-    setPreviousManifest(previous)
-    writePreviousManifest(imageId, previous)
     setExpandedFile(null)
     setFullFile(null)
     setDiffFile(null)
@@ -616,6 +710,9 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
               </p>
             ) : null}
           </div>
+          {previousMissing ? (
+            <p className="sbx-muted m-0 text-sm">{t('render.noPrevious')}</p>
+          ) : null}
           {changes !== null ? (
             <section
               aria-label={t('render.changesTitle')}
@@ -653,14 +750,35 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
               )}
             </section>
           ) : null}
+          {previousManifest.isError && !previousMissing ? (
+            <ErrorState
+              error={previousManifest.error}
+              retry={() => void previousManifest.refetch()}
+            />
+          ) : null}
 
           <div className="flex flex-col gap-2">
             {outputs.map((path) => {
               const expanded = expandedFile === path
-              const content = manifest.data.contents?.[path] ?? null
-              const previousContent = previousManifest?.contents?.[path] ?? null
               const added = changes?.added.includes(path) === true
               const changed = changes?.changed.includes(path) === true
+              const manifestContent =
+                expanded && expandedFileQuery.data === undefined
+                  ? manifest.data.contents?.[path]
+                  : undefined
+              const fileData =
+                expanded && manifestContent === undefined
+                  ? expandedFileQuery.data
+                  : undefined
+              const content =
+                manifestContent !== undefined
+                  ? manifestContent
+                  : fileData !== undefined && !fileData.binary
+                    ? fileData.content
+                    : null
+              const binary = fileData?.binary === true
+              const truncated =
+                manifestContent === undefined && fileData?.truncated === true
               const preview = content !== null ? previewText(content) : null
               return (
                 <div
@@ -699,11 +817,26 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
                   </button>
                   {expanded ? (
                     <div className="flex flex-col items-start gap-2 border-t border-border p-3">
-                      {content === null ? (
+                      {manifestContent === undefined &&
+                      expandedFileQuery.isLoading ? (
                         <p className="sbx-muted m-0 text-sm">
-                          {t('render.contentUnavailable')}
+                          {t('render.fileLoading')}
                         </p>
-                      ) : (
+                      ) : null}
+                      {manifestContent === undefined &&
+                      expandedFileQuery.isError ? (
+                        <ApiErrorCard
+                          title={t('render.fileFailed')}
+                          error={renderFileErrorBody(expandedFileQuery.error)}
+                          namespaces={['images', 'network']}
+                        />
+                      ) : null}
+                      {binary ? (
+                        <p className="sbx-muted m-0 text-sm">
+                          {t('render.binaryFile')}
+                        </p>
+                      ) : null}
+                      {content !== null ? (
                         <>
                           <pre
                             className="m-0 w-full overflow-auto rounded-xs border border-border bg-surface p-3 font-mono text-base whitespace-pre-wrap"
@@ -713,6 +846,11 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
                               ? content
                               : (preview?.text ?? content)}
                           </pre>
+                          {truncated ? (
+                            <p className="sbx-muted m-0 text-sm">
+                              {t('render.truncatedFile')}
+                            </p>
+                          ) : null}
                           {preview?.truncated === true ? (
                             <Button
                               variant="ghost"
@@ -727,10 +865,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
                             </Button>
                           ) : null}
                         </>
-                      )}
-                      {changed &&
-                      content !== null &&
-                      previousContent !== null ? (
+                      ) : null}
+                      {added || changed ? (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -823,19 +959,12 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         open={diffFile !== null}
         onClose={() => setDiffFile(null)}
         path={diffFile ?? ''}
-        baseText={
-          diffFile !== null
-            ? (previousManifest?.contents?.[diffFile] ?? null)
-            : null
-        }
-        currentText={
-          diffFile !== null
-            ? (manifest.data?.contents?.[diffFile] ?? null)
-            : null
-        }
-        loading={false}
-        error={false}
-        onRetry={() => {}}
+        baseText={diffBaseText}
+        currentText={diffCurrentText}
+        loading={diffLoading}
+        error={diffError}
+        onRetry={retryDiff}
+        note={diffNote}
       />
     </div>
   )

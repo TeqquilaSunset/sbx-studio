@@ -83,7 +83,9 @@ import type {
   LogPage,
   Operation,
   OperationList,
+  RenderFile,
   RenderManifest,
+  RenderRevision,
   SbxEvent,
   Settings,
   SettingsPatch,
@@ -232,11 +234,23 @@ export interface SbxApi
   submitImageValidate(id: string): Promise<Operation>
   /**
    * Запустить предпросмотр рендера: 202 и операция `image.render`.
-   * Результат читается после завершения — readImageRender.
+   * Результат читается после завершения — readImageRenderManifest.
    */
   submitImageRender(id: string): Promise<Operation>
-  /** render.json последнего рендера; рендера не было — 404 render.not_rendered */
-  readImageRender(id: string): Promise<RenderManifest>
+  /**
+   * render.json рендера: текущего или предыдущего (GET .../render/manifest).
+   * Рендера не было — 404 render.not_rendered, предыдущего нет — render.previous_missing
+   */
+  readImageRenderManifest(
+    id: string,
+    revision?: RenderRevision,
+  ): Promise<RenderManifest>
+  /** Файл кита из рендера: содержание, обрезка, двоичность (GET .../render/file) */
+  readImageRenderFile(
+    id: string,
+    path: string,
+    revision?: RenderRevision,
+  ): Promise<RenderFile>
   /** Состояния образов: собран ли, расходится ли состав, ссылки и отчёт */
   listImageStates(): Promise<ImageState[]>
   /** Состояние образа; неизвестный — 404 render.image_not_found */
@@ -769,7 +783,7 @@ export function createHttpApi(): SbxApi {
     },
 
     async submitImageRender(id: string) {
-      // 202 и объект операции; результат — после завершения, readImageRender
+      // 202 и объект операции; результат — после завершения, readImageRenderManifest
       return unwrap<Operation>(() =>
         client.POST('/api/v1/images/{image_id}/render', {
           ...REQUEST_INIT,
@@ -778,11 +792,20 @@ export function createHttpApi(): SbxApi {
       )
     },
 
-    async readImageRender(id: string) {
+    async readImageRenderManifest(id: string, revision = 'current') {
       return unwrap<RenderManifest>(() =>
-        client.GET('/api/v1/images/{image_id}/render', {
+        client.GET('/api/v1/images/{image_id}/render/manifest', {
           ...REQUEST_INIT,
-          params: { path: { image_id: id } },
+          params: { path: { image_id: id }, query: { revision } },
+        }),
+      )
+    },
+
+    async readImageRenderFile(id: string, path: string, revision = 'current') {
+      return unwrap<RenderFile>(() =>
+        client.GET('/api/v1/images/{image_id}/render/file', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id }, query: { path, revision } },
         }),
       )
     },
