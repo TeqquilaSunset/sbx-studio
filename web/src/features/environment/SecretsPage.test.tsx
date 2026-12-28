@@ -397,6 +397,93 @@ describe('SecretsPage', () => {
     expect(value).toHaveValue('')
   })
 
+  it('из вердикта проверки открывает форму ключа песочницы с областью и заглушкой', async () => {
+    const user = userEvent.setup()
+    const sandboxed = {
+      scope: 'dotnet10',
+      targets: ['api.example.com', '*.example.org'],
+      env: 'SANDBOX_KEY',
+      placeholder: '{rand}',
+      maskedValue: '••••••••',
+      headerBinding: 'X-Api-Key',
+    }
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(
+      view({ custom: [sandboxed] }),
+    )
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      { ...SANDBOX, status: 'running' },
+    ])
+    const now = '2026-12-16T10:00:00.000Z'
+    vi.spyOn(api, 'checkKey').mockResolvedValue({
+      id: 'op-check',
+      type: 'secret.check',
+      status: 'succeeded',
+      title: { code: 'op.secret.check', params: { target: 'SANDBOX_KEY' } },
+      object: 'SANDBOX_KEY',
+      queueClass: 'sandbox:dotnet10',
+      createdAt: now,
+      startedAt: now,
+      finishedAt: now,
+      steps: [
+        {
+          id: 'check',
+          title: { code: 'step.secret_check.check', params: {} },
+          status: 'succeeded',
+          detail: {
+            target: { kind: 'custom', name: 'SANDBOX_KEY', env: 'SANDBOX_KEY' },
+          },
+          startedAt: now,
+          finishedAt: now,
+        },
+        {
+          id: 'request',
+          title: { code: 'step.secret_check.request', params: {} },
+          status: 'succeeded',
+          detail: { httpCode: 401 },
+          startedAt: now,
+          finishedAt: now,
+        },
+        {
+          id: 'verdict',
+          title: { code: 'step.secret_check.verdict', params: {} },
+          status: 'succeeded',
+          detail: { verdict: 'invalid', httpCode: 401 },
+          startedAt: now,
+          finishedAt: now,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Проверить' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Проверка ключа: SANDBOX_KEY',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Проверить' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Обновить значение ключа' }),
+    )
+
+    const form = await screen.findByRole('form', { name: 'Новый ключ' })
+    expect(
+      within(form).getByRole('radio', { name: 'Только песочница' }),
+    ).toBeChecked()
+    expect(within(form).getByLabelText('Песочница')).toHaveValue('dotnet10')
+    expect(within(form).getByLabelText('Хосты')).toHaveValue(
+      'api.example.com, *.example.org',
+    )
+    expect(within(form).getByLabelText('Имя переменной')).toHaveValue(
+      'SANDBOX_KEY',
+    )
+    expect(within(form).getByLabelText('Заголовок')).toHaveValue('X-Api-Key')
+    expect(within(form).getByLabelText('Заглушка')).toHaveValue('{rand}')
+  })
+
   it('в демо-режиме меняющие действия скрыты с пояснением', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
     vi.spyOn(api, 'listSecrets').mockResolvedValue(view())

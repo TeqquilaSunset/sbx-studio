@@ -257,6 +257,22 @@ export function SecretsPage() {
     removeMutation.mutate(request)
   }
 
+  /** Открыть форму ключа с полями строки таблицы (действие «Изменить» и вердикт проверки) */
+  const openEdit = (row: CustomSecretView) => {
+    setCheckTarget(null)
+    setDeleteTarget(null)
+    setFormOpen(true)
+    setAttempted(false)
+    setSourceState(INITIAL_SOURCE_STATE)
+    setHostsInput(row.targets.join(', '))
+    setEnvName(row.env)
+    setHeaderInput(row.headerBinding ?? '')
+    setPlaceholder(row.placeholder)
+    const globalScope = isGlobalScope(row.scope)
+    setScope(globalScope ? 'global' : 'sandbox')
+    setChosenSandbox(globalScope ? '' : row.scope)
+  }
+
   if (environment.kind === 'loading') {
     return <LoadingState label={t('keys.loading')} />
   }
@@ -436,14 +452,23 @@ export function SecretsPage() {
                             {t('keys.check.button')}
                           </Button>
                           {demo ? null : (
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              disabled={removeMutation.isPending}
-                              onClick={() => setDeleteTarget(item)}
-                            >
-                              {t('keys.remove.button')}
-                            </Button>
+                            <>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => openEdit(item)}
+                              >
+                                {t('keys.edit')}
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                disabled={removeMutation.isPending}
+                                onClick={() => setDeleteTarget(item)}
+                              >
+                                {t('keys.remove.button')}
+                              </Button>
+                            </>
                           )}
                         </div>
                       </TableCell>
@@ -743,17 +768,7 @@ export function SecretsPage() {
           open
           onClose={() => setCheckTarget(null)}
           target={{ kind: 'env', env: checkTarget.env }}
-          onEditKey={() => {
-            // К форме ключа: поля заполняются значениями строки таблицы
-            const row = checkTarget
-            setCheckTarget(null)
-            setDeleteTarget(null)
-            setFormOpen(true)
-            setAttempted(false)
-            setHostsInput(row.targets.join(', '))
-            setEnvName(row.env)
-            setHeaderInput(row.headerBinding ?? '')
-          }}
+          onEditKey={() => openEdit(checkTarget)}
         />
       ) : null}
     </div>

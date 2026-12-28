@@ -116,6 +116,7 @@
     "shadowedHint": "These service secrets are overridden by custom secrets or variables.",
     "envOnly": "Variables set at creation: {{count}}. They are not secrets — values are set in the sandbox environment.",
     "add": "Add secret",
+    "edit": "Edit",
     "serviceEmpty": "No service secrets",
     "customEmpty": "No custom secrets",
     "form": {
