@@ -159,9 +159,9 @@ export function ApprovalDialog({
           </p>
           <p className="sbx-mono m-0 text-md">{approval.title}</p>
           {approval.detail !== '' ? (
-            <p className="sbx-muted m-0 text-md">
+            <div className="sbx-muted m-0 text-md">
               <ApprovalReason text={approval.detail} />
-            </p>
+            </div>
           ) : null}
         </div>
 
