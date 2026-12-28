@@ -608,6 +608,8 @@ async def _run_apply(
             OpStepStatus.SUCCEEDED,
             detail={"key": key, "requiresRestart": requires_restart},
         )
+        ctx.set_cancellable(False)
+        await ctx.log("settings set is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("verify", _step("step.sbx_setting.verify"), OpStepStatus.RUNNING)
@@ -678,6 +680,8 @@ async def _run_unset(
             OpStepStatus.SUCCEEDED,
             detail={"key": key},
         )
+        ctx.set_cancellable(False)
+        await ctx.log("settings unset is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("verify", _step("step.sbx_setting.verify"), OpStepStatus.RUNNING)

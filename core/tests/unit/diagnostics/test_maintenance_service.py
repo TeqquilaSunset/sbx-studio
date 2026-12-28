@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from pathlib import Path
 from typing import Any, cast
 
@@ -54,6 +56,8 @@ class _StubClient:
         logout_error: SbxError | None = None,
         update_error: SbxError | None = None,
         reset_error: SbxError | None = None,
+        diagnose_gate: threading.Event | None = None,
+        daemon_status_gate: threading.Event | None = None,
     ) -> None:
         self.daemon_state = daemon_state
         self.authenticated = authenticated
@@ -61,6 +65,8 @@ class _StubClient:
         self.logout_error = logout_error
         self.update_error = update_error
         self.reset_error = reset_error
+        self.diagnose_gate = diagnose_gate
+        self.daemon_status_gate = daemon_status_gate
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -70,9 +76,13 @@ class _StubClient:
         )
 
     def daemon_status(self, *, on_output: Any = None) -> DaemonStatus:
+        if self.daemon_status_gate is not None:
+            self.daemon_status_gate.wait(timeout=5)
         return DaemonStatus(raw=f"Status:  ● {self.daemon_state}", state=self.daemon_state)
 
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
+        if self.diagnose_gate is not None:
+            self.diagnose_gate.wait(timeout=5)
         if not self.auth_check_present:
             return DiagnoseReport(checks=[])
         check = DiagnoseCheck(
@@ -230,6 +240,14 @@ class _Harness:
     async def done(self, operation: Any) -> Any:
         return await self.engine.wait_terminal(operation.id, timeout=10.0)
 
+    async def wait_uncancellable(self, operation: Any) -> None:
+        """Ждёт точку невозврата: операция идёт, но уже не отменяется."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        while operation.cancellable and loop.time() < deadline:
+            await asyncio.sleep(0.01)
+        assert operation.cancellable is False
+
 
 # --- выход из Docker ----------------------------------------------------------
 
@@ -303,6 +321,24 @@ async def test_logout_without_auth_check_treated_as_done(tmp_path: Path) -> None
     assert "authorization check is absent in diagnose; logout treated as done" in logs
     assert h.login_reset_calls == 1
     assert ("sandboxes.changed", {"reason": "system.logout"}) in h.published
+
+
+async def test_logout_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После logout отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(diagnose_gate=gate)
+    h = _Harness(tmp_path, stub)
+
+    operation = h.service.submit_logout()
+    await h.wait_uncancellable(operation)
+    assert h.engine.cancel(operation.id) is None
+    gate.set()
+    done = await h.done(operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "logout is done; the operation continues without cancellation" in logs
 
 
 async def test_logout_demo_completes_without_cli(tmp_path: Path) -> None:
@@ -427,6 +463,24 @@ async def test_update_without_client_gives_no_sbx(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as exc:
         await h.service.submit_update()
     assert exc.value.body.code == "system.no_sbx"
+
+
+async def test_update_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После update отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(daemon_status_gate=gate)
+    h = _Harness(tmp_path, stub)
+
+    operation = await h.service.submit_update()
+    await h.wait_uncancellable(operation)
+    assert h.engine.cancel(operation.id) is None
+    gate.set()
+    done = await h.done(operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "update is done; the operation continues without cancellation" in logs
 
 
 # --- сброс --------------------------------------------------------------------

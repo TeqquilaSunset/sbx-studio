@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any, cast
 
@@ -73,6 +74,7 @@ class _StubClient:
         prune_error: SbxError | None = None,
         version_error: SbxError | None = None,
         logs_path: str = LOGS_PATH,
+        verify_gate: threading.Event | None = None,
     ) -> None:
         self.running = running
         self.logs_path = logs_path
@@ -82,6 +84,8 @@ class _StubClient:
         self.dry_run_error = dry_run_error
         self.prune_error = prune_error
         self.version_error = version_error
+        self.verify_gate = verify_gate
+        self.prune_force_done = False
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -108,8 +112,11 @@ class _StubClient:
             # prune_error — сбой команды --force; сухая прогонка продолжает работать.
             if self.prune_error is not None:
                 raise self.prune_error
+            self.prune_force_done = True
             self.dry_run_names = []  # --force удаляет остановленные песочницы
             return "pruned"
+        if self.prune_force_done and self.verify_gate is not None:
+            self.verify_gate.wait(timeout=5)
         if self.dry_run_error is not None:
             raise self.dry_run_error
         return _prune_report(*self.dry_run_names)
@@ -188,6 +195,15 @@ def _service(
 
 async def _terminal(engine: OperationEngine, operation: Any) -> Any:
     return await engine.wait_terminal(operation.id, timeout=10.0)
+
+
+async def _wait_uncancellable(operation: Any) -> None:
+    """Ждёт точку невозврата: операция идёт, но уже не отменяется."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5.0
+    while operation.cancellable and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+    assert operation.cancellable is False
 
 
 # --- чтения -------------------------------------------------------------------
@@ -441,6 +457,24 @@ async def test_cleanup_invalidates_health(tmp_path: Path) -> None:
     done2 = await _terminal(engine, service2.submit_cleanup(["dotnet10"]))
     assert done2.status.value == "failed"
     assert health2.invalidated == 1
+
+
+async def test_cleanup_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После prune --force отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(dry_run_names=["dotnet10"], verify_gate=gate)
+    service, engine = _service(tmp_path, stub)
+
+    operation = service.submit_cleanup(["dotnet10"])
+    await _wait_uncancellable(operation)
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "cleanup is done; the operation continues without cancellation" in logs
 
 
 async def test_cleanup_cancel_waits_for_terminal(tmp_path: Path) -> None:

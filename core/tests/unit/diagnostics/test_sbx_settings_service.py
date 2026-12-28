@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from pathlib import Path
 from typing import Any, cast
 
@@ -55,6 +57,7 @@ class _StubClient:
         set_output: str = "",
         ignore_set: bool = False,
         ignore_unset: bool = False,
+        get_gate: threading.Event | None = None,
     ) -> None:
         self.entries = entries if entries is not None else _entries()
         self.running = running
@@ -65,6 +68,8 @@ class _StubClient:
         # Как CLI, который ответил нулём, но значение не изменил / override не снят.
         self.ignore_set = ignore_set
         self.ignore_unset = ignore_unset
+        # Задержка чтения в verify: тест успевает проверить точку невозврата.
+        self.get_gate = get_gate
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -80,6 +85,8 @@ class _StubClient:
 
     def settings_get(self, key: str, *, on_output: Any = None) -> SettingEntry:
         self.calls.append(["settings", "get", key, "--format", "json"])
+        if self.get_gate is not None:
+            self.get_gate.wait(timeout=5)
         if self.get_error is not None:
             raise self.get_error
         for entry in self.entries:
@@ -210,6 +217,15 @@ def _harness(
 
 async def _terminal(engine: OperationEngine, operation: Any) -> Any:
     return await engine.wait_terminal(operation.id, timeout=10.0)
+
+
+async def _wait_uncancellable(operation: Any) -> None:
+    """Ждёт точку невозврата: операция ещё идёт, но уже не отменяется."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5.0
+    while operation.cancellable and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+    assert operation.cancellable is False
 
 
 # --- таблица -------------------------------------------------------------------
@@ -593,6 +609,24 @@ async def test_apply_float_accepts_integer_value_on_read_back(tmp_path: Path) ->
     assert done.status.value == "succeeded"
 
 
+async def test_apply_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После settings set отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(get_gate=gate)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    operation = await service.submit_set("telemetry.disabled", False)
+    await _wait_uncancellable(operation)
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "settings set is done; the operation continues without cancellation" in logs
+
+
 # --- операция settings.unset -----------------------------------------------------
 
 
@@ -611,6 +645,24 @@ async def test_unset_success_reads_setting_back(tmp_path: Path) -> None:
     assert done.steps[1].detail == {"key": "telemetry.disabled"}
     assert ["settings", "unset", "telemetry.disabled"] in stub.calls
     assert health.invalidated == 1
+
+
+async def test_unset_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После settings unset отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(get_gate=gate)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    operation = await service.submit_unset("telemetry.disabled")
+    await _wait_uncancellable(operation)
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "settings unset is done; the operation continues without cancellation" in logs
 
 
 async def test_unset_verify_fails_when_override_still_present(tmp_path: Path) -> None:

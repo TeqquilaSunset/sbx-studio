@@ -250,6 +250,8 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
         await ctx.log("running sbx logout --yes (running sandboxes will stop)", LogLevel.WARNING)
         await _command(ctx, client, client.logout, what="logout")
         ctx.step("command", _step("step.logout.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("logout is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         # Кеш «Доктора» сбрасывается до проверки: иначе diagnose мог бы отдать
@@ -303,6 +305,8 @@ async def _run_update(ctx: OperationContext, client: SbxApi, service: Maintenanc
         )
         await _command(ctx, client, client.update, what="update")
         ctx.step("command", _step("step.update.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("update is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("wait", _step("step.update.wait"), OpStepStatus.RUNNING)

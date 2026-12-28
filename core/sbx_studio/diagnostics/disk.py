@@ -474,6 +474,8 @@ async def _run_cleanup(
         )
         await _prune_force(ctx, client)
         ctx.step("command", _step("step.disk_cleanup.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("cleanup is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("verify", _step("step.disk_cleanup.verify"), OpStepStatus.RUNNING)
