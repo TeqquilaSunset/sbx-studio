@@ -150,7 +150,7 @@ export function ProvidersPage() {
             {t('list.subtitle')}
           </p>
         </div>
-        {list.isSuccess && list.data.length > 0 ? createLink : null}
+        {createLink}
       </header>
 
       {list.isPending ? (
@@ -175,11 +175,7 @@ export function ProvidersPage() {
           <ErrorState error={list.error} retry={() => void list.refetch()} />
         )
       ) : list.data.length === 0 ? (
-        <EmptyState
-          title={t('list.empty')}
-          hint={t('list.emptyHint')}
-          action={createLink}
-        />
+        <EmptyState title={t('list.empty')} hint={t('list.emptyHint')} />
       ) : (
         <div className="flex flex-col gap-3">
           {list.data.map((card) => (

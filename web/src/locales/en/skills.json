@@ -53,6 +53,7 @@
     "emptyHint": "No skills were found in the agent folders on this machine.",
     "columnName": "Skill",
     "columnSource": "Source",
+    "columnStatus": "Status",
     "force": "Replace existing",
     "submit": "Import",
     "submitting": "Importing…",
@@ -66,7 +67,10 @@
       "cursor": ".cursor",
       "factory": ".factory",
       "unknown": "unknown"
-    }
+    },
+    "statusAdd": "will be added",
+    "statusUpdate": "will be updated",
+    "statusInstalled": "already installed (unchanged)"
   },
   "removeDialog": {
     "title": "Remove skill “{{name}}”?",

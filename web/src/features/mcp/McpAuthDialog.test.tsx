@@ -5,6 +5,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -115,18 +116,25 @@ function renderDialog() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  const rootRoute = createRootRoute({
-    component: () => (
+  function Harness() {
+    const [open, setOpen] = useState(true)
+    return (
       <QueryClientProvider client={client}>
         <McpAuthDialog
-          open
+          open={open}
           name="demo-remote"
-          onClose={onClose}
+          onClose={() => {
+            setOpen(false)
+            onClose()
+          }}
           onAuthorized={onAuthorized}
           onAuthRemoved={onAuthRemoved}
         />
       </QueryClientProvider>
-    ),
+    )
+  }
+  const rootRoute = createRootRoute({
+    component: Harness,
   })
   const routes = ['/operations/$id'].map((path) =>
     createRoute({
@@ -239,6 +247,83 @@ describe('McpAuthDialog', () => {
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith('demo-remote', [], true),
     )
+  })
+
+  it('при идущей авторизации закрытие спрашивает подтверждение и отменяет операцию', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'readAuthStatus').mockResolvedValue(authStatus())
+    vi.spyOn(api, 'startAuth').mockResolvedValue(runningAuthOperation())
+    vi.spyOn(api, 'getOperation').mockResolvedValue(runningAuthOperation())
+    const cancel = vi.spyOn(api, 'cancelOperation').mockResolvedValue({
+      ...runningAuthOperation(),
+      status: 'cancelling',
+    })
+    const { onClose } = renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Авторизация MCP-сервера: demo-remote',
+    })
+    await within(dialog).findByText('нужна авторизация')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Авторизовать' }),
+    )
+    await within(dialog).findByText('Авторизация идёт…')
+    await user.click(within(dialog).getByText('Закрыть'))
+
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Прервать авторизацию?',
+    })
+    expect(confirm).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(cancel).not.toHaveBeenCalled()
+    await user.click(
+      within(confirm).getByRole('button', { name: 'Прервать и закрыть' }),
+    )
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('op-mcp-auth'))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Авторизация MCP-сервера: demo-remote',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('неотменяемую операцию нельзя прервать, пояснение показано', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'readAuthStatus').mockResolvedValue(authStatus())
+    vi.spyOn(api, 'startAuth').mockResolvedValue({
+      ...runningAuthOperation(),
+      cancellable: false,
+    })
+    vi.spyOn(api, 'getOperation').mockResolvedValue({
+      ...runningAuthOperation(),
+      cancellable: false,
+    })
+    const cancel = vi.spyOn(api, 'cancelOperation')
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Авторизация MCP-сервера: demo-remote',
+    })
+    await within(dialog).findByText('нужна авторизация')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Авторизовать' }),
+    )
+    await within(dialog).findByText('Авторизация идёт…')
+    await user.click(within(dialog).getByText('Закрыть'))
+
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Прервать авторизацию?',
+    })
+    expect(
+      within(confirm).getByRole('button', { name: 'Прервать и закрыть' }),
+    ).toBeDisabled()
+    expect(
+      within(confirm).getByText(
+        'Операцию уже не отменить — дождитесь её завершения.',
+      ),
+    ).toBeInTheDocument()
+    expect(cancel).not.toHaveBeenCalled()
   })
 
   it('удаляет сохранённую авторизацию только после подтверждения', async () => {

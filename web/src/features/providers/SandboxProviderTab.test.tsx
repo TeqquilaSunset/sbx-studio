@@ -248,6 +248,10 @@ describe('SandboxProviderTab', () => {
         'Активным станет провайдер «demo-cloud»: агент при следующих запросах обратится к нему. Образ не пересобирается, сервер не перезапускается.',
       ),
     ).toBeInTheDocument()
+    expect(within(dialog).getByText('Последствия')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Изменение затронет песочницу «demo»'),
+    ).toBeInTheDocument()
     expect(switchProvider).not.toHaveBeenCalled()
     await user.click(
       within(dialog).getByRole('button', { name: 'Переключить' }),
@@ -264,6 +268,19 @@ describe('SandboxProviderTab', () => {
     expect(
       screen.getByText('Проверка песочницы и провайдера'),
     ).toBeInTheDocument()
+  })
+
+  it('кнопка переключения выключена, когда выбран текущий провайдер', async () => {
+    mockBase({
+      current: 'demo-cloud',
+      image: 'demo-cloud',
+      keyEnv: 'DEMO_CLOUD_API_KEY',
+      candidates: ['demo-cloud'],
+    })
+    renderTab()
+
+    await screen.findByRole('heading', { name: 'Провайдер' })
+    expect(screen.getByRole('button', { name: 'Переключить' })).toBeDisabled()
   })
 
   it('закрытие диалога отменяет переключение', async () => {
@@ -364,6 +381,11 @@ describe('SandboxProviderTab', () => {
     await user.selectOptions(screen.getByLabelText('Провайдер'), 'demo-cloud')
     await user.click(screen.getByRole('button', { name: 'Переключить' }))
     const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        /Провайдер «demo-cloud» требует ключ в переменной «DEMO_CLOUD_API_KEY»/,
+      ),
+    ).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole('button', { name: 'Переключить' }),
     )

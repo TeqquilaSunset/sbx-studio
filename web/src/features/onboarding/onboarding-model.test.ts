@@ -13,6 +13,7 @@ import {
   canAdvance,
   firstOpenStep,
   initialStepId,
+  isReadyImage,
   isRequiredStep,
   nextStepId,
   readKeyData,
@@ -320,6 +321,36 @@ describe('итог шага в перечне — по результату (FR-
     expect(outcome(step('image', 'done', { count: 3 }))).toBe('done')
     // Минули кликом по перечню, не откладывая
     expect(outcome(step('image', 'pending', { count: 0 }))).toBe('skipped')
+  })
+
+  it('первый образ выполнен, когда в библиотеке есть готовый образ (шаблон и тар)', () => {
+    expect(isReadyImage({ template: 't', tar: 'a.tar' })).toBe(true)
+    expect(isReadyImage({ template: 't', tar: null })).toBe(false)
+    expect(isReadyImage({ template: null, tar: 'a.tar' })).toBe(false)
+    expect(isReadyImage({ template: 't', tar: 'a.tar', tarKnown: false })).toBe(
+      false,
+    )
+    const step = (status: OnboardingStepView['status']) => ({
+      id: 'image',
+      status,
+      data: { count: 5 },
+    })
+    const outcome = (
+      imageReady: boolean | null,
+      status: OnboardingStepView['status'] = 'pending',
+      current = false,
+    ) =>
+      stepOutcomeOf(step(status), {
+        current,
+        passed: true,
+        sbxFound: true,
+        imageReady,
+      })
+    expect(outcome(true)).toBe('done')
+    expect(outcome(true, 'pending', true)).toBe('done')
+    expect(outcome(false)).toBe('skipped')
+    expect(outcome(null, 'pending', true)).toBe('current')
+    expect(outcome(null, 'done')).toBe('done')
   })
 
   it('непройденный шаг с невыполненным условием — «впереди»', () => {

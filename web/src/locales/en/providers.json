@@ -50,6 +50,7 @@
       "agent": "OpenCode agent options"
     },
     "nameLabel": "Provider name",
+    "fileNamePlaceholder": "<name>",
     "nameHint": "File name providers/<name>.yaml: 2–41 characters from Latin letters, digits and hyphens.",
     "nameRequired": "Specify the provider name",
     "nameInvalid": "Invalid name: 2–41 characters from Latin letters, digits and hyphens are required",
@@ -181,6 +182,9 @@
     "confirmSwitch": "Provider “{{name}}” becomes active: the agent will use it for its next requests. The image is not rebuilt and the server is not restarted.",
     "confirmRevert": "The image provider “{{name}}” is active again: the agent will use it for its next requests. The image is not rebuilt and the server is not restarted.",
     "confirmRevertNone": "The image has no provider: the agent configuration file is removed, and the agent is left without a provider for its next requests.",
+    "confirmConsequencesTitle": "Consequences",
+    "confirmSandbox": "The change affects sandbox “{{sandbox}}”",
+    "confirmGeneric": "The provider will change in running sandboxes after the agent server restarts",
     "failed": "Could not switch the provider",
     "switchSuccess": "Provider {{name}} is active in sandbox {{sandbox}} — no rebuild was needed.",
     "switchSuccessImage": "Sandbox {{sandbox}} is back to the image provider.",
@@ -191,5 +195,6 @@
       "verifyNoModels": "Verification skipped: the provider has no models."
     }
   },
+  "library.file_changed": "File {{file}} changed outside the app — reload the provider and try again",
   "model.duplicate": "Model “{{value}}” is already in the list"
 }

@@ -2,8 +2,26 @@
 // шага, условие перехода «Далее» и итог шага в перечне по результату
 // (FR-ONB-01, FR-ONB-10, SC-23).
 
-import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
+import { ApiError } from '@/shared/api'
+import type {
+  ErrorBody,
+  OnboardingStepView,
+  OnboardingView,
+} from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
+
+/** Текст ошибки API или нейтральное тело для карточки ошибки */
+export function toErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
 
 export interface SbxStepData {
   found: boolean
@@ -29,6 +47,23 @@ export interface LibraryStepData {
 
 export interface ImageStepData {
   count: number
+}
+
+/** Образ, у которого есть и шаблон, и тар, — готов к запуску */
+export interface ReadyImageLike {
+  template: string | null
+  tar: string | null
+  templateKnown?: boolean
+  tarKnown?: boolean
+}
+
+export function isReadyImage(image: ReadyImageLike): boolean {
+  return (
+    image.template !== null &&
+    image.tar !== null &&
+    image.templateKnown !== false &&
+    image.tarKnown !== false
+  )
 }
 
 /** Провайдер шага «Ключ модели»: задан ли ключ (null — неизвестно без sbx) */
@@ -157,11 +192,13 @@ export type StepLiveState = 'fulfilled' | 'unfulfilled' | 'unknown'
 /**
  * Условие шага по живому факту из ответа ядра — то же, что открывает «Далее».
  * Установка сделана, когда sbx на месте, а платформа гипервизора не выключена;
- * у первого образа факта нет: число образов библиотеки не говорит о сборке.
+ * первый образ выполнен, если в библиотеке есть готовый образ (шаблон и тар);
+ * `imageReady === null` — готовность ещё неизвестна.
  */
 export function stepLiveState(
   step: OnboardingStepView,
   sbxFound: boolean,
+  imageReady: boolean | null = null,
 ): StepLiveState {
   // Без факта состояние неизвестно; для установки факта и не нужно —
   // она решается наличием sbx
@@ -209,7 +246,8 @@ export function stepLiveState(
     case 'library':
       return readLibraryData(step.data).connected ? 'fulfilled' : 'unfulfilled'
     case 'image':
-      return 'unknown'
+      if (imageReady === null) return 'unknown'
+      return imageReady ? 'fulfilled' : 'unfulfilled'
     case 'key': {
       const data = readKeyData(step.data)
       if (data.withKey > 0) return 'fulfilled'
@@ -261,9 +299,15 @@ export type StepOutcome = 'current' | 'done' | 'skipped' | 'failed' | 'pending'
  */
 export function stepOutcomeOf(
   step: OnboardingStepView,
-  options: { current: boolean; passed: boolean; sbxFound: boolean },
+  options: {
+    current: boolean
+    passed: boolean
+    sbxFound: boolean
+    /** Есть ли в библиотеке готовый образ (шаблон и тар); null — неизвестно */
+    imageReady?: boolean | null
+  },
 ): StepOutcome {
-  const live = stepLiveState(step, options.sbxFound)
+  const live = stepLiveState(step, options.sbxFound, options.imageReady ?? null)
   if (live === 'fulfilled') return 'done'
   if (options.current) {
     if (step.status === 'done') {

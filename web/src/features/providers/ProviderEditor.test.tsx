@@ -137,6 +137,7 @@ describe('ProviderEditor — создание', () => {
     expect(
       await screen.findByRole('heading', { name: 'Новый провайдер' }),
     ).toBeInTheDocument()
+    expect(screen.getByText('providers/<имя>.yaml')).toBeInTheDocument()
 
     const rule = screen.getByText(RULE)
     expect(screen.getAllByText(RULE)).toHaveLength(1)
@@ -520,6 +521,38 @@ describe('ProviderEditor — правка', () => {
     expect(within(card as HTMLElement).getByText(/title/)).toBeInTheDocument()
     expect(
       within(actionBar()).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+  })
+
+  it('library.file_changed для провайдера советует перечитать провайдера', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'saveProvider').mockRejectedValue(
+      new ApiError(409, {
+        code: 'library.file_changed',
+        params: { file: 'providers/corp.yaml' },
+        technical: 'file changed outside the app',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderEditor('/environment/providers/corp')
+    await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
+
+    await user.clear(titleInput())
+    await user.type(titleInput(), 'Corp Cloud 2')
+    await user.click(saveButton())
+
+    expect(
+      await screen.findByText(
+        'Файл providers/corp.yaml изменён вне приложения — перечитайте провайдера и повторите',
+      ),
     ).toBeInTheDocument()
   })
 

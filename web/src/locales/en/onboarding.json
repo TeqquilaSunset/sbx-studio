@@ -3,6 +3,11 @@
   "stepsLabel": "Wizard steps",
   "loading": "Loading the wizard state…",
   "loadError": "The wizard state is unavailable",
+  "actionFailed": "Could not complete the wizard action",
+  "error": {
+    "code": "Error code: {{code}}",
+    "technical": "Technical details"
+  },
   "demoNote": "Demo mode: sbx settings are not changed",
   "steps": {
     "sbx": "sbx check",
@@ -35,7 +40,6 @@
     "chooseFolder": "Choose folder",
     "create": "Create",
     "open": "Open and validate",
-    "defer": "Defer",
     "up": "Up",
     "close": "Close",
     "confirm": "Confirm",
@@ -80,7 +84,8 @@
     "unknown": "Sign-in status is unknown",
     "already": "Already signed in — press Next",
     "intro": "Sign-in is required for sbx to pull templates and images.",
-    "showTerminal": "Sign-in terminal"
+    "showTerminal": "Sign-in terminal",
+    "refreshFailed": "Could not refresh the state after sign-in"
   },
   "policy": {
     "modeLabel": "Current mode",
@@ -132,14 +137,20 @@
       "empty": "No child folders",
       "chooseCurrent": "Choose this folder",
       "loading": "Reading the folder…",
+      "loadError": "Could not read the folder",
       "manifestMark": "library"
     },
     "imagesCount": "Images in the library: {{count}}"
   },
   "image": {
     "title": "First image",
-    "intro": "Build the first image of the library or defer the step and come back later.",
-    "deferHint": "Defer the step and return to import or build later in the Images section.",
+    "intro": "Build the first image of the library or skip the step and come back later.",
+    "selectLabel": "Image",
+    "selectPlaceholder": "Choose an image",
+    "selectHint": "Choose an image from the ready list — the Next button will then become available.",
+    "selectRequired": "Choose an image from the ready list",
+    "noReady": "There are no ready images yet: both a template and a tar are required. Choose an image to build or import a tar.",
+    "loading": "Reading library images…",
     "tarImport": "Import tar",
     "build": "Build image",
     "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
@@ -194,7 +205,8 @@
     "failedSetup": "SSH access was not configured",
     "failedRemove": "SSH setup was not removed",
     "successSetup": "SSH access is configured",
-    "successRemove": "SSH setup was removed"
+    "successRemove": "SSH setup was removed",
+    "refreshFailed": "Could not refresh the state after SSH setup"
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
   "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",

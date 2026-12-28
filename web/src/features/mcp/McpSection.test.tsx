@@ -279,6 +279,9 @@ describe('McpSection (SC-27)', () => {
       await screen.findByText(/команда завершилась с кодом 1/),
     ).toBeInTheDocument()
     expect(
+      screen.getAllByText('Не удалось прочитать список MCP-серверов'),
+    ).toHaveLength(1)
+    expect(
       screen.getByRole('button', { name: 'Повторить' }),
     ).toBeInTheDocument()
   })
