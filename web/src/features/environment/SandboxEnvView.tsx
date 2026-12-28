@@ -105,8 +105,10 @@ export function SandboxEnvView({ name, state }: SandboxEnvViewProps) {
   }
   return (
     <EnvEntriesTable
+      key={name}
       entries={entries}
       kind="sandbox"
+      sandbox={name}
       ariaLabel={t('variables.sandboxSection.tableLabel', { name })}
       emptyTitle={t('variables.sandboxSection.empty')}
       emptyHint={t('variables.sandboxSection.emptyHint')}

@@ -47,15 +47,30 @@ function LevelCard({
 /** Последний открытый образ на экране «Переменные окружения» */
 const LAST_IMAGE_KEY = 'sbx.variables.imageId'
 
+function readLastImage(): string {
+  try {
+    return window.localStorage.getItem(LAST_IMAGE_KEY) ?? ''
+  } catch {
+    // хранилище недоступно (запрет или приватный режим) — выбора нет
+    return ''
+  }
+}
+
+function writeLastImage(value: string): void {
+  try {
+    window.localStorage.setItem(LAST_IMAGE_KEY, value)
+  } catch {
+    // запрет записи: выбор образа живёт до перезагрузки страницы
+  }
+}
+
 function ImageSection() {
   const { t } = useTranslation(['environment', 'common'])
   const images = useQuery({
     queryKey: ['library', 'images', 'list'],
     queryFn: () => api.listImages(),
   })
-  const [chosen, setChosen] = useState(
-    () => window.localStorage.getItem(LAST_IMAGE_KEY) ?? '',
-  )
+  const [chosen, setChosen] = useState(readLastImage)
   const list = images.data ?? []
   const imageId = list.some((item) => item.id === chosen)
     ? chosen
@@ -92,7 +107,7 @@ function ImageSection() {
             value={imageId}
             onChange={(event) => {
               setChosen(event.target.value)
-              window.localStorage.setItem(LAST_IMAGE_KEY, event.target.value)
+              writeLastImage(event.target.value)
             }}
           >
             {list.map((item) => (

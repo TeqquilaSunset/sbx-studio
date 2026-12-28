@@ -86,7 +86,10 @@
         "sbx": "sbx",
         "sandbox": "sandbox"
       },
-      "hiddenByCore": "hidden by the core",
+      "show": "Show",
+      "hide": "Hide",
+      "showAria": "Show the value of variable {{name}}",
+      "hideAria": "Hide the value of variable {{name}}",
       "emptyError": "Empty name"
     }
   },
@@ -112,12 +115,19 @@
     "columnActions": "Actions",
     "scopeGlobal": "all sandboxes",
     "headerAuto": "auto",
+    "types": {
+      "service": "service",
+      "registry": "registry"
+    },
+    "storedValue": "stored",
     "shadowedTitle": "Shadowed service secrets",
     "shadowedHint": "These service secrets are overridden by custom secrets or variables.",
     "envOnly": "Variables set at creation: {{count}}. They are not secrets — values are set in the sandbox environment.",
     "add": "Add secret",
+    "edit": "Edit",
     "serviceEmpty": "No service secrets",
     "customEmpty": "No custom secrets",
+    "importSummary": "Written: {{written}}. Skipped: {{skipped}}. Failed: {{failed}}.",
     "form": {
       "title": "New secret",
       "hostsLabel": "Hosts",
@@ -147,6 +157,7 @@
       "valueHint": "Password field: the value is not saved in the app and does not reach logs. The field is cleared after submission.",
       "valueRequired": "Enter the secret value",
       "submit": "Save",
+      "submitAndCheck": "Save and check",
       "saving": "Saving…",
       "cancel": "Cancel",
       "submitted": "Secret saved to the sbx store: {{env}} → {{hosts}}. The value is not saved in the app.",
@@ -233,7 +244,6 @@
       "consequence": "{{env}} → service key {{service}}",
       "consequenceReplace": "{{env}} → service key {{service}} (replaces the stored key)",
       "confirm": "Import",
-      "imported": "Environment keys written: {{count}}.",
       "importFailed": "Could not import the environment variables"
     },
     "importFile": {
@@ -260,11 +270,11 @@
       "invalidHint": "The line could not be parsed or failed validation.",
       "select": "Select entry {{env}}",
       "summary": "Entries: {{total}}; to import: {{accepted}}.",
+      "previewStale": "The text has changed — run the preview again",
       "nothingSelected": "Select at least one entry with the “new” or “update” status.",
       "submit": "Import",
       "submitting": "Importing…",
       "cancel": "Cancel",
-      "submitted": "Entries imported: {{count}}.",
       "submitFailed": "Could not import the entries"
     },
     "remove": {

@@ -31,6 +31,8 @@ import {
   TableRow,
 } from '@/shared/ui/table'
 
+import { importSummary } from './secrets-model'
+
 function toErrorBody(error: unknown): ErrorBody {
   if (error instanceof ApiError) return error.body
   return {
@@ -60,7 +62,6 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [operation, setOperation] = useState<Operation | null>(null)
-  const [importedCount, setImportedCount] = useState(0)
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
 
   const tracked = useSandboxOperation(operation, () => {
@@ -75,10 +76,9 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
         // подтвердил это в диалоге (пометка «заменит записанный ключ»)
         force: true,
       }),
-    onSuccess: (next, items) => {
+    onSuccess: (next) => {
       applyOperation(queryClient, next)
       setOperation(next)
-      setImportedCount(items.length)
       setActionError(null)
       setSelected(new Set())
       setConfirmOpen(false)
@@ -123,6 +123,7 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
         : t('keys.hostEnv.storedUnknown')
 
   const currentOperation = tracked.current ?? operation
+  const importResult = importSummary(currentOperation)
 
   return (
     <section
@@ -235,9 +236,17 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
         <OperationSummary
           operation={currentOperation}
           successText={
-            currentOperation.status === 'succeeded'
-              ? t('keys.hostEnv.imported', {
-                  count: formatNumber(importedCount, { lang: i18n.language }),
+            importResult
+              ? t('keys.importSummary', {
+                  written: formatNumber(importResult.written, {
+                    lang: i18n.language,
+                  }),
+                  skipped: formatNumber(importResult.skipped, {
+                    lang: i18n.language,
+                  }),
+                  failed: formatNumber(importResult.failed, {
+                    lang: i18n.language,
+                  }),
                 })
               : undefined
           }

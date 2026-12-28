@@ -46,7 +46,7 @@ describe('createMockEnvironmentApi', () => {
     )
   })
 
-  it('отдаёт переменные песочницы, ошибки остановленной и неизвестной', async () => {
+  it('отдаёт переменные песочницы, маску секретов, показ и ошибки', async () => {
     const env = createMockEnvironmentApi()
 
     const result = await env.sandboxEnv('dotnet10')
@@ -56,6 +56,25 @@ describe('createMockEnvironmentApi', () => {
     const token = result.entries.find((item) => item.name === 'GITHUB_TOKEN')
     expect(token?.source).toBe('sandbox')
     expect(token?.secretLike).toBe(true)
+    // Секретоподобное значение в списке — под маской, настоящее — по показу
+    expect(token?.value).toBe('••••••••')
+    expect(await env.revealSandboxEnv('dotnet10', 'GITHUB_TOKEN')).toEqual({
+      name: 'GITHUB_TOKEN',
+      value: 'ghp_placeholder_demo',
+    })
+    expect(await env.revealSandboxEnv('dotnet10', 'PLAIN_VAR')).toEqual({
+      name: 'PLAIN_VAR',
+      value: 'value',
+    })
+    await expect(
+      env.revealSandboxEnv('dotnet10', 'MISSING_VAR'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'env.var_not_found' &&
+        error.body.params?.name === 'MISSING_VAR',
+    )
     // Возвращённые записи — копии: правка не меняет заглушку.
     result.entries[0] = { ...ENTRY, value: 'changed' }
     expect((await env.sandboxEnv('dotnet10')).entries[0]?.value).toBe(
@@ -75,12 +94,34 @@ describe('createMockEnvironmentApi', () => {
         error.status === 404 &&
         error.body.code === 'sandbox.not_found',
     )
+    await expect(env.revealSandboxEnv('ghost', 'ANY')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'sandbox.not_found',
+    )
+    await expect(
+      env.revealSandboxEnv('sbx-kit-builder', 'ANY'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'env.sandbox_stopped',
+    )
   })
 
   it('в ограниченном режиме переменные песочницы отвечают 503 system.no_sbx', async () => {
     const env = createMockEnvironmentApi({ noSbx: true })
 
     await expect(env.sandboxEnv('dotnet10')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 503 &&
+        error.body.code === 'system.no_sbx',
+    )
+    await expect(
+      env.revealSandboxEnv('dotnet10', 'GITHUB_TOKEN'),
+    ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof ApiError &&
         error.status === 503 &&
@@ -102,7 +143,7 @@ interface Call {
 }
 
 describe('createHttpEnvironmentApi', () => {
-  it('вызывает маршруты переменных образа и песочницы', async () => {
+  it('вызывает маршруты переменных образа, песочницы и показа значения', async () => {
     const calls: Call[] = []
     const client = {
       GET: async (path: string, init?: Call['init']): Promise<CallResult> => {
@@ -111,6 +152,13 @@ describe('createHttpEnvironmentApi', () => {
           return { data: [ENTRY], response: new Response() }
         }
         return { data: SANDBOX_ENV, response: new Response() }
+      },
+      POST: async (path: string, init?: Call['init']): Promise<CallResult> => {
+        calls.push({ method: 'POST', path, init })
+        return {
+          data: { name: 'GITHUB_TOKEN', value: 'ghp_placeholder_demo' },
+          response: new Response(),
+        }
       },
     } as unknown as Client<paths>
     const unwrap = async <T>(call: () => Promise<CallResult>): Promise<T> => {
@@ -124,6 +172,10 @@ describe('createHttpEnvironmentApi', () => {
 
     expect(await env.imageEnv('dotnet10')).toEqual([ENTRY])
     expect(await env.sandboxEnv('demo')).toEqual(SANDBOX_ENV)
+    expect(await env.revealSandboxEnv('demo', 'GITHUB_TOKEN')).toEqual({
+      name: 'GITHUB_TOKEN',
+      value: 'ghp_placeholder_demo',
+    })
     expect(calls).toEqual([
       {
         method: 'GET',
@@ -134,6 +186,15 @@ describe('createHttpEnvironmentApi', () => {
         method: 'GET',
         path: '/api/v1/sandboxes/{name}/env',
         init: { params: { path: { name: 'demo' } } },
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/sandboxes/{name}/env/reveal',
+        init: {
+          credentials: 'same-origin',
+          params: { path: { name: 'demo' } },
+          body: { name: 'GITHUB_TOKEN' },
+        },
       },
     ])
   })

@@ -260,6 +260,9 @@ describe('SandboxCertificatesTab', () => {
       name: 'Установка сертификата в песочницу dotnet10',
     })
     expect(
+      within(dialog).getByText(/После этого сервер агента перезапустится/),
+    ).toBeInTheDocument()
+    expect(
       await within(dialog).findByLabelText('Сертификат библиотеки'),
     ).toHaveValue('new-ca')
     await user.click(within(dialog).getByRole('button', { name: 'Установить' }))
@@ -293,6 +296,9 @@ describe('SandboxCertificatesTab', () => {
     const dialog = await screen.findByRole('dialog', {
       name: 'Удалить сертификат manual-ca из песочницы dotnet10?',
     })
+    expect(
+      within(dialog).getByText(/После этого сервер агента перезапустится/),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
     await waitFor(() =>
       expect(uninstall).toHaveBeenCalledWith('dotnet10', 'manual-ca'),

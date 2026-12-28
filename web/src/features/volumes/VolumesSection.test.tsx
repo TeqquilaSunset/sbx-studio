@@ -292,6 +292,62 @@ describe('VolumesSection', () => {
     expect(link).toHaveAttribute('href', '/sandboxes/dotnet10')
   })
 
+  it('у тома без песочницы показывает «не привязан к песочнице», а не пустое имя', async () => {
+    const user = userEvent.setup()
+    const orphan: VolumeView = {
+      ...V1,
+      name: 'v-orphan',
+      sandbox: '',
+      sandboxExists: false,
+    }
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([orphan])
+    vi.spyOn(api, 'deleteVolume').mockRejectedValue(
+      new ApiError(409, {
+        code: 'volume.in_use',
+        params: { name: 'v-orphan', sandbox: '' },
+        technical: 'in use',
+        details: [],
+        hints: ['volume.hint.remove_sandbox'],
+        output: '',
+      }),
+    )
+    renderPage()
+
+    const row = (await screen.findByText('v-orphan')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Удалить' }),
+    )
+    const confirmDialog = await screen.findByRole('dialog', {
+      name: 'Удалить том v-orphan?',
+    })
+    await user.type(
+      within(confirmDialog).getByLabelText(
+        'Введите имя тома для подтверждения',
+      ),
+      'v-orphan',
+    )
+    await user.click(
+      within(confirmDialog).getByRole('button', {
+        name: 'Удалить безвозвратно',
+      }),
+    )
+
+    const inUse = await screen.findByRole('dialog', {
+      name: 'Том сейчас нельзя удалить',
+    })
+    expect(
+      within(inUse).getByText(
+        'Том «v-orphan» не привязан к песочнице и сейчас не может быть удалён',
+      ),
+    ).toBeInTheDocument()
+    expect(inUse.textContent ?? '').not.toContain('принадлежит песочнице «»')
+    expect(
+      within(inUse).getByText(
+        'Повторите попытку позже или обновите список томов',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('пустое состояние ведёт к образам', async () => {
     vi.spyOn(api, 'listVolumes').mockResolvedValue([])
     renderPage()

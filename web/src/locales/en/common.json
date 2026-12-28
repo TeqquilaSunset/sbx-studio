@@ -446,6 +446,7 @@
   "secret.service_unknown": "“{{service}}” is not a built-in sbx service.",
   "secret.service_uncheckable": "There is no key check address for the “{{service}}” service.",
   "secret.sandbox_not_running": "Sandbox “{{name}}” is not running ({{state}}); the check runs from a running sandbox.",
+  "secret.not_found_in_scope": "The key of variable “{{env}}” is stored only in another scope and does not apply in sandbox “{{sandbox}}”.",
   "secret.check_failed": "The key check could not be completed.",
   "secret.service_exists": "The “{{service}}” service key is already stored; enable replacement to overwrite it.",
   "secret.service_set_failed": "The “{{service}}” service key did not appear in the list after storing.",

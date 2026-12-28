@@ -304,6 +304,12 @@ export type EnvEntry = components['schemas']['EnvEntry']
 /** Фактические переменные песочницы (GET /sandboxes/{name}/env) */
 export type SandboxEnv = components['schemas']['SandboxEnv']
 
+/** Настоящее значение одной переменной песочницы (POST /sandboxes/{name}/env/reveal) */
+export interface SandboxEnvValue {
+  name: string
+  value: string
+}
+
 /** Сервисный или реестровый ключ в списке ключей */
 export type ServiceSecretView = components['schemas']['ServiceSecretView']
 

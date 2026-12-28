@@ -44,7 +44,7 @@ test.describe('Проверка ключа — заглушка', () => {
     await addCustomKey(page)
 
     // Работающих песочниц нет: диалог объясняет и не даёт запустить
-    await page.getByRole('button', { name: 'Проверить' }).click()
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click()
     const dialog = page.getByRole('dialog', {
       name: 'Проверка ключа: E2E_KEY',
     })
@@ -54,7 +54,7 @@ test.describe('Проверка ключа — заглушка', () => {
       ),
     ).toBeVisible()
     await expect(
-      dialog.getByRole('button', { name: 'Проверить' }),
+      dialog.getByRole('button', { name: 'Проверить', exact: true }),
     ).toBeDisabled()
     // Кнопка-крестик шапки диалога
     await dialog.getByLabel('Закрыть', { exact: true }).click()
@@ -67,7 +67,7 @@ test.describe('Проверка ключа — заглушка', () => {
     // Группа «Окружение» по умолчанию свёрнута — открываем её
     await openNavGroup(page, 'Окружение')
     await page.getByRole('link', { name: 'Ключи' }).click()
-    await page.getByRole('button', { name: 'Проверить' }).click()
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click()
     const checkDialog = page.getByRole('dialog', {
       name: 'Проверка ключа: E2E_KEY',
     })
