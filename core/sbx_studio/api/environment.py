@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter
+from pydantic import Field
 
 from sbx_studio.api.errors import ApiError, not_found
 from sbx_studio.api.library import translate_error
@@ -40,7 +41,9 @@ STATUS_BY_CODE: dict[str, int] = {
 class EnvRevealRequest(CamelModel):
     """Тело POST /sandboxes/{name}/env/reveal: имя переменной для показа."""
 
-    name: str
+    # Имя уходит аргументом команды в песочницу: только буквы, цифры и
+    # подчёркивание, с буквы или подчёркивания — не может стать ключом команды.
+    name: str = Field(min_length=1, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _translate(error: CodeError) -> ApiError:

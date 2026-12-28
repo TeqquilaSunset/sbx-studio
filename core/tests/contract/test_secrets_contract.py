@@ -351,6 +351,14 @@ def test_sandbox_env_200_404_409_503(tmp_path: Path, caplog: pytest.LogCaptureFi
         assert stopped_reveal.json()["error"]["code"] == "env.sandbox_stopped"
         assert MARKER_ENV not in stopped_reveal.text
 
+        # Имя переменной — не ключ команды и не произвольный текст.
+        for bad in ("-0", "A B", "X;id", ""):
+            invalid_name = h.client.post(
+                f"{PREFIX}/sandboxes/running/env/reveal", json={"name": bad}
+            )
+            assert invalid_name.status_code == 400, bad
+            assert invalid_name.json()["error"]["code"] == "request.invalid", bad
+
         offline = Harness(tmp_path / "offline", client=None, with_library=False)
         set_body = {"hosts": ["a.example.com"], "env": "A", "value": "x"}
         for method, url, body in (
