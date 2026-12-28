@@ -419,6 +419,23 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 })
               }
             }
+            // --- пакет 3.13: хранилища ---
+            // Публикация и импорт выпуска меняют записи публикаций, каталог
+            // и счётчик выпусков у хранилища: после завершения они
+            // перечитываются, даже если диалог уже закрыт
+            if (
+              (operation.type === 'store.publish' ||
+                operation.type === 'store.fetch') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['publications'],
+              })
+              void queryClient.invalidateQueries({ queryKey: ['stores'] })
+              void queryClient.invalidateQueries({ queryKey: ['library'] })
+            }
           }
           break
         }
