@@ -693,7 +693,7 @@ describe('шаг библиотеки', () => {
 })
 
 describe('шаг первого образа', () => {
-  it('«Собрать образ» ведёт на экран сборки первого образа, импорт тара включён', async () => {
+  it('образ выбирается из списка без подстановки по умолчанию, «Собрать образ» ведёт на сборку выбранного', async () => {
     const user = userEvent.setup()
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -706,12 +706,80 @@ describe('шаг первого образа', () => {
     expect(
       screen.getByRole('button', { name: 'Импортировать тар' }),
     ).toBeEnabled()
+    expect(
+      screen.queryByRole('button', { name: 'Отложить' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Пропустить шаг' })).toBeEnabled()
 
+    const select = await screen.findByLabelText('Образ')
+    await waitFor(() => expect(select).toBeEnabled())
+    expect(select).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled()
     const build = screen.getByRole('button', { name: 'Собрать образ' })
-    await waitFor(() => expect(build).toBeEnabled())
+    expect(build).toBeDisabled()
+    await user.selectOptions(select, 'dotnet10')
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled()
     await user.click(build)
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/images/dotnet10/build'),
+    )
+  })
+
+  it('готовый образ (шаблон и тар) отмечает шаг выполненным, «Далее» ждёт выбора', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    let view: OnboardingView = {
+      ...allStepsDone(
+        withStepData(withStepData(base, 'image', { count: 5 }), 'profile', {
+          profiles: 0,
+          images: 5,
+        }),
+        { image: 'pending', profile: 'pending' },
+      ),
+      nextStep: 'image',
+    }
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      },
+    )
+    vi.spyOn(api, 'listTars').mockResolvedValue([
+      {
+        name: 'dotnet10.tar',
+        size: 1024,
+        createdAt: '2026-12-20T10:00:00.000Z',
+        sha256: null,
+        passport: null,
+        template: 'docker.io/library/dotnet10:1.0.0',
+        image: 'dotnet10',
+      },
+    ])
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Готовый образ в библиотеке — шаг выполнен и открыт следующий
+    await waitFor(() =>
+      expect(stepButton('profile')).toHaveAttribute('aria-current', 'step'),
+    )
+    expect(stepButton('image')).toHaveAttribute('data-status', 'done')
+
+    await user.click(stepButton('image'))
+    const select = await screen.findByLabelText('Образ')
+    await waitFor(() => expect(select).toBeEnabled())
+    expect(select).toHaveValue('')
+    const next = screen.getByRole('button', { name: 'Далее' })
+    expect(next).toBeDisabled()
+    await user.selectOptions(select, 'dotnet10')
+    expect(next).toBeEnabled()
+    await user.click(next)
+    await waitFor(() =>
+      expect(stepButton('key')).toHaveAttribute('aria-current', 'step'),
     )
   })
 
@@ -734,7 +802,7 @@ describe('шаг первого образа', () => {
     ).toBeInTheDocument()
   })
 
-  it('без образов сборка выключена с пояснением, «Отложить» пропускает шаг', async () => {
+  it('без образов сборка выключена с пояснением, «Пропустить шаг» пропускает шаг', async () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
@@ -749,7 +817,10 @@ describe('шаг первого образа', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Собрать образ' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Отложить' }))
+    expect(
+      screen.queryByRole('button', { name: 'Отложить' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
     await waitFor(() =>
       expect(stepButton('image')).toHaveAttribute('data-status', 'skipped'),
     )
@@ -1077,17 +1148,27 @@ describe('автопереход по живым данным (T-3.12.42)', () =
       nextStep: 'policy',
     }
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    vi.spyOn(api, 'listTars').mockResolvedValue([
+      {
+        name: 'dotnet10.tar',
+        size: 1024,
+        createdAt: '2026-12-20T10:00:00.000Z',
+        sha256: null,
+        passport: null,
+        template: 'docker.io/library/dotnet10:1.0.0',
+        image: 'dotnet10',
+      },
+    ])
     const statusSpy = vi.spyOn(api, 'systemStatus')
     const setStep = vi.spyOn(api, 'setOnboardingStep')
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await waitFor(() => expect(statusSpy).toHaveBeenCalled())
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
+    await waitFor(() =>
+      expect(stepButton('image')).toHaveAttribute('data-status', 'done'),
+    )
     // Мастер открыт на сохранённом шаге — все условия выполнены
     expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
-    expect(stepButton('image')).toHaveAttribute('data-status', 'done')
     expect(setStep).not.toHaveBeenCalled()
   })
 })

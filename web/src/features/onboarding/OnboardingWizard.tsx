@@ -6,12 +6,17 @@
 // В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { ErrorBody, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
+import {
+  imageListInfoKey,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import {
   SIMPLE_MODE_HIDDEN_STEPS,
   useSimpleInterface,
@@ -23,6 +28,8 @@ import {
   canAdvance,
   firstOpenStep,
   initialStepId,
+  isReadyImage,
+  readImageData,
   readSbxData,
   readVirtualizationData,
   stepOutcomeOf,
@@ -65,6 +72,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
     initialStepId(view),
   )
+  const [selectedImageId, setSelectedImageId] = useState('')
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
   const [retryAction, setRetryAction] = useState<(() => Promise<void>) | null>(
     null,
@@ -87,6 +95,26 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const steps = simple
     ? view.steps.filter((step) => !hidden(step.id))
     : view.steps
+  const imageStep = steps.find((step) => step.id === 'image')
+  const imageCount = imageStep ? readImageData(imageStep.data).count : 0
+  // Готовность первого образа — по списку образов библиотеки: нужны и
+  // шаблон, и тар; без списка готовность неизвестна
+  const imageListQuery = useQuery({
+    queryKey: imageListInfoKey,
+    queryFn: loadImageListInfo,
+    enabled: imageStep !== undefined && imageCount > 0,
+  })
+  const readyImages = (imageListQuery.data ?? []).filter(isReadyImage)
+  const imageReady: boolean | null =
+    imageStep === undefined
+      ? null
+      : imageCount === 0
+        ? false
+        : imageListQuery.data !== undefined
+          ? readyImages.length > 0
+          : null
+  const imageListPending =
+    imageStep !== undefined && imageCount > 0 && imageListQuery.isPending
   // Открытый шаг скрыт режимом (мастер открылся на нём до чтения настроек) —
   // первый незавершённый из видимых
   const current =
@@ -102,7 +130,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   ).found
   const currentIndex = steps.findIndex((step) => step.id === currentId)
   const busy = setStep.isPending || finish.isPending
-  const advanceEnabled = canAdvance(current ?? undefined)
+  const selectedImageReady = readyImages.some(
+    (image) => image.id === selectedImageId,
+  )
+  const advanceEnabled =
+    current?.id === 'image'
+      ? selectedImageReady
+      : canAdvance(current ?? undefined)
 
   // Автопереход по живым данным: один раз за открытие мастера (после чтения
   // данных) открыть первый шаг, где условие ещё не выполнено или нарушено;
@@ -111,6 +145,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   useEffect(() => {
     if (autoOpened.current) return
     if (!status.isSuccess) return
+    if (imageListPending) return
     autoOpened.current = true
     if (userNavigated.current) return
     const outcomes = steps.map((step, index) => ({
@@ -119,6 +154,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         current: false,
         passed: index < currentIndex || step.status !== 'pending',
         sbxFound,
+        imageReady,
       }),
     }))
     const openId = firstOpenStep(outcomes)
@@ -141,6 +177,8 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
     }
   }, [
     status.isSuccess,
+    imageListPending,
+    imageReady,
     steps,
     currentIndex,
     currentId,
@@ -258,9 +296,8 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return (
           <ImageStep
             step={current}
-            onDefer={() => {
-              void skipCurrent(true)
-            }}
+            selectedImageId={selectedImageId}
+            onSelectImage={setSelectedImageId}
             onOpenBuild={(imageId) => {
               void navigate({
                 to: '/images/$imageId/build',
@@ -317,6 +354,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
               current: isCurrent,
               passed,
               sbxFound,
+              imageReady,
             })
             const done = outcome === 'done'
             const skipped = outcome === 'skipped'
@@ -409,6 +447,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           <Button
             variant="primary"
             disabled={!advanceEnabled || busy}
+            title={
+              current?.id === 'image' && !advanceEnabled
+                ? t('image.selectRequired')
+                : undefined
+            }
             onClick={() => {
               void goNext()
             }}

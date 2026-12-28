@@ -45,6 +45,7 @@ import {
   readLibraryData,
   readPolicyData,
   readProfileData,
+  isReadyImage,
   readSbxData,
   readTelemetryData,
   readVirtualizationData,
@@ -722,13 +723,15 @@ export function LibraryStep({ step, onDone }: StepProps) {
 
 export function ImageStep({
   step,
-  onDefer,
+  selectedImageId,
+  onSelectImage,
   onOpenBuild,
   onOpenTarImport,
 }: {
   step: OnboardingStepView
-  onDefer: () => void
-  /** Перейти на экран сборки первого образа библиотеки */
+  selectedImageId: string
+  onSelectImage: (imageId: string) => void
+  /** Перейти на экран сборки выбранного образа библиотеки */
   onOpenBuild: (imageId: string) => void
   /** Перейти на экран «Раздача» к импорту тара */
   onOpenTarImport: () => void
@@ -740,16 +743,51 @@ export function ImageStep({
     queryFn: loadImageListInfo,
     enabled: data.count > 0,
   })
-  const firstImageId = images.data?.[0]?.id ?? null
-  const canBuild = data.count > 0 && firstImageId !== null
+  const rows = images.data ?? []
+  const readyImages = rows.filter(isReadyImage)
+  const hasReady = readyImages.length > 0
+  // Пока готовых образов нет, список даёт выбрать образ для сборки
+  const options = hasReady ? readyImages : rows
+  const selected = options.find((image) => image.id === selectedImageId) ?? null
   const hint =
     data.count > 0 ? t('image.buildHint') : t('image.buildUnavailable')
+  const buildTitle =
+    data.count === 0
+      ? t('image.buildUnavailable')
+      : selected === null
+        ? t('image.selectRequired')
+        : t('image.buildHint')
+  const selectHint = images.isPending
+    ? t('image.loading')
+    : hasReady
+      ? t('image.selectHint')
+      : t('image.noReady')
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 max-w-2xl text-md">{t('image.intro')}</p>
       <p className="sbx-muted m-0 text-sm">
         {t('library.imagesCount', { count: data.count })}
       </p>
+      {data.count > 0 ? (
+        <Field
+          label={t('image.selectLabel')}
+          hint={selectHint}
+          className="max-w-xl"
+        >
+          <Select
+            value={selected?.id ?? ''}
+            disabled={images.isPending || options.length === 0}
+            onChange={(event) => onSelectImage(event.target.value)}
+          >
+            <option value="">{t('image.selectPlaceholder')}</option>
+            {options.map((image) => (
+              <option key={image.id} value={image.id}>
+                {image.title ? `${image.title} (${image.id})` : image.id}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
       <p className="m-0 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm">
         {hint}
       </p>
@@ -763,16 +801,13 @@ export function ImageStep({
         </Button>
         <Button
           variant="secondary"
-          disabled={!canBuild}
-          title={hint}
+          disabled={selected === null}
+          title={buildTitle}
           onClick={() => {
-            if (firstImageId !== null) onOpenBuild(firstImageId)
+            if (selected !== null) onOpenBuild(selected.id)
           }}
         >
           {t('image.build')}
-        </Button>
-        <Button variant="primary" onClick={onDefer}>
-          {t('actions.defer')}
         </Button>
       </div>
     </div>
