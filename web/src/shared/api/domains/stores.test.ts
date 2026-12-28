@@ -437,6 +437,88 @@ describe('createMockStoresApi', () => {
       (error: unknown) => error instanceof ApiError && error.status === 404,
     )
   })
+
+  it('паспорт выпуска до импорта и «использовать без загрузки»', async () => {
+    const stores = createMockStoresApi({ interactive: true })
+
+    const passport = await stores.releasePassport(
+      'corp-nexus',
+      'dotnet10',
+      '0.9.0',
+    )
+    expect(passport).toMatchObject({
+      store: 'corp-nexus',
+      storeTitle: 'Корпоративный Nexus',
+      reference: 'nexus.corp.local:8443/sbx/dotnet10:0.9.0',
+    })
+    expect(passport.passport).toMatchObject({
+      image: 'dotnet10',
+      version: '0.9.0',
+      agentKind: 'opencode',
+      serverPort: 4096,
+    })
+    await expect(
+      stores.releasePassport('corp-nexus', 'dotnet10', '9.9.9'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'store.passport_unavailable',
+    )
+
+    const used = await stores.useRelease('corp-nexus', {
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(used).toMatchObject({
+      store: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+      created: true,
+      updated: false,
+    })
+    await expect(
+      stores.useRelease('corp-nexus', { image: 'dotnet10', version: '0.9.0' }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'image.already_exists' &&
+        error.body.params?.name === 'dotnet10',
+    )
+    const replaced = await stores.useRelease('corp-nexus', {
+      image: 'dotnet10',
+      version: '0.9.0',
+      replace: true,
+    })
+    expect(replaced).toMatchObject({ created: false, updated: true })
+    await expect(
+      stores.useRelease('backup-tars', { image: 'dotnet10', version: '0.9.0' }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.body.code === 'store.kind_unsupported',
+    )
+
+    const demo = createMockStoresApi()
+    await expect(
+      demo.releasePassport('corp-nexus', 'dotnet10', '0.9.0'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'system.demo',
+    )
+    await expect(
+      demo.useRelease('corp-nexus', { image: 'dotnet10', version: '0.9.0' }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'system.demo',
+    )
+  })
 })
 
 interface CallResult {
@@ -657,6 +739,38 @@ describe('createHttpStoresApi', () => {
     expect(calls[6]?.init?.params).toEqual({ query: {} })
     expect(calls[7]?.init?.params).toEqual({
       query: { image: 'dotnet10', store: 'corp-nexus' },
+    })
+    for (const call of calls) {
+      expect(call.init?.credentials).toBe('same-origin')
+    }
+  })
+
+  it('паспорт выпуска и «использовать без загрузки» — новые маршруты', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const stores = createHttpStoresApi({ client, unwrap })
+
+    await stores.releasePassport('corp-nexus', 'dotnet10', '0.9.0')
+    await stores.useRelease('corp-nexus', {
+      image: 'dotnet10',
+      version: '0.9.0',
+      replace: true,
+    })
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /api/v1/stores/{store_id}/catalog/passport',
+      'POST /api/v1/stores/{store_id}/use',
+    ])
+    expect(calls[0]?.init?.params).toEqual({
+      path: { store_id: 'corp-nexus' },
+      query: { image: 'dotnet10', version: '0.9.0' },
+    })
+    expect(calls[1]?.init?.params).toEqual({
+      path: { store_id: 'corp-nexus' },
+    })
+    expect(calls[1]?.init?.body).toEqual({
+      image: 'dotnet10',
+      version: '0.9.0',
+      replace: true,
     })
     for (const call of calls) {
       expect(call.init?.credentials).toBe('same-origin')

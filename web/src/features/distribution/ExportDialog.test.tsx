@@ -395,6 +395,14 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
     expect(
       within(progressBlock).getByText(/2.*КБ из 4.*КБ · 1.*КБ\/с/),
     ).toBeInTheDocument()
+    const exportButton = within(dialog).getByRole('button', {
+      name: 'Экспортировать',
+    })
+    expect(exportButton).toBeDisabled()
+    expect(exportButton).toHaveAttribute(
+      'title',
+      'Дождитесь окончания публикации кита',
+    )
     const cancelButton = within(progressBlock).getByRole('button', {
       name: 'Отменить публикацию',
     })

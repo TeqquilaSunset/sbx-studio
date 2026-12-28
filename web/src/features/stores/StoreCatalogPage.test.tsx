@@ -24,6 +24,7 @@ import type {
   Operation,
   OperationStep,
   StoreCatalog,
+  StoreReleasePassport,
   StoreSummary,
   SystemStatus,
 } from '@/shared/api/contracts'
@@ -43,6 +44,21 @@ const NEXUS: StoreSummary = {
   file: null,
   publicationCount: 3,
   credentialPresent: true,
+}
+
+const BACKUP: StoreSummary = {
+  id: 'backup-tars',
+  title: 'Резервные тары',
+  kind: 'file',
+  endpoint: 'https://nexus.corp.local',
+  namespace: 'sbx',
+  pathPrefix: null,
+  auth: { method: 'anonymous' },
+  baseHash: 'h-backup',
+  ca: null,
+  file: { type: 'nexus-raw', repository: 'sbx-images' },
+  publicationCount: 6,
+  credentialPresent: false,
 }
 
 const ITEM_DOTNET: CatalogItem = {
@@ -88,6 +104,33 @@ function catalog(
     store: 'corp-nexus',
     checkedAt: '2026-12-16T10:00:00.000Z',
     items,
+  }
+}
+
+function releasePassport(item: CatalogItem): StoreReleasePassport {
+  return {
+    store: 'corp-nexus',
+    storeTitle: 'Корпоративный Nexus',
+    reference: item.reference,
+    digest: item.digest,
+    passport: {
+      schema: 1,
+      image: item.image,
+      version: item.version,
+      title: item.title ?? item.image,
+      agentKind: 'opencode',
+      agentRelease: '2.5.0',
+      serverPort: 4096,
+      networkAllow: ['api.nuget.org', '*.opencode.ai'],
+      env: ['DOTNET_CLI_TELEMETRY_OPTOUT'],
+      provider: 'zai',
+      certificates: [],
+      sbxVersion: 'v0.56.0',
+      librarySchema: 1,
+      createdAt: item.createdAt,
+      size: item.size,
+      sha256: item.digest,
+    },
   }
 }
 
@@ -263,7 +306,12 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(within(current).getByText('На машине')).toBeInTheDocument()
     expect(within(current).getByText('Опубликован')).toBeInTheDocument()
     expect(
-      within(current).getByRole('button', { name: 'Уже на машине' }),
+      within(current).getByRole('button', { name: 'Импортировать' }),
+    ).toBeDisabled()
+    expect(
+      within(current).getByRole('button', {
+        name: 'Использовать без загрузки',
+      }),
     ).toBeDisabled()
 
     const old = row('dotnet10:0.9.0')
@@ -350,7 +398,7 @@ describe('StoreCatalogPage — таблица и поиск', () => {
       screen.queryByRole('button', { name: 'Импортировать' }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Уже на машине' }),
+      screen.queryByRole('button', { name: 'Использовать без загрузки' }),
     ).not.toBeInTheDocument()
   })
 })
@@ -571,6 +619,189 @@ describe('StoreCatalogPage — импорт', () => {
     expect(link).toHaveAttribute('href', '/runs/new?image=dotnet10')
     expect(
       within(panel).queryByRole('link', { name: 'Открыть образ' }),
+    ).toBeNull()
+  })
+})
+
+describe('StoreCatalogPage — паспорт до импорта и «использовать без загрузки»', () => {
+  it('подтверждение импорта показывает паспорт выпуска и источник', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'catalog').mockResolvedValue(catalog())
+    vi.spyOn(api, 'releasePassport').mockResolvedValue(
+      releasePassport(ITEM_OLD),
+    )
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    await user.click(
+      within(row('dotnet10:0.9.0')).getByRole('button', {
+        name: 'Импортировать',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импортировать выпуск dotnet10 0.9.0?',
+    })
+    expect(
+      await within(dialog).findByText('Паспорт выпуска'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('opencode 2.5.0')).toBeInTheDocument()
+    expect(within(dialog).getByText('4096')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('api.nuget.org, *.opencode.ai'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('DOTNET_CLI_TELEMETRY_OPTOUT'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Корпоративный Nexus')).toBeInTheDocument()
+    expect(within(dialog).getByText(ITEM_OLD.reference)).toBeInTheDocument()
+    expect(api.releasePassport).toHaveBeenCalledWith(
+      'corp-nexus',
+      'dotnet10',
+      '0.9.0',
+    )
+    expect(
+      within(dialog).getByRole('button', { name: 'Импортировать' }),
+    ).toBeEnabled()
+  })
+
+  it('паспорт читается: скелет и «Читается паспорт…»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'catalog').mockResolvedValue(catalog())
+    vi.spyOn(api, 'releasePassport').mockReturnValue(
+      new Promise<StoreReleasePassport>(() => {}),
+    )
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    await user.click(
+      within(row('dotnet10:0.9.0')).getByRole('button', {
+        name: 'Импортировать',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импортировать выпуск dotnet10 0.9.0?',
+    })
+    expect(within(dialog).getByText('Читается паспорт…')).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Импортировать' }),
+    ).toBeEnabled()
+  })
+
+  it('store.passport_unavailable — честная строка, импорт доступен', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'catalog').mockResolvedValue(catalog())
+    vi.spyOn(api, 'releasePassport').mockRejectedValue(
+      new ApiError(
+        404,
+        errorBody('store.passport_unavailable', {
+          store: 'corp-nexus',
+          image: 'dotnet10',
+          version: '0.9.0',
+          reason: 'missing',
+        }),
+      ),
+    )
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    await user.click(
+      within(row('dotnet10:0.9.0')).getByRole('button', {
+        name: 'Импортировать',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импортировать выпуск dotnet10 0.9.0?',
+    })
+    expect(
+      await within(dialog).findByText(
+        'Паспорт выпуска будет прочитан после загрузки',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Импортировать' }),
+    ).toBeEnabled()
+  })
+
+  it('«использовать без загрузки»: подтверждение, вызов и итог «Открыть образ»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    const catalogSpy = vi.spyOn(api, 'catalog').mockResolvedValue(catalog())
+    vi.spyOn(api, 'releasePassport').mockResolvedValue(
+      releasePassport(ITEM_OLD),
+    )
+    const useRelease = vi.spyOn(api, 'useRelease').mockResolvedValue({
+      store: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+      reference: ITEM_OLD.reference,
+      digest: ITEM_OLD.digest,
+      created: true,
+      updated: false,
+    })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    await user.click(
+      within(row('dotnet10:0.9.0')).getByRole('button', {
+        name: 'Использовать без загрузки',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Использовать выпуск dotnet10 0.9.0 без загрузки?',
+    })
+    expect(dialog).toHaveTextContent(
+      'Запись образа будет создана в библиотеке по паспорту выпуска из хранилища «Корпоративный Nexus».',
+    )
+    expect(
+      await within(dialog).findByText('opencode 2.5.0'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('sha256:41aa…')).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Использовать' }),
+    )
+
+    await waitFor(() =>
+      expect(useRelease).toHaveBeenCalledWith('corp-nexus', {
+        image: 'dotnet10',
+        version: '0.9.0',
+      }),
+    )
+    expect(
+      await screen.findByText('Образ dotnet10:0.9.0 создан по выпуску'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Открыть образ' })).toHaveAttribute(
+      'href',
+      '/images?image=dotnet10',
+    )
+    await waitFor(() => {
+      expect(catalogSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
+  })
+
+  it('файловое хранилище: кнопки «использовать без загрузки» нет', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS, BACKUP])
+    vi.spyOn(api, 'catalog').mockResolvedValue({
+      store: 'backup-tars',
+      checkedAt: '2026-12-16T10:00:00.000Z',
+      items: [ITEM_OLD],
+    })
+    renderPage('backup-tars')
+
+    await screen.findByRole('heading', { name: 'Каталог: Резервные тары' })
+    const old = row('dotnet10:0.9.0')
+    expect(
+      within(old).getByRole('button', { name: 'Импортировать' }),
+    ).toBeEnabled()
+    expect(
+      within(old).queryByRole('button', { name: 'Использовать без загрузки' }),
     ).toBeNull()
   })
 })

@@ -315,6 +315,29 @@ describe('wireEvents — входящие разрешения (T-3.2.1)', () =>
     })
     bridge.close()
   })
+
+  it('завершение store.publish перечитывает публикации, хранилища и библиотеку', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['publications', 'list', '', ''], [])
+    qc.setQueryData(['stores', 'list'], [])
+    qc.setQueryData(['library'], {})
+    const operation: Operation = {
+      ...sampleOperation('op-publish'),
+      type: 'store.publish',
+      status: 'succeeded',
+    }
+
+    connection.emit('op.updated', operation.id, { operation })
+
+    await waitFor(() => {
+      expect(
+        qc.getQueryState(['publications', 'list', '', ''])?.isInvalidated,
+      ).toBe(true)
+      expect(qc.getQueryState(['stores', 'list'])?.isInvalidated).toBe(true)
+      expect(qc.getQueryState(['library'])?.isInvalidated).toBe(true)
+    })
+    bridge.close()
+  })
 })
 
 describe('wireEvents — встроенный терминал (T-3.3.3)', () => {

@@ -610,4 +610,87 @@ describe('PublishToStoreDialog — публикация и перезапись'
       within(dialog).getAllByRole('button', { name: 'Закрыть' }).length,
     ).toBeGreaterThan(0)
   })
+
+  it('версия в подтверждении фиксируется; при изменении данных — сообщение и подтверждение закрыто', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    let version = '1.0.0'
+    vi.spyOn(api, 'publishPreview').mockImplementation(async () => ({
+      ...preview(NEXUS),
+      ...(version === '1.0.0'
+        ? {}
+        : { version, passport: { ...PASSPORT, version } }),
+    }))
+    const { client } = renderDialog()
+
+    const dialog = await openDialog()
+    await within(dialog).findByText('Состав паспорта')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    )
+    expect(
+      await within(dialog).findByText('Опубликовать выпуск dotnet10 1.0.0?'),
+    ).toBeInTheDocument()
+
+    version = '1.0.1'
+    await client.invalidateQueries({ queryKey: ['stores', 'preview'] })
+
+    expect(
+      await within(dialog).findByText(
+        'Данные изменились — откройте подтверждение заново.',
+      ),
+    ).toBeInTheDocument()
+    // Подтверждение показывает версию из снимка, а не новую
+    expect(
+      within(dialog).getByText('Опубликовать выпуск dotnet10 1.0.0?'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    ).toBeDisabled()
+  })
+
+  it('закрытие во время идущей операции требует подтверждения', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'publishPreview').mockResolvedValue(preview(NEXUS))
+    const running = operation('op-pub-run', 'running', {
+      steps: [step('prepare', 'succeeded'), step('upload', 'running')],
+      progress: { done: 1024, total: 4096, unit: 'bytes', rate: 2048 },
+      cancellable: true,
+    })
+    vi.spyOn(api, 'publishToStore').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const { onClose } = renderDialog()
+
+    const dialog = await openDialog()
+    await within(dialog).findByText('Состав паспорта')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    )
+    await within(dialog).findByText('Опубликовать выпуск dotnet10 1.0.0?')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    )
+    expect(
+      await within(dialog).findByText('Публикую dotnet10:1.0.0'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getAllByRole('button', { name: 'Закрыть' }).at(-1)!,
+    )
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Закрыть диалог во время публикации?',
+    })
+    expect(confirm).toHaveTextContent(
+      'Операция продолжится в журнале операций.',
+    )
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.click(
+      within(confirm).getAllByRole('button', { name: 'Закрыть' }).at(-1)!,
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
 })

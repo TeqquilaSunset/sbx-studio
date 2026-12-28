@@ -21,6 +21,7 @@ import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type {
   Operation,
+  OperationStep,
   SystemStatus,
   TarView,
   TemplateView,
@@ -92,6 +93,21 @@ function operation(
   }
 }
 
+function step(
+  id: string,
+  statusValue: OperationStep['status'],
+  detail: OperationStep['detail'] = {},
+): OperationStep {
+  return {
+    id,
+    title: { code: `step.store.fetch.${id}`, params: {} },
+    status: statusValue,
+    detail,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: statusValue === 'running' ? null : '2026-12-16T10:00:01.000Z',
+  }
+}
+
 function renderSection(initialImportOpen = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -103,17 +119,50 @@ function renderSection(initialImportOpen = false) {
       </QueryClientProvider>
     ),
   })
-  const operationRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/operations/$id',
-    component: () => null,
-  })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([operationRoute]),
+    routeTree: rootRoute.addChildren([
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/operations/$id',
+        component: () => null,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/images',
+        validateSearch: (search: Record<string, unknown>) => search,
+        component: () => null,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/images/new',
+        component: () => null,
+      }),
+    ]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
   return { client }
+}
+
+async function startImport(
+  user: ReturnType<typeof userEvent.setup>,
+  fileName = 'dotnet10-1.0.0.tar',
+): Promise<void> {
+  await screen.findByRole('heading', { name: 'Импорт тара', level: 2 })
+  await user.click(screen.getByRole('button', { name: 'Импортировать тар' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Импорт тара' })
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Выбрать папку' }),
+  )
+  const picker = await screen.findByRole('dialog', { name: 'Выбор папки' })
+  await user.click(
+    await within(picker).findByRole('button', { name: 'Выбрать эту папку' }),
+  )
+  const reopened = await screen.findByRole('dialog', { name: 'Импорт тара' })
+  await user.type(within(reopened).getByLabelText('Имя файла'), fileName)
+  await user.click(
+    within(reopened).getByRole('button', { name: 'Импортировать' }),
+  )
 }
 
 afterEach(async () => {
@@ -211,6 +260,13 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
     ).toBeDisabled()
 
     await user.clear(file)
+    await user.type(file, 'dotnet10-1.0.0.tar.gz')
+    expect(within(reopened).getByText('Нужен файл .tar')).toBeInTheDocument()
+    expect(
+      within(reopened).getByRole('button', { name: 'Импортировать' }),
+    ).toBeDisabled()
+
+    await user.clear(file)
     await user.type(file, 'dotnet10-1.0.0.tar')
     const submit = within(reopened).getByRole('button', {
       name: 'Импортировать',
@@ -224,6 +280,63 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
     expect(
       await screen.findByText('Импортирую dotnet10-1.0.0.tar'),
     ).toBeInTheDocument()
+  })
+
+  it('идущий импорт можно отменить на месте', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/tars',
+      parent: 'C:/',
+      entries: [],
+    })
+    const running: Operation = {
+      ...operation('op-load-cancel', 'template.load', 'running'),
+      cancellable: true,
+    }
+    const cancelling: Operation = {
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    }
+    vi.spyOn(api, 'importTemplate').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancelOperation = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(cancelling)
+    renderSection()
+
+    await screen.findByRole('heading', { name: 'Импорт тара', level: 2 })
+    await user.click(screen.getByRole('button', { name: 'Импортировать тар' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Импорт тара' })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Выбрать папку' }),
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Выбор папки' })
+    await user.click(
+      await within(picker).findByRole('button', { name: 'Выбрать эту папку' }),
+    )
+    const reopened = await screen.findByRole('dialog', { name: 'Импорт тара' })
+    await user.type(
+      within(reopened).getByLabelText('Имя файла'),
+      'dotnet10-1.0.0.tar',
+    )
+    await user.click(
+      within(reopened).getByRole('button', { name: 'Импортировать' }),
+    )
+
+    const panel = await screen.findByTestId('import-operation-status')
+    await user.click(within(panel).getByRole('button', { name: 'Отменить' }))
+    await waitFor(() =>
+      expect(cancelOperation).toHaveBeenCalledWith('op-load-cancel'),
+    )
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'Отменить' }),
+      ).toBeNull(),
+    )
+    expect(within(panel).getByText('прерывается')).toBeInTheDocument()
   })
 
   it('якорь import=1 открывает диалог сразу', async () => {
@@ -282,6 +395,137 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
     expect(
       screen.getByRole('link', { name: 'Открыть журнал операции' }),
     ).toHaveAttribute('href', '/operations/op-load')
+  })
+
+  it('итог импорта: созданный образ — ссылка «Открыть образ»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/tars',
+      parent: 'C:/',
+      entries: [],
+    })
+    const succeeded: Operation = {
+      ...operation('op-load-ok', 'template.load', 'succeeded'),
+      steps: [
+        step('load', 'succeeded'),
+        step('image', 'succeeded', { image: 'dotnet10', created: true }),
+      ],
+    }
+    vi.spyOn(api, 'importTemplate').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    renderSection()
+
+    await startImport(user)
+
+    expect(
+      await screen.findByText('Тар dotnet10-1.0.0.tar импортирован'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Образ «dotnet10» создан в библиотеке.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Открыть образ' })).toHaveAttribute(
+      'href',
+      '/images?image=dotnet10',
+    )
+  })
+
+  it('итог импорта без паспорта: подсказка и действие «Создать образ»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/tars',
+      parent: 'C:/',
+      entries: [],
+    })
+    const succeeded: Operation = {
+      ...operation('op-load-nopass', 'template.load', 'succeeded'),
+      steps: [
+        step('load', 'succeeded'),
+        step('image', 'skipped', {
+          reason: 'no_passport',
+          hint: 'template.hint.create_image',
+        }),
+      ],
+    }
+    vi.spyOn(api, 'importTemplate').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    renderSection()
+
+    await startImport(user)
+
+    expect(
+      await screen.findByText(
+        'Паспорт не найден — образ не создан. Создайте образ вручную или импортируйте тар с паспортом.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Создать образ' })).toHaveAttribute(
+      'href',
+      '/images/new',
+    )
+    expect(
+      screen.queryByRole('link', { name: 'Открыть образ' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('существующий образ: диалог «Заменить образ?» и повтор импорта с replace', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/tars',
+      parent: 'C:/',
+      entries: [],
+    })
+    const failed: Operation = {
+      ...operation('op-load-old', 'template.load', 'failed', {
+        code: 'image.already_exists',
+        params: { name: 'dotnet10' },
+        technical: 'image already exists',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    }
+    const replaced: Operation = {
+      ...operation('op-load-new', 'template.load', 'succeeded'),
+      steps: [
+        step('load', 'succeeded'),
+        step('image', 'succeeded', { image: 'dotnet10', created: false }),
+      ],
+    }
+    const importTemplate = vi
+      .spyOn(api, 'importTemplate')
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(replaced)
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === failed.id ? failed : replaced,
+    )
+    renderSection()
+
+    await startImport(user)
+
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Заменить образ?',
+    })
+    expect(
+      within(confirm).getByText(
+        'Образ «dotnet10» уже есть в библиотеке. Заменить его образом из тара?',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(confirm).getByRole('button', { name: 'Заменить' }))
+
+    await waitFor(() =>
+      expect(importTemplate).toHaveBeenLastCalledWith(
+        'C:/tars/dotnet10-1.0.0.tar',
+        true,
+      ),
+    )
+    expect(
+      await screen.findByText('Образ «dotnet10» заменён в библиотеке.'),
+    ).toBeInTheDocument()
   })
 
   it('в демо-режиме кнопки нет, показано объяснение', async () => {

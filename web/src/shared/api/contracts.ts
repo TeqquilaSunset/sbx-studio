@@ -822,6 +822,33 @@ export interface StorePublishPreview {
   passport: ReleasePassport
 }
 
+/** Паспорт выпуска хранилища до импорта и источник выпуска (T-3.13.89) */
+export interface StoreReleasePassport {
+  store: string
+  storeTitle: string | null
+  reference: string
+  digest: string | null
+  passport: ReleasePassport
+}
+
+/** Тело POST /stores/{id}/use: образ, версия и замена образа (T-3.13.89) */
+export interface StoreUseBody {
+  image: string
+  version: string
+  replace?: boolean
+}
+
+/** Итог создания или обновления образа библиотеки по выпуску реестра */
+export interface StoreUseResult {
+  store: string
+  image: string
+  version: string
+  reference: string
+  digest: string | null
+  created: boolean
+  updated: boolean
+}
+
 /** Состояние публикации выпуска (GET /publications, FR-REG-09) */
 export interface PublicationView {
   store: string

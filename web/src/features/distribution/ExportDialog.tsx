@@ -236,7 +236,11 @@ export function ExportDialog({
     )
   }
 
-  const busy = exportImage.isPending || zipKit.isPending || publishKit.isPending
+  const busy =
+    exportImage.isPending ||
+    zipKit.isPending ||
+    publishKit.isPending ||
+    publishActive
 
   const loading = images.isPending || templates.isPending
   const loadError = images.isError
@@ -268,6 +272,9 @@ export function ExportDialog({
               variant="secondary"
               disabled={selected === null || busy}
               loading={zipKit.isPending}
+              title={
+                publishActive ? t('tars.exportBlockedByPublish') : undefined
+              }
               onClick={submitZip}
             >
               {t('tars.zipKit')}
@@ -276,6 +283,9 @@ export function ExportDialog({
               variant="primary"
               disabled={selected === null || busy}
               loading={exportImage.isPending}
+              title={
+                publishActive ? t('tars.exportBlockedByPublish') : undefined
+              }
               onClick={submit}
             >
               {t('tars.exportConfirm')}

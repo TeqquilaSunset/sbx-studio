@@ -4,8 +4,9 @@
 // «Скачать трассировку», «Экспортировать запись» (выбор папки) и «Удалить
 // запись» с подтверждением.
 
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 
 import { api } from '@/shared/api'
 import type {
@@ -16,6 +17,7 @@ import type {
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { LoadingState } from '@/features/shell/states'
+import { downloadBlob, downloadText } from '@/shared/lib/download-text'
 import {
   formatDateTime,
   formatDuration,
@@ -70,12 +72,14 @@ export function BuildRecordDialog({
 
   const [picking, setPicking] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
   const [filter, setFilter] = useState('')
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
   const [exportResult, setExportResult] = useState<BuildExportResult | null>(
     null,
   )
   const [traceBusy, setTraceBusy] = useState(false)
+  const logId = useId()
 
   const allLines = useMemo(
     () =>
@@ -96,17 +100,17 @@ export function BuildRecordDialog({
     setTraceBusy(true)
     try {
       const blob = await api.downloadBuildTrace(recordRef)
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `${recordRef.replace(/[^\w.-]+/g, '_')}.trace.json`
-      anchor.click()
-      URL.revokeObjectURL(url)
+      downloadBlob(`${recordRef.replace(/[^\w.-]+/g, '_')}.trace.json`, blob)
     } catch (cause) {
       setActionError(distributionErrorBody(cause))
     } finally {
       setTraceBusy(false)
     }
+  }
+
+  const downloadLog = () => {
+    if (log.data === undefined) return
+    downloadText(`${recordRef.replace(/[^\w.-]+/g, '_')}.log`, log.data)
   }
 
   const chooseFolder = (path: string) => {
@@ -340,51 +344,74 @@ export function BuildRecordDialog({
                 aria-label={t('builds.logTitle')}
                 className="flex flex-col gap-2"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="m-0 min-w-0 flex-1 text-md font-medium">
-                    {t('builds.logTitle')}
-                  </h3>
-                  <Input
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
-                    placeholder={t('builds.logFilter')}
-                    aria-label={t('builds.logFilterAria')}
-                    className="max-w-[220px]"
-                  />
-                </div>
-                {log.isPending ? (
-                  <LoadingState label={t('builds.logLoading')} />
-                ) : log.isError ? (
-                  <div className="flex flex-col items-start gap-2">
-                    <ApiErrorCard
-                      title={t('builds.logFailed')}
-                      error={distributionErrorBody(log.error)}
-                      namespaces={['distribution']}
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void log.refetch()}
-                    >
-                      {t('common:actions.retry')}
-                    </Button>
+                <button
+                  type="button"
+                  aria-expanded={logOpen}
+                  aria-controls={logId}
+                  onClick={() => setLogOpen((value) => !value)}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-left font-medium text-fg"
+                >
+                  {logOpen ? (
+                    <ChevronDown aria-hidden className="size-4" />
+                  ) : (
+                    <ChevronRight aria-hidden className="size-4" />
+                  )}
+                  <span>{t('builds.logTitle')}</span>
+                </button>
+                {logOpen ? (
+                  <div id={logId} className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        value={filter}
+                        onChange={(event) => setFilter(event.target.value)}
+                        placeholder={t('builds.logFilter')}
+                        aria-label={t('builds.logFilterAria')}
+                        className="max-w-[220px]"
+                      />
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={log.data === undefined}
+                        onClick={downloadLog}
+                      >
+                        {t('builds.logDownload')}
+                      </Button>
+                    </div>
+                    {log.isPending ? (
+                      <LoadingState label={t('builds.logLoading')} />
+                    ) : log.isError ? (
+                      <div className="flex flex-col items-start gap-2">
+                        <ApiErrorCard
+                          title={t('builds.logFailed')}
+                          error={distributionErrorBody(log.error)}
+                          namespaces={['distribution']}
+                        />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void log.refetch()}
+                        >
+                          {t('common:actions.retry')}
+                        </Button>
+                      </div>
+                    ) : allLines.length === 0 ? (
+                      <p className="sbx-muted m-0 text-sm">
+                        {t('builds.logEmpty')}
+                      </p>
+                    ) : visibleLines.length === 0 ? (
+                      <p className="sbx-muted m-0 text-sm">
+                        {t('builds.logFilterEmpty')}
+                      </p>
+                    ) : (
+                      <pre
+                        data-testid="build-log"
+                        className="sbx-mono m-0 max-h-80 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-sm break-words whitespace-pre-wrap"
+                      >
+                        {visibleLines.join('\n')}
+                      </pre>
+                    )}
                   </div>
-                ) : allLines.length === 0 ? (
-                  <p className="sbx-muted m-0 text-sm">
-                    {t('builds.logEmpty')}
-                  </p>
-                ) : visibleLines.length === 0 ? (
-                  <p className="sbx-muted m-0 text-sm">
-                    {t('builds.logFilterEmpty')}
-                  </p>
-                ) : (
-                  <pre
-                    data-testid="build-log"
-                    className="sbx-mono m-0 max-h-80 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-sm break-words whitespace-pre-wrap"
-                  >
-                    {visibleLines.join('\n')}
-                  </pre>
-                )}
+                ) : null}
               </section>
             </>
           ) : null}

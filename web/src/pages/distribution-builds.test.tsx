@@ -63,6 +63,7 @@ describe('DistributionBuildsPage (SC-30, T-3.5.5)', () => {
       name: 'Запись сборки demo-build-dotnet10',
     })
     expect(await within(dialog).findByText('linux/amd64')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Журнал' }))
     expect(await within(dialog).findByTestId('build-log')).toHaveTextContent(
       '#1 [internal] load build definition from Dockerfile',
     )

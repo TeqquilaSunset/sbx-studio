@@ -151,6 +151,34 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
     view.unmount()
   })
 
+  it('ошибка чтения таров — карточка ошибки с повтором, раздел не исчезает', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    const listTars = vi
+      .spyOn(api, 'listTars')
+      .mockRejectedValueOnce(new ApiError(502, errorBody('store.unreachable')))
+      .mockResolvedValueOnce([OLD_VERSION])
+    renderSection()
+
+    const section = await screen.findByTestId('orphan-tars')
+    expect(
+      await within(section).findByText('Не удалось прочитать тары вне образов'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Хранилище недоступно: проверьте адрес, сеть и прокси',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() => expect(listTars).toHaveBeenCalledTimes(2))
+    expect(
+      await within(section).findByText('dotnet10-0.9.0.tar'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('Не удалось прочитать тары вне образов'),
+    ).toBeNull()
+  })
+
   it('таблица показывает только тары без образа; действия открывают диалоги карточки образа', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
@@ -334,6 +362,57 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
         name: 'Публикую dotnet10-0.9.0.tar на GitHub',
       }),
     ).toHaveAttribute('href', '/operations/op-orphan-ok')
+  })
+
+  it('идущую публикацию можно отменить на месте; кнопка скрыта во время отмены', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION])
+    vi.spyOn(api, 'releaseStatus').mockResolvedValue({
+      available: true,
+      loggedIn: true,
+      account: 'octocat',
+    })
+    const running: Operation = {
+      ...operation('op-cancel', 'running'),
+      cancellable: true,
+    }
+    const cancelling: Operation = {
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    }
+    vi.spyOn(api, 'publishTars').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancelOperation = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(cancelling)
+    renderSection()
+
+    const section = await screen.findByTestId('orphan-tars')
+    await user.click(
+      within(section).getByRole('button', { name: 'Опубликовать на GitHub…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Публикация релиза на GitHub',
+    })
+    await within(dialog).findByText('Вход выполнен: octocat')
+    await user.type(within(dialog).getByLabelText('Репозиторий'), 'owner/repo')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    )
+
+    const panel = await screen.findByTestId('orphan-tar-operation')
+    await user.click(within(panel).getByRole('button', { name: 'Отменить' }))
+    await waitFor(() =>
+      expect(cancelOperation).toHaveBeenCalledWith('op-cancel'),
+    )
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'Отменить' }),
+      ).toBeNull(),
+    )
+    expect(within(panel).getByText('прерывается')).toBeInTheDocument()
   })
 })
 

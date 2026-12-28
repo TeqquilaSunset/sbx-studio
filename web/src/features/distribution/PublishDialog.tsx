@@ -14,10 +14,12 @@ import type {
   TarPublishBody,
   TarView,
 } from '@/shared/api/contracts'
+import { MAX_PUBLISH_TARS } from '@/shared/api/domains/distribution'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { hintText } from '@/features/shell/message-text'
 import { LoadingState } from '@/features/shell/states'
 import { cn } from '@/shared/lib/cn'
+import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Dialog } from '@/shared/ui/dialog'
@@ -149,6 +151,7 @@ export function PublishDialog({
     (!replacing || confirmTag.trim() === replaceTag)
 
   const toggleTar = (name: string, checked: boolean) => {
+    if (checked && selected.size >= MAX_PUBLISH_TARS) return
     const next = new Set(selected)
     if (checked) next.add(name)
     else next.delete(name)
@@ -327,7 +330,10 @@ export function PublishDialog({
                         label={<span className="sbx-mono">{tar.name}</span>}
                         inputProps={{
                           checked: selected.has(tar.name),
-                          disabled: replacing,
+                          disabled:
+                            replacing ||
+                            (!selected.has(tar.name) &&
+                              selected.size >= MAX_PUBLISH_TARS),
                           onChange: (event) => {
                             toggleTar(tar.name, event.target.checked)
                           },
@@ -336,6 +342,16 @@ export function PublishDialog({
                     </li>
                   ))}
                 </ul>
+                <p className="sbx-muted m-0 text-sm">
+                  {t('tars.publishLimit', {
+                    count: formatNumber(selected.size, {
+                      lang: i18n.language,
+                    }),
+                    limit: formatNumber(MAX_PUBLISH_TARS, {
+                      lang: i18n.language,
+                    }),
+                  })}
+                </p>
               </div>
               <Field
                 label={t('tars.publishRepository')}

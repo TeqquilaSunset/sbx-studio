@@ -197,7 +197,22 @@ describe('createHttpDistributionApi', () => {
       reference: 'docker.io/library/demo:1.0.0',
     })
     expect(calls[2]?.init?.params).toEqual({ path: { image_id: 'demo' } })
-    expect(calls[3]?.init?.body).toEqual({ path: 'C:/tars/demo-1.0.0.tar' })
+    expect(calls[3]?.init?.body).toEqual({
+      path: 'C:/tars/demo-1.0.0.tar',
+      replace: false,
+    })
+  })
+
+  it('импорт тара с заменой образа передаёт replace: true', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const dist = createHttpDistributionApi({ client, unwrap })
+
+    await dist.importTemplate('C:/tars/demo-1.0.0.tar', true)
+
+    expect(calls[0]?.init?.body).toEqual({
+      path: 'C:/tars/demo-1.0.0.tar',
+      replace: true,
+    })
   })
 
   it('копирование, публикация, статус gh и zip кита — новые маршруты', async () => {

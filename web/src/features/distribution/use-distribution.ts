@@ -75,7 +75,13 @@ export function useExportImage() {
 export function useImportTemplate() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (path: string): Promise<Operation> => api.importTemplate(path),
+    mutationFn: (variables: {
+      path: string
+      replace?: boolean
+    }): Promise<Operation> =>
+      variables.replace === true
+        ? api.importTemplate(variables.path, true)
+        : api.importTemplate(variables.path),
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
     },

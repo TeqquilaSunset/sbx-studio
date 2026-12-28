@@ -57,7 +57,10 @@ test('история сборок: маршрут, навигация, табл�
     await table.getByRole('button', { name: text.open }).first().click()
     const dialog = page.getByRole('dialog', { name: new RegExp(text.dialog) })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('heading', { name: text.log })).toBeVisible()
+    const logButton = dialog.getByRole('button', { name: text.log })
+    await expect(logButton).toBeVisible()
+    await logButton.click()
+    await expect(logButton).toHaveAttribute('aria-expanded', 'true')
   } else {
     await expect(empty).toBeVisible()
   }
