@@ -549,7 +549,7 @@ def test_divergence_reports_changed_inputs_like_state(harness: Harness) -> None:
     assert harness.actions.state("demo").changed_inputs == ["image", "group.opencode"]
 
 
-def test_divergence_unavailable_inputs_is_outdated_with_warning(
+def test_divergence_unavailable_inputs_is_not_changed_with_warning(
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     inputs = current_inputs(harness.library, "demo")
@@ -557,10 +557,10 @@ def test_divergence_unavailable_inputs_is_outdated_with_warning(
     harness.inputs_error = CodeError(ErrorBody(code="render.source_failed"))
 
     with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
-        assert harness.actions.divergence("demo") == (True, [])
+        assert harness.actions.divergence("demo") == (False, [])
         state = harness.actions.state("demo")
 
-    assert state.outdated is True
+    assert state.outdated is False
     assert state.changed_inputs == []
     assert any(
         "source inputs of image demo are unavailable: render.source_failed" in record.getMessage()
@@ -570,7 +570,10 @@ def test_divergence_unavailable_inputs_is_outdated_with_warning(
     caplog.clear()
     harness.inputs_error = RuntimeError("hash failed")
     with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
-        assert harness.actions.divergence("demo") == (True, [])
+        assert harness.actions.divergence("demo") == (False, [])
+        state = harness.actions.state("demo")
+    assert state.outdated is False
+    assert state.changed_inputs == []
     assert any(
         "source inputs of image demo are unavailable: RuntimeError" in record.getMessage()
         for record in caplog.records

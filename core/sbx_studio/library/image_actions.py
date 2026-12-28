@@ -96,7 +96,8 @@ class ImageActions:
         """Разошёлся ли состав образа с отчётом сборки: (изменён, что изменилось).
 
         Не собран или в отчёте нет ``sourceInputs`` — ``(False, [])``; текущие хеши
-        недоступны — ``(True, [])`` с предупреждением в журнал (как в ``state``).
+        недоступны — ``(False, [])`` с предупреждением в журнал: нечитаемые входы
+        не означают, что образ изменён (T-3.13.26).
         """
         report = self._report_reader(image_id)
         if report is None or report.source_inputs is None:
@@ -106,7 +107,7 @@ class ImageActions:
         except Exception as error:
             code = error.body.code if isinstance(error, CodeError) else type(error).__name__
             _logger.warning("source inputs of image %s are unavailable: %s", image_id, code)
-            return True, []
+            return False, []
         changed = _changed_inputs(report.source_inputs, current)
         return bool(changed), changed
 
