@@ -10,7 +10,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/shared/api'
 import type { LogEntry } from '@/shared/api/domains/network-rules'
-import { listImages, readImage, saveImage } from '@/features/images/api'
+import {
+  listImages,
+  readImage,
+  readImageState,
+  saveImage,
+} from '@/features/images/api'
 import {
   normalizeImageDocument,
   normalizeImageDocumentForSave,
@@ -29,7 +34,7 @@ import { Field } from '@/shared/ui/field'
 import { Radio } from '@/shared/ui/radio'
 import { Select } from '@/shared/ui/select'
 
-type Scope = 'sandbox' | 'image' | 'group'
+export type HostActionScope = 'sandbox' | 'image' | 'group'
 
 export interface HostActionDialogProps {
   entry: LogEntry
@@ -38,10 +43,14 @@ export interface HostActionDialogProps {
   onOperation: (opId: string) => void
   /** Образ изменён — показать напоминание о пересборке */
   onImageChanged: (imageId: string) => void
+  /** Хост уже был в образе: файл не менялся; outdated — правила образа изменены */
+  onImageExists: (imageId: string, outdated: boolean) => void
   /** Хост добавлен в группу — короткое уведомление */
   onGroupChanged: (groupTitle: string) => void
   /** Демо-режим: карточку причины можно открыть, применять нельзя */
   readOnly?: boolean
+  /** Область действия при открытии: действия строки журнала открывают сразу образ или группу */
+  initialScope?: HostActionScope
 }
 
 export function HostActionDialog({
@@ -49,13 +58,15 @@ export function HostActionDialog({
   onClose,
   onOperation,
   onImageChanged,
+  onImageExists,
   onGroupChanged,
   readOnly = false,
+  initialScope = 'sandbox',
 }: HostActionDialogProps) {
   const { t } = useTranslation('network')
   const queryClient = useQueryClient()
   const createRule = useCreateSandboxRule()
-  const [scope, setScope] = useState<Scope>('sandbox')
+  const [scope, setScope] = useState<HostActionScope>(initialScope)
   const [imageId, setImageId] = useState('')
   const [groupId, setGroupId] = useState('')
   const [saving, setSaving] = useState(false)
@@ -108,9 +119,20 @@ export function HostActionDialog({
         const document = normalizeImageDocument(
           envelope.document as Record<string, unknown>,
         )
-        if (!document.network.allow.includes(entry.host)) {
-          document.network.allow = [...document.network.allow, entry.host]
+        if (document.network.allow.includes(entry.host)) {
+          // Хост уже в образе: файл не переписываем; пересборка нужна только
+          // если правила образа изменены после сборки
+          let outdated = false
+          try {
+            outdated = (await readImageState(imageId)).outdated
+          } catch {
+            outdated = false
+          }
+          onImageExists(imageId, outdated)
+          onClose()
+          return
         }
+        document.network.allow = [...document.network.allow, entry.host]
         await saveImage(
           imageId,
           normalizeImageDocumentForSave(document),

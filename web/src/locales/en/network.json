@@ -27,6 +27,7 @@
     "idHint": "Letters, digits and hyphens; becomes the file groups/<name>.yaml",
     "idInvalid": "Name: 2–41 characters, letters, digits and hyphens",
     "idExists": "Group {{id}} already exists",
+    "listFailed": "The group list is unavailable",
     "create": "Create",
     "cancel": "Cancel"
   },
@@ -65,6 +66,10 @@
   },
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",
+  "error": {
+    "code": "Error code: {{code}}",
+    "technical": "Technical details"
+  },
   "host.empty": "Entry is empty — write a domain, IP or host:port",
   "host.spaces": "Extra spaces around the entry: “{{value}}”",
   "host.scheme": "No scheme needed: “{{value}}” — write only the domain or address",
@@ -144,6 +149,12 @@
     "reasonLabel": "Reason",
     "createdAtLabel": "Requested at",
     "detailUnavailable": "Request details are unavailable — you can still answer with the options from the list.",
+    "reason": {
+      "noAllowRule": "No allow rule matches this host",
+      "http": "The HTTP request requires approval",
+      "policy": "Approval required by policy “{{policy}}”",
+      "required": "Approval is required"
+    },
     "optionAllow": "Allow",
     "optionDismiss": "Dismiss",
     "respondDone": "The answer is sent, the request is no longer pending.",
@@ -231,8 +242,8 @@
     "columnLast": "Last seen",
     "columnActions": "Actions",
     "allowAction": "Allow…",
-    "copyHost": "Copy host",
-    "copied": "Copied",
+    "addToImage": "Add to image",
+    "addToGroup": "Add to group",
     "hideHost": "Hide host always",
     "unhideHost": "Show in log",
     "hiddenNotice": "Host {{host}} is hidden in the log — the Show hidden switch brings it back.",
@@ -265,6 +276,9 @@
     "cancel": "Cancel",
     "close": "Close",
     "failed": "The action failed",
+    "imageExistsTitle": "Host is already in the image",
+    "imageExistsText": "The host is already in image {{image}}.",
+    "imageRebuildText": "The image rules have changed — rebuild the image.",
     "imageDoneTitle": "Image changed",
     "imageDoneText": "Image {{image}} was changed. Rebuild the image for the rule to reach the sandbox.",
     "openImageEditor": "Open the image editor"
@@ -273,6 +287,7 @@
     "title": "Access check (“what if”)",
     "subtitle": "How the policy would decide access to an address: the same daemon authorizer that applies the rules — no request is sent.",
     "targetLabel": "Address",
+    "targetPlaceholder": "api.example.com:443 or https://api.example.com/v1/models",
     "targetHint": "Host name, host:port, address or URL — a URL is checked as an HTTP request.",
     "targetRequired": "Enter an address to check",
     "sandboxLabel": "Sandbox",

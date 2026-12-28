@@ -14,6 +14,7 @@ import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import { Tabs } from '@/shared/ui/tabs'
 import { ApprovalsPanel } from '@/features/network/ApprovalsPanel'
+import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
 import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
 import { GroupList } from '@/features/network/GroupList'
@@ -46,7 +47,18 @@ function GlobalPolicy() {
   if (policy.isPending) {
     return <p className="sbx-muted m-0 text-md">{t('policy.loading')}</p>
   }
-  if (policy.isError || !policy.data) {
+  if (policy.isError) {
+    return (
+      <ApiErrorCard
+        title={t('policy.unavailable')}
+        error={errorBodyOf(policy.error)}
+        namespaces={['network', 'diagnostics']}
+        onRetry={() => void policy.refetch()}
+        showDiagnostics
+      />
+    )
+  }
+  if (!policy.data) {
     return (
       <p className="sbx-muted m-0 text-md" role="status">
         {t('policy.unavailable')}
@@ -185,7 +197,7 @@ export function NetworkPage() {
   )
 
   const groupsTab = (
-    <>
+    <div className="flex flex-col gap-8">
       {groupsSection}
       <section
         aria-labelledby="policy-profiles-heading"
@@ -194,16 +206,13 @@ export function NetworkPage() {
         <h2 id="policy-profiles-heading" className="m-0 text-lg font-medium">
           {t('profiles.title')}
         </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('profiles.subtitle')}
-        </p>
         <PolicyProfilesSection />
       </section>
-    </>
+    </div>
   )
 
   const accessTab = (
-    <>
+    <div className="flex flex-col gap-8">
       {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
           требуют ответа; раздел обновляется событием approval.updated */}
       <section
@@ -231,7 +240,7 @@ export function NetworkPage() {
         </p>
         <WhatIfCheck />
       </section>
-    </>
+    </div>
   )
 
   const logTab = (

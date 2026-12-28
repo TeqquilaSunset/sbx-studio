@@ -20,6 +20,7 @@ import {
 } from '@/shared/ui/table'
 
 import type { HostEntry, HostSource } from '@/shared/api/domains/network-rules'
+import { ApiErrorCard, errorBodyOf } from './ApiErrorCard'
 import { useImageHosts } from './use-network'
 
 export interface EffectiveHostsProps {
@@ -98,9 +99,13 @@ export function EffectiveHosts({ imageId }: EffectiveHostsProps) {
                 </p>
               ) : null}
               {hosts.isError ? (
-                <p className="m-0 text-md text-danger">
-                  {t('effective.loadFailed')}
-                </p>
+                <ApiErrorCard
+                  title={t('effective.loadFailed')}
+                  error={errorBodyOf(hosts.error)}
+                  namespaces={['network']}
+                  onRetry={() => void hosts.refetch()}
+                  showDiagnostics
+                />
               ) : null}
               {hosts.isSuccess && entries.length === 0 ? (
                 <p className="sbx-muted m-0 text-md">{t('effective.empty')}</p>
