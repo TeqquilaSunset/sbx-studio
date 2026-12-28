@@ -19,11 +19,22 @@ from sbx_studio.library.yaml_io import (
     load_file,
     merge_map,
     new_map,
+    round_trip_equal,
     save_document,
     to_plain,
 )
 
 BASE_DOC = "# группа\nschema: 1\ntitle: Тест\nhosts:\n  - alpha.example.com\n".encode()
+
+
+def test_round_trip_equal_tolerates_only_missing_final_newline() -> None:
+    assert round_trip_equal(BASE_DOC, BASE_DOC)
+    # Файл без перевода строки в конце — тот же исходник, запись добавит перевод.
+    assert round_trip_equal(BASE_DOC, BASE_DOC.rstrip(b"\n"))
+    assert round_trip_equal(BASE_DOC.rstrip(b"\n"), BASE_DOC.rstrip(b"\n"))
+    # Иное расхождение — не круг.
+    assert not round_trip_equal(BASE_DOC, BASE_DOC.replace(b"alpha", b"beta"))
+    assert not round_trip_equal(BASE_DOC, BASE_DOC.replace(b"  - alpha", b"- alpha"))
 
 
 def test_load_and_dump_round_trip(tmp_path: Path) -> None:

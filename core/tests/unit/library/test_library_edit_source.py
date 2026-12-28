@@ -146,6 +146,32 @@ def test_write_source_rejects_source_outside_round_trip(library: LibraryService)
     assert not history.exists()
 
 
+def test_write_source_accepts_file_without_final_newline(library: LibraryService) -> None:
+    # Файл, сохранённый внешним редактором без перевода строки в конце, — не
+    # конструкция вне круга: исходник и форма сохраняются.
+    bound = library.current()
+    path = bound.root / "images" / "opencode.yaml"
+    path.write_bytes(path.read_bytes().rstrip(b"\r\n"))
+    source = bound.source("images/opencode.yaml")
+    updated = source.content.replace('title: "OpenCode"', 'title: "OpenCode 2"')
+    assert updated != source.content
+
+    saved = bound.write_source("images/opencode.yaml", updated, source.hash)
+
+    assert saved.content.endswith("\n")
+    document = bound.read_document("image", "opencode")
+    assert document.document_json()["title"] == "OpenCode 2"
+    path.write_bytes(path.read_bytes().rstrip(b"\r\n"))
+    stale = bound.source("images/opencode.yaml")
+    bound.write_document(
+        "image",
+        "opencode",
+        {**document.document_json(), "title": "OpenCode 3"},
+        stale.hash,
+    )
+    assert bound.read_document("image", "opencode").document_json()["title"] == "OpenCode 3"
+
+
 def test_write_source_saves_manifest(library: LibraryService) -> None:
     bound = library.current()
     original = bound.source("library.yaml")

@@ -216,6 +216,20 @@ def dump_bytes(node: CommentedMap, formatting: YamlFormatting) -> bytes:
     return data
 
 
+def round_trip_equal(dumped: bytes, original: bytes) -> bool:
+    """Воспроизводит ли запись прочитанный исходник.
+
+    Расхождение допускается одно — перевод строки в конце файла: его отсутствие
+    не конструкция вне круга, запись просто добавляет его.
+    """
+    if dumped == original:
+        return True
+    stripped = dumped.rstrip(b"\r\n")
+    return stripped == original.rstrip(b"\r\n") and (
+        len(dumped) == len(stripped) or dumped.endswith((b"\n", b"\r\n"))
+    )
+
+
 def save_document(
     root: Path,
     relative: PurePosixPath,

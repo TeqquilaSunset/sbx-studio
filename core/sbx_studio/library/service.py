@@ -59,6 +59,7 @@ from sbx_studio.library.yaml_io import (
     merge_map,
     new_map,
     replace_values,
+    round_trip_equal,
     save_document,
     save_history,
     to_plain,
@@ -425,7 +426,7 @@ class Library:
                     )
                 )
             node, formatting = _parse_source_text(content, relative_text)
-            if dump_bytes(node, formatting) != content.encode("utf-8"):
+            if not round_trip_equal(dump_bytes(node, formatting), content.encode("utf-8")):
                 # Круг не воспроизводит текст: сохранение переписало бы файл за
                 # пределами правки. Как и у правки формой — отказ до записи.
                 raise CodeError(
@@ -516,7 +517,7 @@ class Library:
                         )
                     )
                 node, formatting = _parse_document(raw, relative)
-                if dump_bytes(node, formatting) != raw:
+                if not round_trip_equal(dump_bytes(node, formatting), raw):
                     # Круг не воспроизводит исходник: правка через форму переписала бы
                     # файл за пределами правки. Чтение и проверка продолжают работать.
                     raise CodeError(
@@ -577,7 +578,7 @@ class Library:
             preserved = (
                 raw is not None
                 and content_hash(raw) == source.hash
-                and dump_bytes(source.node, source.formatting) == raw
+                and round_trip_equal(dump_bytes(source.node, source.formatting), raw)
             )
             if not preserved:
                 document = self.write_document(kind, new_name, data, None)
