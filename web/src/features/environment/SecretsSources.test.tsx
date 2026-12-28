@@ -503,10 +503,19 @@ describe('SecretsPage — ключи в окружении хоста (FR-SEC-08
       ],
     })
     const importFromEnv = vi.spyOn(api, 'importFromEnv').mockResolvedValue(
-      operation('secret.import', {
-        code: 'op.secret.import_env',
-        params: { count: '2' },
-      }),
+      operation(
+        'secret.import',
+        {
+          code: 'op.secret.import_env',
+          params: { count: '2' },
+        },
+        [
+          {
+            id: 'verify',
+            detail: { written: 1, skipped: 1, failed: 0 },
+          },
+        ],
+      ),
     )
     renderPage()
 
@@ -553,7 +562,7 @@ describe('SecretsPage — ключи в окружении хоста (FR-SEC-08
       }),
     )
     expect(
-      await screen.findByText('Ключи из окружения записаны: 2.'),
+      await screen.findByText('Записано: 1. Пропущено: 1. Не удалось: 0.'),
     ).toBeInTheDocument()
   })
 })
@@ -564,10 +573,19 @@ describe('SecretsPage — пакетная настройка из файла (F
     vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
     vi.spyOn(api, 'previewImport').mockResolvedValue(preview())
     const importFromFile = vi.spyOn(api, 'importFromFile').mockResolvedValue(
-      operation('secret.import', {
-        code: 'op.secret.import',
-        params: { count: '2' },
-      }),
+      operation(
+        'secret.import',
+        {
+          code: 'op.secret.import',
+          params: { count: '2' },
+        },
+        [
+          {
+            id: 'verify',
+            detail: { written: 2, skipped: 0, failed: 0 },
+          },
+        ],
+      ),
     )
     renderPage()
 
@@ -626,7 +644,7 @@ describe('SecretsPage — пакетная настройка из файла (F
     )
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
     expect(
-      await screen.findByText('Импортированы записи: 2.'),
+      await screen.findByText('Записано: 2. Пропущено: 0. Не удалось: 0.'),
     ).toBeInTheDocument()
     expect(document.body.textContent ?? '').not.toContain('one-value-MARKER')
   })

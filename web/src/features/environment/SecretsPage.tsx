@@ -58,7 +58,12 @@ import {
   sourceRequestFields,
   type SecretSourceState,
 } from './secret-source-model'
-import { isGlobalScope, splitHeaders, splitHosts } from './secrets-model'
+import {
+  importSummary,
+  isGlobalScope,
+  splitHeaders,
+  splitHosts,
+} from './secrets-model'
 import { KeyCheckDialog } from './KeyCheckDialog'
 
 function toErrorBody(error: unknown): ErrorBody {
@@ -281,6 +286,7 @@ export function SecretsPage() {
   }
 
   const currentOperation = tracked.current ?? operation
+  const importResult = importSummary(currentOperation)
   const successText =
     currentOperation?.status === 'succeeded'
       ? actionKind === 'set' && submitted
@@ -290,16 +296,17 @@ export function SecretsPage() {
           })
         : actionKind === 'remove'
           ? t('keys.remove.removed')
-          : actionKind === 'import'
-            ? t('keys.importFile.submitted', {
-                count: formatNumber(
-                  Number(
-                    typeof currentOperation.title.params?.count === 'string'
-                      ? currentOperation.title.params.count
-                      : 0,
-                  ),
-                  { lang: i18n.language },
-                ),
+          : actionKind === 'import' && importResult
+            ? t('keys.importSummary', {
+                written: formatNumber(importResult.written, {
+                  lang: i18n.language,
+                }),
+                skipped: formatNumber(importResult.skipped, {
+                  lang: i18n.language,
+                }),
+                failed: formatNumber(importResult.failed, {
+                  lang: i18n.language,
+                }),
               })
             : undefined
       : undefined

@@ -122,6 +122,7 @@
     "edit": "Edit",
     "serviceEmpty": "No service secrets",
     "customEmpty": "No custom secrets",
+    "importSummary": "Written: {{written}}. Skipped: {{skipped}}. Failed: {{failed}}.",
     "form": {
       "title": "New secret",
       "hostsLabel": "Hosts",
@@ -237,7 +238,6 @@
       "consequence": "{{env}} → service key {{service}}",
       "consequenceReplace": "{{env}} → service key {{service}} (replaces the stored key)",
       "confirm": "Import",
-      "imported": "Environment keys written: {{count}}.",
       "importFailed": "Could not import the environment variables"
     },
     "importFile": {
@@ -269,7 +269,6 @@
       "submit": "Import",
       "submitting": "Importing…",
       "cancel": "Cancel",
-      "submitted": "Entries imported: {{count}}.",
       "submitFailed": "Could not import the entries"
     },
     "remove": {

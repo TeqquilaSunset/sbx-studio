@@ -122,6 +122,7 @@
     "edit": "Изменить",
     "serviceEmpty": "Сервисных ключей нет",
     "customEmpty": "Пользовательских ключей нет",
+    "importSummary": "Записано: {{written}}. Пропущено: {{skipped}}. Не удалось: {{failed}}.",
     "form": {
       "title": "Новый ключ",
       "hostsLabel": "Хосты",
@@ -237,7 +238,6 @@
       "consequence": "{{env}} → ключ сервиса {{service}}",
       "consequenceReplace": "{{env}} → ключ сервиса {{service}} (заменит записанный ключ)",
       "confirm": "Импортировать",
-      "imported": "Ключи из окружения записаны: {{count}}.",
       "importFailed": "Не удалось импортировать переменные окружения"
     },
     "importFile": {
@@ -269,7 +269,6 @@
       "submit": "Импортировать",
       "submitting": "Импортирую…",
       "cancel": "Отмена",
-      "submitted": "Импортированы записи: {{count}}.",
       "submitFailed": "Не удалось импортировать записи"
     },
     "remove": {
