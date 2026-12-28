@@ -152,3 +152,16 @@ class SecretScrubber:
         if folded is not None and folded.search(text) is not None:
             return True
         return any(pattern.search(text) for pattern, _ in _PATTERNS)
+
+
+#: Статический фильтр для аргументов в теле ошибки: зарегистрированные значения
+#: операции сюда не приходят, но заголовки и ключеподобные строки скрываются всегда.
+_STATIC_SCRUBBER = SecretScrubber()
+
+
+def hidden_args(args: Iterable[str]) -> list[str]:
+    """Аргументы для тела ошибки — без значений заголовков и ключей."""
+    return _STATIC_SCRUBBER.hide_args(args)
+
+
+__all__ = ["CASE_INSENSITIVE_MIN_LENGTH", "MASK", "MIN_LENGTH", "SecretScrubber", "hidden_args"]

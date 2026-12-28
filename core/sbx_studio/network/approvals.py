@@ -21,15 +21,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import Field
 
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
-from sbx_studio.pipeline.runtime import call_cli
-from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.pipeline.runtime import call_cli, without_output
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.approvals import ApprovalRecord
 from sbx_studio.sbx.parsers import SbxError
@@ -261,16 +259,6 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-def _without_output[T](call: Callable[[], T]) -> Callable[..., T]:
-    """Адаптер вызова без ``on_output`` для общего ``call_cli``."""
-
-    def invoke(*, on_output: OutputCallback | None = None) -> T:
-        del on_output
-        return call()
-
-    return invoke
-
-
 async def _log_output(ctx: OperationContext, output: str, command: str) -> None:
     await ctx.log(f"command: {command}")
     lines = output.splitlines()
@@ -288,7 +276,7 @@ async def _run_respond(
     ctx.step("respond", _step_title("respond"), StepStatus.RUNNING)
     try:
         output = await call_cli(
-            ctx, client, _without_output(lambda: client.approval_respond(approval_id, option))
+            ctx, client, without_output(lambda: client.approval_respond(approval_id, option))
         )
     except SbxError as error:
         await ctx.log(f"respond failed: {error.body.code}", level=LogLevel.ERROR)
@@ -310,7 +298,7 @@ async def _run_respond(
     await _checkpoint(ctx)
     ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
     try:
-        fresh = await call_cli(ctx, client, _without_output(client.approval_list))
+        fresh = await call_cli(ctx, client, without_output(client.approval_list))
     except SbxError as error:
         await ctx.log(f"verify failed: {error.body.code}", level=LogLevel.ERROR)
         ctx.step("verify", _step_title("verify"), StepStatus.FAILED)

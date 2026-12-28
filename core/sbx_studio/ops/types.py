@@ -168,6 +168,8 @@ def default_registry() -> OperationTypeRegistry:
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)
+    # Тома (T-3.13.101): одна операция на том.
+    add("system.volume_remove", queue_prefix="volume", implemented=True)
     # MCP-серверы (T-3.7.6, T-3.7.7): регистрация, удаление, авторизация — по одному;
     # подключение и отключение — по порядку для одной песочницы.
     add("mcp.auth", queue_class="mcp", implemented=True)

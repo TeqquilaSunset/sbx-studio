@@ -170,6 +170,9 @@ async def run_install(
         ctx.step("install", _title("install"), StepStatus.FAILED)
         raise
     ctx.step("install", _title("install"), StepStatus.SUCCEEDED)
+    # Хранилище доверия уже изменено: отмена отсюда оставила бы песочницу без сверки и перезапуска.
+    ctx.set_cancellable(False)
+    await ctx.log("certificate is installed; the operation continues without cancellation")
 
     await checkpoint(ctx)
     ctx.step("verify", _title("verify"), StepStatus.RUNNING)
@@ -297,6 +300,9 @@ async def run_uninstall(
         ctx.step("remove", _title("remove"), StepStatus.FAILED)
         raise
     ctx.step("remove", _title("remove"), StepStatus.SUCCEEDED)
+    # Доверие уже изменено: отмена отсюда оставила бы песочницу без сверки и перезапуска.
+    ctx.set_cancellable(False)
+    await ctx.log("certificate is removed; the operation continues without cancellation")
 
     await checkpoint(ctx)
     ctx.step("verify", _title("verify"), StepStatus.RUNNING)

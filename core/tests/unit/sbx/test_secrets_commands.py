@@ -1,4 +1,4 @@
-"""Команды ключей: аргументы, stdin значения, подделка и записи secret ls."""
+"""Команды ключей: аргументы, stdin значения, подделка и записи secret ls (NFR-PRV-02)."""
 
 from __future__ import annotations
 

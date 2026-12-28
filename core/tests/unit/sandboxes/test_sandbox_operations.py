@@ -658,6 +658,7 @@ async def test_create_free_port_proceeds(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 async def test_create_passes_skills_mode(tmp_path: Path) -> None:
+    """Режим доступа к навыкам (FR-SKL-06): выключен, чтение, чтение и запись."""
     client = StubClient()
     service, engine, _ = _service(tmp_path, client)
 

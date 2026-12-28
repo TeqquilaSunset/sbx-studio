@@ -30,10 +30,8 @@ from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, SecretsList, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.sbx.service_catalog import find_service_by_host
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 from sbx_studio.shared.text import Localized
-
-_NOT_FOUND_DETAIL = "cli.sandbox_not_found.cause"
 
 
 def provider_secret_env(model: Provider) -> str | None:
@@ -105,15 +103,6 @@ def provider_key_present(model: Provider, secrets: SecretsList | None) -> bool |
         ):
             return True
     return False
-
-
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code in ("sandbox.not_found", "sbx.demo_no_record"):
-        return True
-    if any(detail.code == _NOT_FOUND_DETAIL for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
 
 
 def _sandbox_not_found(name: str, error: SbxError) -> CodeError:
@@ -231,7 +220,7 @@ class ProviderService:
         try:
             info = client.inspect(sandbox)
         except SbxError as error:
-            if _is_sandbox_not_found(error):
+            if is_sandbox_not_found(error.body, error.raw):
                 raise _sandbox_not_found(sandbox, error) from error
             raise
         try:

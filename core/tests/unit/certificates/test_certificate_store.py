@@ -347,6 +347,7 @@ class _SandboxStub:
 
 
 def test_sandbox_certificates_builtin_and_manual(tmp_path: Path) -> None:
+    """Сертификаты песочницы: из образа и вручную (FR-CRT-07), ручной — до удаления (FR-CRT-09)."""
     library = LibraryService(SettingsStore(tmp_path / "settings.json"))
     library.create_library(tmp_path / "lib", "Test library")
     engine = OperationEngine(

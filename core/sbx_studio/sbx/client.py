@@ -79,6 +79,7 @@ from sbx_studio.sbx.parsers import (
     parse_version,
     raw_fragment,
 )
+from sbx_studio.shared.scrubber import hidden_args
 from sbx_studio.shared.text import Params
 
 # --- сборка аргументов (общая для клиента и подделки) -----------------------
@@ -266,7 +267,7 @@ class SbxClient(
             # попадают: они передаются стандартным вводом (NFR-SEC-07).
             raise SbxError(
                 "sbx.start_failed",
-                {"args": list(args), "reason": type(exc).__name__},
+                {"args": cast(JsonValue, hidden_args(args)), "reason": type(exc).__name__},
                 f"sbx failed to start: {exc}",
             ) from exc
         scope = current_scope()
@@ -322,12 +323,16 @@ class SbxClient(
         if result.cancelled:
             raise SbxError(
                 "sbx.cancelled",
-                {"args": list(args)},
+                {"args": cast(JsonValue, hidden_args(args))},
                 f"{what}: command was cancelled",
                 raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
             )
         if result.timed_out:
-            raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
+            raise SbxError(
+                "sbx.timeout",
+                {"args": cast(JsonValue, hidden_args(args))},
+                f"{what}: command timed out",
+            )
         if result.exit_code != 0:
             raise SbxError(
                 "sbx.command_failed",
@@ -401,7 +406,9 @@ class SbxClient(
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
         if result.cancelled:
             raise SbxError(
-                "sbx.cancelled", {"args": list(args)}, "kit builder status was cancelled"
+                "sbx.cancelled",
+                {"args": cast(JsonValue, hidden_args(args))},
+                "kit builder status was cancelled",
             )
         if result.timed_out:
             raise SbxError("sbx.timeout", _timeout_params(args), "kit builder status timed out")
@@ -434,12 +441,12 @@ class SbxClient(
 
 
 def _params(args: Sequence[str], exit_code: int | None) -> Params:
-    """Параметры ошибки: аргументы и код выхода; список строк валиден как JsonValue."""
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
+    """Параметры ошибки: скрытые аргументы и код выхода; список строк валиден как JsonValue."""
+    return {"args": cast(JsonValue, hidden_args(args)), "exitCode": exit_code}
 
 
 def _timeout_params(args: Sequence[str]) -> Params:
-    return {"args": cast(JsonValue, list(args))}
+    return {"args": cast(JsonValue, hidden_args(args))}
 
 
 __all__ = [

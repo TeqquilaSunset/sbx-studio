@@ -16,12 +16,12 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from sbx_studio.api.errors import ApiError
-from sbx_studio.api.sandboxes import _is_sandbox_not_found, _raise_not_found
+from sbx_studio.api.sandboxes import _raise_not_found
 from sbx_studio.platform.terminal import TerminalError, TerminalKind
 from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sandboxes.terminal import TerminalSession, open_terminal_for
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, is_sandbox_not_found
 
 
 class SandboxTerminalRequest(CamelModel):
@@ -63,7 +63,7 @@ def _open(service: SandboxService, name: str, session: TerminalSession) -> Termi
         client = service.require_client()
         result = open_terminal_for(client, name, session)
     except CodeError as error:
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, getattr(error, "raw", "")):
             _raise_not_found(error, name)
         raise _translate(error) from error
     except TerminalError as error:

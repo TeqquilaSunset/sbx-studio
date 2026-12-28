@@ -182,7 +182,7 @@ def test_render_shell_agent_has_no_config_and_no_provides() -> None:
 
 
 def test_render_certificates_layer_and_checks() -> None:
-    """Сертификаты: COPY в системное хранилище, update-ca-certificates и проверки.
+    """Сертификаты: COPY в системное хранилище, update-ca-certificates и проверки (FR-CRT-05).
 
     Файл в хранилище — ``.crt``: ``update-ca-certificates`` читает в каталоге
     только такие файлы (файл ``.pem`` из кита в песочнице не доверялся). Проверка

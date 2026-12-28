@@ -31,7 +31,7 @@ from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.mcp import mcp_add_args
 from sbx_studio.sbx.parsers import SbxError
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 from sbx_studio.shared.text import Localized
 
 if TYPE_CHECKING:
@@ -96,15 +96,6 @@ async def _list_names(
             if isinstance(name, str) and name:
                 names.add(name)
     return names
-
-
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code == "sandbox.not_found":
-        return True
-    if any(detail.code == "cli.sandbox_not_found.cause" for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
 
 
 def _sandbox_not_found(name: str, error: SbxError) -> CodeError:
@@ -267,7 +258,7 @@ async def _run_sandbox_command(
         info = await call_cli(ctx, api, api.inspect, sandbox)
     except SbxError as error:
         ctx.step("check", _step_title("check"), StepStatus.FAILED, detail={"found": False})
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, error.raw):
             raise _sandbox_not_found(sandbox, error) from error
         raise _cli_failure(error, failure_code, "inspect") from error
     except CodeError:
@@ -321,7 +312,7 @@ async def _run_sandbox_command(
         info = await call_cli(ctx, api, api.inspect, sandbox)
     except SbxError as error:
         ctx.step("verify", _step_title("verify"), StepStatus.FAILED)
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, error.raw):
             raise _sandbox_not_found(sandbox, error) from error
         raise _cli_failure(error, failure_code, "inspect") from error
     except CodeError:
