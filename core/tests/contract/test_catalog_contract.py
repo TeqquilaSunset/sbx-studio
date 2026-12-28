@@ -43,6 +43,8 @@ def test_catalog_matches_engine_catalog() -> None:
         entry = agents[agent_id]
         assert entry["title"] == agent_record.title
         assert entry["summary"] == agent_record.summary
+        assert entry["titleEn"] == agent_record.title_en
+        assert entry["summaryEn"] == agent_record.summary_en
         assert entry["versionKind"] == agent_record.version_kind.value
         assert entry["serverPort"] == agent_record.server_port
 
@@ -50,6 +52,8 @@ def test_catalog_matches_engine_catalog() -> None:
         entry = tools[tool_id]
         assert entry["title"] == tool_record.title
         assert entry["summary"] == tool_record.summary
+        assert entry["titleEn"] == tool_record.title_en
+        assert entry["summaryEn"] == tool_record.summary_en
         assert entry["versionKind"] == tool_record.version_kind.value
         assert entry["paramsSchema"] == tool_record.params_schema
         assert entry["defaultParams"] == tool_record.default_params
@@ -80,6 +84,7 @@ def test_catalog_releases_and_version_param() -> None:
         {"version": "10.0.405", "releasedAt": "2026-12-08", "default": True}
     ]
     assert dotnet["paramsSchema"]["properties"]["sdk"]["description"]
+    assert dotnet["paramsSchema"]["properties"]["sdk"]["descriptionEn"]
 
     for fixed_id in ("python", "node"):
         fixed = tools[fixed_id]

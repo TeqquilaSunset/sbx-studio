@@ -10,6 +10,7 @@ cookie) до принятия соединения; отказ — HTTP-отве
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -19,6 +20,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from sbx_studio.api.errors import error_response
 from sbx_studio.shared.problems import ErrorBody
+
+_logger = logging.getLogger(__name__)
 
 SESSION_COOKIE = "sbx_studio_session"
 STATE_HEADER = "X-Sbx-Studio"
@@ -37,6 +40,8 @@ BOOTSTRAP_POSTS = frozenset({TICKET_ISSUE_PATH, SYSTEM_EXIT_PATH})
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+#: Сколько символов значения заголовка входит в техническую строку (оно может быть длинным).
+_LOG_HEADER_MAX = 80
 
 SESSION_SCOPE_KEY = "sbx_session"
 
@@ -137,17 +142,11 @@ class SecurityMiddleware:
 
         host = headers.get("host", "")
         if not self.policy.host_allowed(host):
-            return 421, ErrorBody(
-                code="auth.host_not_allowed",
-                technical=f"host header {host!r} does not match the listening host",
-            )
+            return _host_denied(host)
 
         origin = headers.get("origin")
         if origin is not None and not self.policy.origin_allowed(origin):
-            return 403, ErrorBody(
-                code="auth.origin_not_allowed",
-                technical=f"origin {origin!r} is not allowed",
-            )
+            return _origin_denied(origin)
 
         session = self.auth.authenticate(cookie_value(scope["headers"], SESSION_COOKIE))
         if session is None:
@@ -164,17 +163,11 @@ class SecurityMiddleware:
 
         host = headers.get("host", "")
         if not self.policy.host_allowed(host):
-            return 421, ErrorBody(
-                code="auth.host_not_allowed",
-                technical=f"host header {host!r} does not match the listening host",
-            )
+            return _host_denied(host)
 
         origin = headers.get("origin")
         if origin is not None and not self.policy.origin_allowed(origin):
-            return 403, ErrorBody(
-                code="auth.origin_not_allowed",
-                technical=f"origin {origin!r} is not allowed",
-            )
+            return _origin_denied(origin)
 
         if cookie_required(path, method):
             session = self.auth.authenticate(cookie_value(scope["headers"], SESSION_COOKIE))
@@ -240,28 +233,76 @@ def cookie_value(headers: list[tuple[bytes, bytes]], name: str) -> str | None:
     return None
 
 
+def _host_denied(value: str) -> tuple[int, ErrorBody]:
+    note = f"host header {_header_for_log(value)} does not match the listening host"
+    _logger.warning("request rejected: %s", note)
+    return 421, ErrorBody(code="auth.host_not_allowed", technical=note)
+
+
+def _origin_denied(value: str) -> tuple[int, ErrorBody]:
+    note = f"origin {_header_for_log(value)} is not allowed"
+    _logger.warning("request rejected: %s", note)
+    return 403, ErrorBody(code="auth.origin_not_allowed", technical=note)
+
+
+def _header_for_log(value: str) -> str:
+    """Значение заголовка для технической строки: одна строка и не целиком."""
+    flat = "".join(ch if ch.isprintable() else " " for ch in value)
+    flat = " ".join(flat.split())
+    if len(flat) <= _LOG_HEADER_MAX:
+        return repr(flat)
+    return f"{flat[:_LOG_HEADER_MAX]!r}… ({len(value)} chars)"
+
+
 def _host_tuple(value: str) -> tuple[str, int]:
     # "127.0.0.1:8123", "localhost", "[::1]:80"; порт по умолчанию — 80.
     value = value.strip()
+    if not value or any(ch.isspace() or not ch.isprintable() for ch in value):
+        raise ValueError("empty or malformed host")
     if value.startswith("["):
-        inside, _, rest = value[1:].partition("]")
-        port_part = rest[1:] if rest.startswith(":") else ""
-    else:
-        inside, sep, port_part = value.partition(":")
-        if not sep:
+        inside, sep, rest = value[1:].partition("]")
+        if not sep or not inside or "[" in inside or ":" not in inside:
+            raise ValueError("malformed ipv6 host")
+        if rest == "":
             port_part = ""
-    if not inside:
-        raise ValueError("empty host")
-    return inside.lower(), int(port_part) if port_part else 80
+        elif rest.startswith(":") and len(rest) > 1:
+            port_part = rest[1:]
+        else:
+            raise ValueError("malformed ipv6 port")
+    else:
+        if value.count(":") > 1 or "[" in value or "]" in value:
+            raise ValueError("malformed host")
+        inside, sep, port_part = value.partition(":")
+        if not inside or (sep and not port_part):
+            raise ValueError("empty host or port")
+    if port_part:
+        if not port_part.isascii() or not port_part.isdigit():
+            raise ValueError("malformed port")
+        port = int(port_part)
+        if not 0 <= port <= 65535:
+            raise ValueError("port out of range")
+    else:
+        port = 80
+    return inside.lower(), port
 
 
 def _origin_tuple(value: str) -> tuple[str, str, int] | None:
-    # Источник как тройка (схема, хост, порт); `None` — не похож на источник.
-    parts = urlsplit(value.strip())
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    # Источник как тройка (схема, хост, порт); `None` — неполный или чужой формат.
+    try:
+        parts = urlsplit(value.strip())
+        if parts.scheme not in ("http", "https"):
+            return None
+        if parts.path or parts.query or parts.fragment or "@" in parts.netloc:
+            return None
+        if not parts.netloc:
+            return None
+        host, _ = _host_tuple(parts.netloc)
+        port = parts.port
+    except ValueError:
         return None
-    default_port = 80 if parts.scheme == "http" else 443
-    return parts.scheme, parts.hostname.lower(), parts.port or default_port
+    if port is None:
+        port = 80 if parts.scheme == "http" else 443
+    return parts.scheme, host, port
 
 
 def _csp_string(port: int) -> str:

@@ -7,10 +7,15 @@ tools:
   dotnet:
     id: dotnet
     title: .NET SDK
+    titleEn: .NET SDK
     summary: >-
       Официальный тарболл SDK Microsoft: ставится в /usr/share/dotnet, симлинк
       `dotnet` на пути. Версия выбирается из метаданных выпусков Microsoft с
       возможностью произвольного закрепления.
+    summaryEn: >-
+      The official Microsoft SDK tarball: installed into /usr/share/dotnet, with
+      a `dotnet` symlink on PATH. The version is selected from Microsoft release
+      metadata, and any version can be pinned.
     versionKind: metadata
     paramsSchema:
       type: object
@@ -19,6 +24,7 @@ tools:
           type: string
           pattern: ^[0-9]+\.[0-9]+\.[0-9]{3}$
           description: Версия SDK, например 10.0.405; линия версии определяет канал метаданных.
+          descriptionEn: SDK version, for example 10.0.405; the version line selects the metadata channel.
       required: [sdk]
       additionalProperties: false
     defaultParams:
@@ -87,10 +93,15 @@ tools:
   python:
     id: python
     title: Python
+    titleEn: Python
     summary: >-
       Сборка CPython из проекта python-build-standalone, которым снабжает и uv:
       распаковывается в /usr/local, даёт `python3` и `pip3`. Версия закреплена
       в каталоге и обновляется вместе с ним.
+    summaryEn: >-
+      A CPython build from the python-build-standalone project, the same source
+      used by uv: unpacked into /usr/local and providing `python3` and `pip3`.
+      The version is pinned in the catalog and updated with it.
     versionKind: fixed
     paramsSchema:
       type: object
@@ -143,10 +154,15 @@ tools:
   node:
     id: node
     title: Node.js
+    titleEn: Node.js
     summary: >-
       Официальный дистрибутив Node.js с nodejs.org: распаковывается в
       /usr/local, даёт `node` и `npm`. Версия закреплена в каталоге; выбрана
       текущая линия LTS.
+    summaryEn: >-
+      The official Node.js distribution from nodejs.org: unpacked into
+      /usr/local and providing `node` and `npm`. The version is pinned in the
+      catalog and is the current LTS line.
     versionKind: fixed
     paramsSchema:
       type: object

@@ -3153,6 +3153,9 @@ export interface components {
         /**
          * AgentEntry
          * @description Агент каталога для мастера и редактора образа.
+         *
+         *     `titleEn` и `summaryEn` — английские тексты для английского интерфейса;
+         *     у сторонней записи без перевода — `null`, тогда показывается русский текст.
          */
         AgentEntry: {
             /** Id */
@@ -3161,6 +3164,10 @@ export interface components {
             title: string;
             /** Summary */
             summary: string;
+            /** Titleen */
+            titleEn?: string | null;
+            /** Summaryen */
+            summaryEn?: string | null;
             versionKind: components["schemas"]["VersionKind"];
             /** Serverport */
             serverPort?: number | null;
@@ -7262,6 +7269,10 @@ export interface components {
             title: string;
             /** Summary */
             summary: string;
+            /** Titleen */
+            titleEn?: string | null;
+            /** Summaryen */
+            summaryEn?: string | null;
             versionKind: components["schemas"]["VersionKind"];
             /** Versionparam */
             versionParam?: string | null;

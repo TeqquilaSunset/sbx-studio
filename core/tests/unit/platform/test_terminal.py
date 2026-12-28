@@ -74,13 +74,42 @@ def test_console_fallback_keeps_window_after_command(
         ["C:/dir with space/sbx.exe", "exec", "-it", "demo", "bash"], title="sbx-studio: demo"
     )
     assert window.kind == "console"
-    # Строка передаётся целиком: кавычки заголовка cmd.exe понимает как есть.
+    # Заголовок без кавычек и без спецсимволов: cmd.exe понимает его как есть.
     assert spawns[0]["args"] == (
-        'C:/Windows/system32/cmd.exe /k title "sbx-studio: demo" '
+        "C:/Windows/system32/cmd.exe /k title sbx-studio: demo "
         '& "C:/dir with space/sbx.exe" exec -it demo bash'
     )
     assert spawns[0]["creationflags"] == subprocess.CREATE_NEW_CONSOLE
     assert spawns[0]["stdin"] == subprocess.DEVNULL
+
+
+@windows_only
+def test_console_fallback_escapes_title_for_cmd(
+    monkeypatch: pytest.MonkeyPatch, spawns: list[dict[str, object]]
+) -> None:
+    """Кавычки, %, ^ и & в имени не ломают команду и не подставляются cmd.exe."""
+    monkeypatch.setattr(module, "find_windows_terminal", lambda: None)
+    monkeypatch.setenv("COMSPEC", "C:/Windows/system32/cmd.exe")
+    title = 'sbx-studio: a"b%c^d&e'
+    open_terminal(["sbx.exe", "run"], title=title)
+    assert spawns[0]["args"] == (
+        'C:/Windows/system32/cmd.exe /k title sbx-studio: a^"b^%c^^d^&e & sbx.exe run'
+    )
+    # Экранированный заголовок cmd.exe разворачивает в исходный текст.
+    assert module._escape_cmd_title(title) == 'sbx-studio: a^"b^%c^^d^&e'
+
+
+@windows_only
+def test_console_fallback_limits_title_length(
+    monkeypatch: pytest.MonkeyPatch, spawns: list[dict[str, object]]
+) -> None:
+    monkeypatch.setattr(module, "find_windows_terminal", lambda: None)
+    open_terminal(["sbx.exe", "run"], title="x" * 500)
+    args = spawns[0]["args"]
+    assert isinstance(args, str)
+    title_part = args.split("title ", 1)[1].split(" & ", 1)[0]
+    assert len(title_part) == module._TITLE_MAX
+    assert title_part.endswith("…")
 
 
 @windows_only
