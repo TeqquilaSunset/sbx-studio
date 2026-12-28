@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 import asyncio
-from typing import NoReturn, Protocol
+from typing import Annotated, NoReturn, Protocol
 
 from fastapi import APIRouter, Query
 
 from sbx_studio.api.errors import bad_request, not_found
 from sbx_studio.ops.models import Operation
 from sbx_studio.render.file import RenderFile
+from sbx_studio.render.operations import RenderRevision
 from sbx_studio.shared.problems import CodeError
 
 
@@ -31,9 +32,13 @@ class RenderOperations(Protocol):
 
     async def submit_validate(self, name: str) -> Operation: ...
 
-    def read_manifest(self, name: str) -> dict[str, object]: ...
+    def read_manifest(
+        self, name: str, revision: RenderRevision = "current"
+    ) -> dict[str, object]: ...
 
-    def read_file(self, name: str, relative: str) -> RenderFile: ...
+    def read_file(
+        self, name: str, relative: str, revision: RenderRevision = "current"
+    ) -> RenderFile: ...
 
 
 def build_render_router(service: RenderOperations) -> APIRouter:
@@ -73,10 +78,23 @@ def build_render_router(service: RenderOperations) -> APIRouter:
         except CodeError as error:
             _as_not_found(error)
 
-    @router.get("/images/{image_id}/render/file", response_model=RenderFile)
-    async def read_render_file(image_id: str, path: str = Query(...)) -> RenderFile:
+    @router.get("/images/{image_id}/render/manifest", response_model=dict[str, object])
+    async def read_render_manifest(
+        image_id: str, revision: Annotated[RenderRevision, Query()] = "current"
+    ) -> dict[str, object]:
         try:
-            return await asyncio.to_thread(service.read_file, image_id, path)
+            return await asyncio.to_thread(service.read_manifest, image_id, revision)
+        except CodeError as error:
+            _as_not_found(error)
+
+    @router.get("/images/{image_id}/render/file", response_model=RenderFile)
+    async def read_render_file(
+        image_id: str,
+        path: str = Query(...),
+        revision: Annotated[RenderRevision, Query()] = "current",
+    ) -> RenderFile:
+        try:
+            return await asyncio.to_thread(service.read_file, image_id, path, revision)
         except CodeError as error:
             if error.body.code == "render.file_path_invalid":
                 raise bad_request(

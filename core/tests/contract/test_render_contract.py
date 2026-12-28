@@ -33,6 +33,7 @@ from sbx_studio.app.state import AppState
 from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.file import MAX_CONTENT_BYTES
+from sbx_studio.render.writer import PREVIOUS_DIR_NAME
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.shared.models import utcnow
@@ -149,8 +150,25 @@ def add_output(kit: Path, relative: str, payload: bytes) -> None:
     manifest_path.write_bytes(text.encode("utf-8"))
 
 
-def read_file(h: Harness, image: str, path: str) -> Any:
-    return h.http.get(f"{PREFIX}/images/{image}/render/file", params={"path": path})
+def read_file(h: Harness, image: str, path: str, *, revision: str | None = None) -> Any:
+    params: dict[str, str] = {"path": path}
+    if revision is not None:
+        params["revision"] = revision
+    return h.http.get(f"{PREFIX}/images/{image}/render/file", params=params)
+
+
+def read_manifest(h: Harness, image: str, *, revision: str | None = None) -> Any:
+    params: dict[str, str] = {}
+    if revision is not None:
+        params["revision"] = revision
+    return h.http.get(f"{PREFIX}/images/{image}/render/manifest", params=params)
+
+
+def set_image_version(h: Harness, image: str, old: str, new: str) -> None:
+    path = h.root / "images" / f"{image}.yaml"
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
 
 
 def test_render_file_returns_text_file(harness: Harness) -> None:
@@ -336,3 +354,112 @@ def test_render_file_demo_mode(tmp_path: Path) -> None:
         missing = read_file(h, "demo-shell", "render.json")
         assert missing.status_code == 404
         assert missing.json()["error"]["code"] == "render.file_not_found"
+
+
+def test_render_previous_missing_before_second_render(harness: Harness) -> None:
+    """revision=previous без архива: 404 render.previous_missing."""
+    before = read_manifest(harness, "opencode", revision="previous")
+    assert before.status_code == 404
+    error = before.json()["error"]
+    assert error["code"] == "render.previous_missing"
+    assert error["params"] == {"name": "opencode"}
+
+    render(harness, "opencode")  # первый рендер архива не оставляет
+    for response in (
+        read_manifest(harness, "opencode", revision="previous"),
+        read_file(harness, "opencode", "kit.yaml", revision="previous"),
+    ):
+        assert response.status_code == 404
+        error = response.json()["error"]
+        assert error["code"] == "render.previous_missing"
+        assert error["params"] == {"name": "opencode"}
+
+    current = read_manifest(harness, "opencode")
+    assert current.status_code == 200
+    assert current.json()["image"] == {"name": "opencode"}
+
+
+def test_render_previous_revision_after_second_render(harness: Harness) -> None:
+    """После второго рендера previous отдаёт манифест и файлы первого рендера."""
+    render(harness, "opencode")
+    kit = kit_dir(harness, "opencode")
+    secret = "previous-render-secret-1234567890"
+    harness.state.scrubber.register(secret)
+    add_output(kit, "previous.txt", f"token: {secret}\n".encode())
+    first_manifest = harness.http.get(f"{PREFIX}/images/opencode/render").json()
+    first_kit = (kit / "kit.yaml").read_text(encoding="utf-8")
+
+    set_image_version(harness, "opencode", 'version: "0.1.0"', 'version: "0.2.0"')
+    render(harness, "opencode")
+
+    current = harness.http.get(f"{PREFIX}/images/opencode/render").json()
+    assert current != first_manifest
+    assert "0.2.0" in (kit / "kit.yaml").read_text(encoding="utf-8")
+
+    default_manifest = read_manifest(harness, "opencode")
+    assert default_manifest.status_code == 200
+    assert default_manifest.json() == current
+    assert read_manifest(harness, "opencode", revision="current").json() == current
+    previous_manifest = read_manifest(harness, "opencode", revision="previous")
+    assert previous_manifest.status_code == 200
+    assert previous_manifest.json() == first_manifest
+
+    default_file = read_file(harness, "opencode", "kit.yaml")
+    assert default_file.status_code == 200
+    assert default_file.json()["content"] == (kit / "kit.yaml").read_text(encoding="utf-8")
+    current_file = read_file(harness, "opencode", "kit.yaml", revision="current")
+    assert current_file.status_code == 200
+    assert current_file.json() == default_file.json()
+    previous_file = read_file(harness, "opencode", "kit.yaml", revision="previous")
+    assert previous_file.status_code == 200
+    assert previous_file.json() == {
+        "path": "kit.yaml",
+        "content": first_kit,
+        "truncated": False,
+        "binary": False,
+    }
+
+    previous_extra = read_file(harness, "opencode", "previous.txt", revision="previous")
+    assert previous_extra.status_code == 200
+    content = previous_extra.json()["content"]
+    assert MASK in content
+    assert secret not in content
+    missing_current = read_file(harness, "opencode", "previous.txt")
+    assert missing_current.status_code == 404
+    assert missing_current.json()["error"]["code"] == "render.file_not_found"
+
+
+def test_render_previous_file_errors(harness: Harness) -> None:
+    """previous: путь вне архива — 400, файл вне outputs — 404."""
+    render(harness, "opencode")
+    set_image_version(harness, "opencode", 'version: "0.1.0"', 'version: "0.2.0"')
+    render(harness, "opencode")
+    archive = kit_dir(harness, "opencode").parent / PREVIOUS_DIR_NAME
+    (archive / "extra.txt").write_bytes(b"not in outputs\n")
+
+    for path in ("../render.json", "/etc/passwd"):
+        response = read_file(harness, "opencode", path, revision="previous")
+        assert response.status_code == 400, path
+        error = response.json()["error"]
+        assert error["code"] == "render.file_path_invalid"
+        assert error["params"] == {"path": path}
+    for path in ("render.json", "missing.txt", "extra.txt"):
+        response = read_file(harness, "opencode", path, revision="previous")
+        assert response.status_code == 404, path
+        error = response.json()["error"]
+        assert error["code"] == "render.file_not_found"
+        assert error["params"] == {"path": path}
+
+
+def test_render_revision_unknown_is_request_invalid(harness: Harness) -> None:
+    """Неизвестное значение revision: 400 request.invalid с полем query.revision."""
+    render(harness, "opencode")
+    for response in (
+        read_manifest(harness, "opencode", revision="old"),
+        read_manifest(harness, "opencode", revision=""),
+        read_file(harness, "opencode", "kit.yaml", revision="old"),
+    ):
+        assert response.status_code == 400
+        error = response.json()["error"]
+        assert error["code"] == "request.invalid"
+        assert error["details"][0]["key"] == "query.revision"

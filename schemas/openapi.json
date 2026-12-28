@@ -1419,6 +1419,61 @@
         }
       }
     },
+    "/api/v1/images/{image_id}/render/manifest": {
+      "get": {
+        "summary": "Read Render Manifest",
+        "operationId": "read_render_manifest_api_v1_images__image_id__render_manifest_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Read Render Manifest Api V1 Images  Image Id  Render Manifest Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/render/file": {
       "get": {
         "summary": "Read Render File",
@@ -1440,6 +1495,20 @@
             "schema": {
               "type": "string",
               "title": "Path"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
             }
           }
         ],

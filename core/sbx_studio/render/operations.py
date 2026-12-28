@@ -17,6 +17,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import JsonValue
@@ -55,11 +56,19 @@ from sbx_studio.render.versions import (
     validate_params,
     version_param_name,
 )
-from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
+from sbx_studio.render.writer import (
+    previous_kit_dir,
+    read_manifest_json,
+    verify_kit,
+    write_kit,
+)
 from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
+
+#: Ревизия рендера для чтения манифеста и файла кита: текущая или архивная.
+RenderRevision = Literal["current", "previous"]
 
 #: Такт, с которым журнал операции выгребает строки о прогрессе загрузки.
 PROGRESS_PUMP_SEC = 0.2
@@ -125,6 +134,13 @@ class RenderService:
     def kit_dir(self, name: str) -> Path:
         """Каталог кита образа: `<библиотека>/.studio/images/<имя>/kit/` (5.2.6)."""
         return self._studio_dir / "images" / name / "kit"
+
+    def previous_dir(self, name: str) -> Path:
+        """Каталог архива предыдущего рендера: `<библиотека>/.studio/images/<имя>/previous-kit/`."""
+        return previous_kit_dir(self.kit_dir(name))
+
+    def _render_root(self, name: str, revision: RenderRevision) -> Path:
+        return self.previous_dir(name) if revision == "previous" else self.kit_dir(name)
 
     def asset_cached(self, digest: str) -> bool:
         """Есть ли файл ассета в кэше хоста (предпроверка сборки, T-2.3.2)."""
@@ -326,28 +342,37 @@ class RenderService:
         payload = await self._metadata_fetcher.fetch_json(url)
         return parse_dotnet_metadata(payload, record, version, self._arch)
 
-    def read_manifest(self, name: str) -> dict[str, object]:
-        """`render.json` последнего рендера; рендера не было — render.not_rendered."""
+    def read_manifest(self, name: str, revision: RenderRevision = "current") -> dict[str, object]:
+        """`render.json` выбранного рендера; нет его — render.not_rendered или previous_missing."""
         self.ensure_image(name)
+        root = self._render_root(name, revision)
         try:
-            return read_manifest_json(self.kit_dir(name))
+            return read_manifest_json(root)
         except (OSError, ValueError) as error:
+            previous = revision == "previous"
             raise CodeError(
                 ErrorBody(
-                    code="render.not_rendered",
+                    code="render.previous_missing" if previous else "render.not_rendered",
                     params={"name": name},
-                    technical=f"no render manifest for image {name}: {error}",
+                    technical=(
+                        f"no previous render manifest for image {name}: {error}"
+                        if previous
+                        else f"no render manifest for image {name}: {error}"
+                    ),
                 )
             ) from error
 
-    def read_file(self, name: str, relative: str) -> RenderFile:
-        """Файл кита для предпросмотра (FR-IMG-07): только из outputs последнего рендера.
+    def read_file(
+        self, name: str, relative: str, revision: RenderRevision = "current"
+    ) -> RenderFile:
+        """Файл кита для предпросмотра (FR-IMG-07): только из outputs выбранного рендера.
 
         Содержание пропускается через фильтр сокрытия и в журнал ядра не пишется.
         """
         self.ensure_image(name)
-        normalized, target = resolve_kit_file(self.kit_dir(name), relative)
-        manifest = self.read_manifest(name)
+        root = self._render_root(name, revision)
+        normalized, target = resolve_kit_file(root, relative)
+        manifest = self.read_manifest(name, revision)
         outputs = manifest.get("outputs")
         if not isinstance(outputs, dict) or normalized not in outputs:
             raise _file_not_found(normalized)
@@ -383,7 +408,7 @@ def _file_not_found(path: str) -> CodeError:
         ErrorBody(
             code="render.file_not_found",
             params={"path": path},
-            technical=f"kit file {path!r} is missing or not in the last render outputs",
+            technical=f"kit file {path!r} is missing or not in the render outputs",
         )
     )
 
