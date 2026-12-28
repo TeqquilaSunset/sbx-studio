@@ -102,7 +102,10 @@ let progressWindow: BrowserWindow | null = null;
 let shellLanguage: ShellLanguage = 'ru';
 // Вид страницы состояния ядра в каждом окне, где она показана.
 const shellPageKinds = new Map<number, ShellPageKind>();
+type CoreState = 'starting' | 'ready' | 'restarting' | 'stopped';
+
 let core: CoreHandle | null = null;
+let coreState: CoreState = 'starting';
 let coreReady: CoreReady | null = null;
 let coreSession: CoreSession | null = null;
 let coreToken = '';
@@ -375,6 +378,16 @@ function showPage(page: string): void {
   notifyShellPages();
 }
 
+function shellKindForState(state: CoreState): ShellPageKind {
+  if (state === 'restarting') {
+    return 'restart';
+  }
+  if (state === 'stopped') {
+    return 'stopped';
+  }
+  return 'starting';
+}
+
 function showMainWindow(): void {
   const current = currentWindow();
   if (current === null) {
@@ -382,7 +395,7 @@ function showMainWindow(): void {
       mainWindow = createWindow(coreUrl());
       return;
     }
-    showPage('restarting.html#restart');
+    showPage(`restarting.html#${shellKindForState(coreState)}`);
     return;
   }
   if (current.isMinimized()) {
@@ -865,6 +878,7 @@ function launchCore(): void {
   coreInstance.onReady((ready) => {
     clearReadyTimer();
     coreReady = ready;
+    coreState = 'ready';
     coreSession = createCoreSession({ port: ready.port, bootstrapToken: coreToken });
     console.log(`core ready: port=${ready.port} pid=${ready.pid} version=${ready.version}`);
     const showOnReady = !startHidden;
@@ -899,6 +913,7 @@ function launchCore(): void {
     }
     if (!restarted) {
       restarted = true;
+      coreState = 'restarting';
       try {
         showPage('restarting.html#restart');
       } finally {
@@ -907,6 +922,7 @@ function launchCore(): void {
         launchCore();
       }
     } else {
+      coreState = 'stopped';
       showPage('restarting.html#stopped');
     }
   });
@@ -914,6 +930,7 @@ function launchCore(): void {
   readyTimer = setTimeout(() => {
     if (coreReady === null) {
       console.error('core did not report ready in time');
+      coreState = 'stopped';
       showPage('restarting.html#stopped');
     }
   }, CORE_READY_TIMEOUT_MS);
@@ -1039,6 +1056,13 @@ if (!hasLock) {
     denyPermissions();
     installDialogBridge();
     createTray();
+    // Первый старт: окно с «Запуск sbx-studio…» показывается сразу, до
+    // готовности ядра (P2-71); `#restart` — только после действительного падения.
+    coreState = 'starting';
+    const startingPage = shellPageUrl('restarting.html#starting', __dirname);
+    mainWindow = createWindow(startingPage, !startHidden);
+    shellPageKinds.set(mainWindow.webContents.id, 'starting');
+    notifyShellPages();
     launchCore();
     const shotPath = parseSmokeShotPath();
     if (shotPath) {
