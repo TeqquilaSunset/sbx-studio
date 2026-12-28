@@ -212,4 +212,30 @@ describe('SourcePanel — исходник и правка (T-3.9.1, T-3.13.65)'
       ).getByText('2'),
     ).toBeInTheDocument()
   })
+
+  it('подсказка yaml.source_roundtrip показывается в карточке ошибки исходника', async () => {
+    vi.spyOn(api, 'libraryFileSource').mockResolvedValue(sourceFile())
+    const saveError: ErrorBody = {
+      code: 'yaml.unsupported',
+      params: { file: 'images/demo.yaml', reason: 'multi_document' },
+      technical: 'source has more than one YAML document',
+      details: [],
+      hints: ['yaml.source_roundtrip'],
+      output: '',
+    }
+    renderPanel({
+      editing: true,
+      value: 'schema: 1\ntitle: Old\n---\nschema: 1\n',
+      saveError,
+    })
+
+    expect(
+      await screen.findByText('Сохранить исходник не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Исходник содержит то, что приложение не сохранит без потерь/,
+      ),
+    ).toBeInTheDocument()
+  })
 })
