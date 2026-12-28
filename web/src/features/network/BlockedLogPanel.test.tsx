@@ -504,6 +504,27 @@ describe('BlockedLogPanel — действия из журнала', () => {
     }
   })
 
+  it('не-API сбой скрытия хоста показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'patchSettings').mockRejectedValue(new Error('network down'))
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Скрыть хост всегда',
+      }),
+    )
+
+    expect(
+      await screen.findByText('Не удалось изменить фильтр шума'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
   it('фильтр по песочнице передаёт её в запрос журнала', async () => {
     const user = userEvent.setup()
     const { logSpy } = mockBase()

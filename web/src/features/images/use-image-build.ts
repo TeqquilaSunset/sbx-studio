@@ -14,14 +14,18 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, toErrorBody, unknownOperationError } from '@/shared/api'
+import {
+  api,
+  isTerminalOperationStatus,
+  toErrorBody,
+  unknownOperationError,
+} from '@/shared/api'
 import type { BuildRequest, ErrorBody, Operation } from '@/shared/api/contracts'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { PreflightDialog } from '@/features/image-build/PreflightDialog'
 import {
-  isTerminalOperation,
   useActiveBuild,
   useSubmitBuild,
-  useTrackedOperation,
 } from '@/features/image-build/use-build'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { useVerifiedVersion } from '@/features/shell/version-features'
@@ -77,7 +81,7 @@ export function useImageBuild(
     (renderOpId !== null &&
       (renderOp.isPending ||
         (renderOp.data !== undefined &&
-          !isTerminalOperation(renderOp.data.status))))
+          !isTerminalOperationStatus(renderOp.data.status))))
   const renderStatus: Operation['status'] | null = renderSubmit.isPending
     ? 'running'
     : (renderOp.data?.status ??

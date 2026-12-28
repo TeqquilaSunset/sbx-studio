@@ -10,6 +10,8 @@ import { applyOperation, queryKeys } from './events'
 import { ApiError } from './errors'
 import { api } from './index'
 import {
+  isActiveOperationStatus,
+  isTerminalOperationStatus,
   mergeOperation,
   mergeOperationLists,
   OPERATION_POLL_MS,
@@ -35,6 +37,22 @@ const operation = (id: string, status: OperationStatus): Operation => ({
   logSize: 0,
   logLines: 0,
   error: null,
+})
+
+describe('статусы операции (СИСТ-4)', () => {
+  it('активные статусы — queued, running, cancelling', () => {
+    for (const status of ['queued', 'running', 'cancelling'] as const) {
+      expect(isActiveOperationStatus(status)).toBe(true)
+      expect(isTerminalOperationStatus(status)).toBe(false)
+    }
+  })
+
+  it('все три терминальных статуса не активны', () => {
+    for (const status of ['succeeded', 'failed', 'interrupted'] as const) {
+      expect(isActiveOperationStatus(status)).toBe(false)
+      expect(isTerminalOperationStatus(status)).toBe(true)
+    }
+  })
 })
 
 describe('mergeOperation', () => {

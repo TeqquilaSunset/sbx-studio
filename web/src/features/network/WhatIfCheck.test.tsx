@@ -234,4 +234,19 @@ describe('WhatIfCheck — вердикты', () => {
       await screen.findByText(/Не удалось разобрать адрес для проверки/),
     ).toBeInTheDocument()
   })
+
+  it('не-API сбой проверки показывается карточкой с причиной', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'checkPolicy').mockRejectedValue(new Error('network down'))
+    renderWidget()
+
+    await user.type(await screen.findByLabelText('Адрес'), 'example.com')
+    await user.click(screen.getByRole('button', { name: 'Проверить' }))
+
+    expect(await screen.findByText('Проверка не выполнена')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })

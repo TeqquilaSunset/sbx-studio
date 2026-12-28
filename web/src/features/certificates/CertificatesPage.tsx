@@ -18,6 +18,7 @@ import type {
 } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 import {
   EmptyState,
   ErrorState,
@@ -471,6 +472,8 @@ export function CertificatesPage() {
           {t('actions.import')}
         </Button>
       </header>
+
+      <LibraryBrokenWarning />
 
       {importSuccess ? (
         <p role="status" className="m-0 text-sm text-success">

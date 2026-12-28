@@ -18,7 +18,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type { Settings } from '@/shared/api/contracts'
+import type { Operation, Settings } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { clearFormState, getFormStates, setFormState } from './form-state'
@@ -193,6 +193,76 @@ describe('AppShell (каркас)', () => {
     expect(document.documentElement.lang).toBe('en')
     expect(
       await screen.findByRole('link', { name: 'Overview' }),
+    ).toBeInTheDocument()
+  })
+
+  it('палитра команд: сбой сохранения оформления показывается уведомлением', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'patchSettings').mockRejectedValue(new Error('network down'))
+    renderShell('/')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Тема' },
+    })
+    await user.keyboard('{Enter}')
+
+    expect(
+      await screen.findByText('Не удалось сохранить оформление'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
+  it('палитра команд: сбой отмены операции показывается уведомлением', async () => {
+    const user = userEvent.setup()
+    const running: Operation = {
+      id: 'op-palette-cancel',
+      type: 'library.check',
+      status: 'running',
+      title: { code: 'op.library.check' },
+      object: null,
+      queueClass: 'library',
+      createdAt: '2026-12-28T10:00:00.000Z',
+      startedAt: '2026-12-28T10:00:01.000Z',
+      finishedAt: null,
+      steps: [],
+      progress: null,
+      cancellable: true,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    vi.spyOn(api, 'listOperations').mockResolvedValue([running])
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderShell('/')
+    await screen.findByRole('navigation')
+    await screen.findByRole('button', { name: /Выполняется \d+ операция/ })
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Отменить' },
+    })
+    const option = await within(palette).findByRole('option', {
+      name: 'Отменить операцию: Проверка библиотеки',
+    })
+    await user.click(option)
+
+    expect(
+      await screen.findByText('Не удалось отменить операцию'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
     ).toBeInTheDocument()
   })
 

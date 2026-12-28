@@ -419,6 +419,42 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
     await waitFor(() => expect(cancel).toHaveBeenCalledWith('op-kit'))
   })
 
+  it('сбой отмены публикации показывает «Не удалось отменить операцию» и причину', async () => {
+    const user = userEvent.setup()
+    mockPublishDialogBase([STORE_OCI])
+    const running = publishOperation('op-kit', 'running')
+    vi.spyOn(api, 'publishKit').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderDialog()
+
+    const dialog = await openExportDialog(user)
+    await chooseOciStore(user, dialog)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать кит…' }),
+    )
+    await confirmPublish(user)
+    const progressBlock = await within(dialog).findByTestId(
+      'kit-publish-progress',
+    )
+    await user.click(
+      within(progressBlock).getByRole('button', {
+        name: 'Отменить публикацию',
+      }),
+    )
+
+    expect(
+      await within(progressBlock).findByText('Не удалось отменить операцию'),
+    ).toBeInTheDocument()
+    expect(
+      within(progressBlock).getByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('store.tag_exists — перезапись с подтверждением версии и итог операции', async () => {
     const user = userEvent.setup()
     mockPublishDialogBase()

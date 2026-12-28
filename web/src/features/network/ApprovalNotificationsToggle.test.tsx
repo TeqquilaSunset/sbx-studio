@@ -182,4 +182,22 @@ describe('ApprovalNotificationsToggle (T-3.2.1)', () => {
     })
     expect(toggle()).toHaveAttribute('aria-checked', 'false')
   })
+
+  it('сбой сохранения показывает уведомление с причиной', async () => {
+    const user = userEvent.setup()
+    stubNotification('granted', 'granted')
+    const { patch } = await renderToggle({
+      approvalSystemNotifications: true,
+    })
+    patch.mockRejectedValueOnce(new Error('network down'))
+
+    await user.click(toggle())
+
+    expect(
+      await screen.findByText('Не удалось сохранить настройку уведомлений'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })

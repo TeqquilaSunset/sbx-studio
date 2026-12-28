@@ -5,15 +5,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { api } from '@/shared/api'
-import type { LogLine, OperationStatus } from '@/shared/api/contracts'
+import { api, isTerminalOperationStatus } from '@/shared/api'
+import type { LogLine } from '@/shared/api/contracts'
 import { useBridge } from '@/shared/api/bridge-context'
 import { useOperation } from '@/shared/api/queries'
 
 const PAGE_SIZE = 1000
-
-export const isTerminalStatus = (status: OperationStatus) =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 export interface OperationLog {
   lines: LogLine[]
@@ -173,7 +170,7 @@ export function useOperationLog(operationId: string): OperationLog {
   // Операция завершилась — дочитать журнал до конца
   const status = operation.data?.status
   useEffect(() => {
-    if (status !== undefined && isTerminalStatus(status)) {
+    if (status !== undefined && isTerminalOperationStatus(status)) {
       void refill()
     }
   }, [status, refill])

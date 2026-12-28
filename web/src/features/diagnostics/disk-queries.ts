@@ -7,7 +7,14 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, ApiError, applyOperation, queryKeys } from '@/shared/api'
+import {
+  api,
+  ApiError,
+  applyOperation,
+  isTerminalOperationStatus,
+  queryKeys,
+} from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type {
   ArchivePlan,
@@ -33,8 +40,6 @@ export const logLevelsKey = ['diagnostics', 'log-level'] as const
 
 /** Состав диагностического архива (GET /system/diagnostics-archive) */
 export const archivePlanKey = ['diagnostics', 'archive-plan'] as const
-
-const POLL_MS = 500
 
 function rememberOperation(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -82,19 +87,7 @@ export function useMeasureDiskSpeed() {
 
 /** Операция области: опрос, пока идёт; события обновляют кеш */
 export function useDiskOperation(id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
-        ? POLL_MS
-        : false
-    },
-  })
+  return useTrackedOperation(id, { pollMs: 500, structuralSharing: true })
 }
 
 /** Очистка подтверждённых кандидатов — операция `system.disk_cleanup` */
@@ -134,13 +127,7 @@ export function useRefreshAfterDiskOperation(operation: Operation | undefined) {
   const type = operation?.type
   const status = operation?.status
   useEffect(() => {
-    if (
-      status !== 'succeeded' &&
-      status !== 'failed' &&
-      status !== 'interrupted'
-    ) {
-      return
-    }
+    if (status === undefined || !isTerminalOperationStatus(status)) return
     if (type === 'system.disk_cleanup') {
       void queryClient.invalidateQueries({ queryKey: ['diagnostics'] })
       void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })

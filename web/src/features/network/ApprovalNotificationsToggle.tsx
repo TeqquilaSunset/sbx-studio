@@ -8,12 +8,15 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { toErrorBody } from '@/shared/api'
 import { useSettings, useUpdateSettings } from '@/shared/api/queries'
 import { notificationPermission } from '@/features/network/use-approval-notifications'
+import { messageText } from '@/features/shell/message-text'
+import { Notification } from '@/shared/ui/notification'
 import { Switch } from '@/shared/ui/switch'
 
 export function ApprovalNotificationsToggle() {
-  const { t } = useTranslation('settings')
+  const { t, i18n } = useTranslation('settings')
   const settings = useSettings()
   const update = useUpdateSettings()
   // Разрешение перечитывается после запроса: без этого подпись «не дано»
@@ -60,6 +63,17 @@ export function ApprovalNotificationsToggle() {
       <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
         {t('approvals.systemNotificationsHint')}
       </p>
+      {update.error ? (
+        <Notification
+          tone="error"
+          title={t('approvals.saveFailed')}
+          description={messageText(i18n, {
+            code: toErrorBody(update.error).code,
+            params: toErrorBody(update.error).params,
+          })}
+          onDismiss={() => update.reset()}
+        />
+      ) : null}
       {!supported ? (
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('approvals.unsupported')}

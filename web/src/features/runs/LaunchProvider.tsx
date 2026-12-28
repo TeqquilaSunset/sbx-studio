@@ -9,10 +9,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, applyOperation, queryKeys, shareOperation } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+  queryKeys,
+} from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { ErrorBody, Operation, Profile } from '@/shared/api/contracts'
 import { Notification } from '@/shared/ui/notification'
 
@@ -20,12 +26,6 @@ import { profileErrorBody } from './error-body'
 import { LaunchPanel } from './LaunchPanel'
 import { LaunchContext, type LaunchController } from './launch-context'
 import { messageText } from '@/features/shell/message-text'
-
-const OPERATION_POLL_MS = 400
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
 
 interface LaunchSession {
   profile: Profile
@@ -46,25 +46,14 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<SubmitNotice | null>(null)
 
   const operation = session?.operation ?? null
-  const active = operation !== null && isActiveStatus(operation.status)
-  const tracked = useQuery({
-    queryKey: queryKeys.operation(operation?.id ?? ''),
-    queryFn: () => api.getOperation(operation?.id as string),
-    enabled: active,
-    structuralSharing: shareOperation,
-    refetchInterval: (state) => {
-      const status = state.state.data?.status ?? operation?.status
-      return status !== undefined && isActiveStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const active = operation !== null && isActiveOperationStatus(operation.status)
+  const tracked = useTrackedOperation(active ? operation?.id : null)
   const current = tracked.data ?? operation
   const handledRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!current) return
-    if (isActiveStatus(current.status)) return
+    if (isActiveOperationStatus(current.status)) return
     if (handledRef.current === current.id) return
     handledRef.current = current.id
     void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
@@ -117,7 +106,7 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
   }, [current, queryClient, t])
 
   const close = useCallback(() => {
-    if (current && isActiveStatus(current.status)) return
+    if (current && isActiveOperationStatus(current.status)) return
     setSession(null)
   }, [current])
 

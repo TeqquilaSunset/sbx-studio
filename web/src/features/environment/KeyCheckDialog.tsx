@@ -11,7 +11,12 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, applyOperation, toErrorBody } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+  toErrorBody,
+} from '@/shared/api'
 import type {
   ErrorBody,
   KeyCheckBody,
@@ -45,10 +50,6 @@ export interface KeyCheckDialogProps {
    * провайдера закрывает диалог — привязка ключа видна рядом.
    */
   onEditKey?: () => void
-}
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
 }
 
 /** Имя цели проверки для заголовка и журнала операций */
@@ -104,7 +105,8 @@ export function KeyCheckDialog({
   const tracked = useSandboxOperation(operation)
   const currentOperation = tracked.current ?? operation
   const active =
-    currentOperation !== null && isActiveStatus(currentOperation.status)
+    currentOperation !== null &&
+    isActiveOperationStatus(currentOperation.status)
   const steps = currentOperation?.steps ?? []
 
   const verdictStep = steps.find((step) => step.id === 'verdict')

@@ -3,7 +3,12 @@
   "library": {
     "loading": "Читаю библиотеку…",
     "switch": "Сменить библиотеку",
-    "brokenFiles": "Не читается файлов: {{count}}"
+    "brokenFiles": "Не читается файлов: {{count}}",
+    "brokenWarning_one": "{{countText}} файл библиотеки не читается",
+    "brokenWarning_few": "{{countText}} файла библиотеки не читаются",
+    "brokenWarning_many": "{{countText}} файлов библиотеки не читаются",
+    "brokenWarning_other": "{{countText}} файла библиотеки не читаются",
+    "brokenWarningLink": "Открыть «Библиотеку»"
   },
   "contents": {
     "title": "Состав библиотеки"

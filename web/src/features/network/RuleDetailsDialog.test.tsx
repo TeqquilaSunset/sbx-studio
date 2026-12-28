@@ -245,6 +245,43 @@ describe('RuleDetailsDialog — состав карточки', () => {
     ).toBeInTheDocument()
   })
 
+  it('не-API сбой чтения подробностей показывает карточку с причиной', async () => {
+    mockBase()
+    vi.spyOn(api, 'readRuleDetails').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderDialog({ ruleId: 'rule-1' })
+
+    expect(
+      await screen.findByText('Подробности правила не получены'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
+  it('не-API сбой удаления показывает карточку с причиной', async () => {
+    mockBase()
+    vi.spyOn(api, 'readRuleDetails').mockResolvedValue(detail())
+    vi.spyOn(api, 'removeSandboxRule').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderDialog({ ruleId: 'rule-1' })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Удалить' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: /Удаление правила/ })
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Удалить' }),
+    )
+
+    expect(await screen.findByText('Правило не изменено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
   it('в демо-режиме удаление скрыто', async () => {
     mockBase({ demo: true })
     vi.spyOn(api, 'readRuleDetails').mockResolvedValue(detail())

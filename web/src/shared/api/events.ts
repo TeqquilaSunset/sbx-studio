@@ -20,7 +20,7 @@ import type {
   StoreCatalogProgressData,
   LogLine,
 } from './contracts'
-import { mergeOperation } from './operations'
+import { isTerminalOperationStatus, mergeOperation } from './operations'
 
 export const queryKeys = {
   auth: ['auth'] as const,
@@ -245,9 +245,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             const status = operation.status
             if (
               operation.type.startsWith('system.daemon.') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['diagnostics'],
@@ -263,9 +261,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             if (
               (operation.type === 'settings.apply' ||
                 operation.type === 'settings.unset') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['sbx-settings'],
@@ -280,9 +276,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             if (
               (operation.type === 'system.disk_cleanup' ||
                 operation.type === 'system.log_level') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['diagnostics'],
@@ -308,9 +302,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
               (operation.type === 'system.logout' ||
                 operation.type === 'system.update' ||
                 operation.type === 'system.reset') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['diagnostics'],
@@ -351,9 +343,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
               (operation.type === 'secret.set' ||
                 operation.type === 'secret.import' ||
                 operation.type === 'secret.oauth') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['environment', 'secrets'],
@@ -380,9 +370,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 operation.type === 'mcp.auth_remove' ||
                 operation.type === 'mcp.load' ||
                 operation.type === 'mcp.unload') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({ queryKey: ['mcp'] })
               if (
@@ -406,9 +394,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             // не с этого экрана
             if (
               operation.type === 'policy.approval' &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: queryKeys.approvals,
@@ -422,9 +408,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             if (
               (operation.type === 'policy.init' ||
                 operation.type === 'policy.refresh') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({ queryKey: ['network'] })
               if (operation.type === 'policy.init') {
@@ -447,9 +431,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
             if (
               (operation.type === 'store.publish' ||
                 operation.type === 'store.fetch') &&
-              (status === 'succeeded' ||
-                status === 'failed' ||
-                status === 'interrupted')
+              isTerminalOperationStatus(status)
             ) {
               void queryClient.invalidateQueries({
                 queryKey: ['publications'],

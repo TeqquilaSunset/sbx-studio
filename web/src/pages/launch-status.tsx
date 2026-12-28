@@ -7,8 +7,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { api, applyOperation, queryKeys, shareOperation } from '@/shared/api'
-import type { ErrorBody, Operation } from '@/shared/api/contracts'
+import {
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+  queryKeys,
+} from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
+import type { ErrorBody } from '@/shared/api/contracts'
 import { openOperationLog, showMainWindow } from '@/shared/desktop'
 import { Button } from '@/shared/ui/button'
 import { Notification } from '@/shared/ui/notification'
@@ -21,12 +27,7 @@ import {
   type LaunchController,
 } from '@/features/runs/launch-context'
 
-const OPERATION_POLL_MS = 400
 const AUTO_CLOSE_MS = 5_000
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
 
 export function LaunchStatusPage() {
   const { profile: profileId, operation: operationId } = useSearch({
@@ -41,18 +42,7 @@ export function LaunchStatusPage() {
     document.title = t('launchStatus.windowTitle')
   }, [t])
 
-  const operation = useQuery({
-    queryKey: queryKeys.operation(operationId),
-    queryFn: () => api.getOperation(operationId),
-    enabled: operationId !== '',
-    structuralSharing: shareOperation,
-    refetchInterval: (state) => {
-      const status = state.state.data?.status
-      return status !== undefined && isActiveStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(operationId === '' ? null : operationId)
   const profile = useQuery({
     queryKey: queryKeys.profile(profileId),
     queryFn: () => api.readProfile(profileId),
@@ -61,7 +51,8 @@ export function LaunchStatusPage() {
 
   const current = operation.data
   const succeeded = current?.status === 'succeeded'
-  const active = current !== undefined && isActiveStatus(current.status)
+  const active =
+    current !== undefined && isActiveOperationStatus(current.status)
   const createdMs =
     current === undefined ? 0 : new Date(current.createdAt).getTime()
   const startedAt = Number.isNaN(createdMs) ? 0 : createdMs

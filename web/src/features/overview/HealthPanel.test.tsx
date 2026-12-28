@@ -210,4 +210,30 @@ describe('HealthPanel', () => {
     )
     expect(router.state.location.hash).toBe('disk')
   })
+
+  it('сбой обновления проверки показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: base.checks.map((check) =>
+        check.id === 'disk'
+          ? {
+              ...check,
+              status: 'warn',
+              action: { code: 'health.action.recheck', params: {} },
+            }
+          : check,
+      ),
+    })
+    vi.spyOn(api, 'refreshHealth').mockRejectedValue(new Error('network down'))
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Проверить' }))
+
+    expect(await screen.findByText('Проверка не выполнена')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })

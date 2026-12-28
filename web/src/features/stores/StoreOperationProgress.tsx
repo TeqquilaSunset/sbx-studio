@@ -10,6 +10,7 @@ import type {
   OperationStep,
 } from '@/shared/api/contracts'
 import { StepChip } from '@/features/operations/status'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import { useCancelOperation } from '@/features/operations/use-operations'
 import { formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -138,6 +139,12 @@ export function StoreOperationProgress({
               : t('operations:cancel')}
           </Button>
         </div>
+      ) : null}
+      {cancel.error ? (
+        <CancelErrorNotice
+          error={cancel.error}
+          onDismiss={() => cancel.reset()}
+        />
       ) : null}
     </div>
   )

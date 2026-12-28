@@ -12,6 +12,10 @@ export function useAppearanceActions(): {
   setTheme: (theme: Settings['theme']) => void
   setAccent: (accent: Settings['accent']) => void
   setLanguage: (language: SupportedLanguage) => void
+  /** Ошибка сохранения последнего изменения; null — ошибок нет */
+  error: Error | null
+  /** Сбросить ошибку после показа */
+  resetError: () => void
 } {
   const { setTheme: applyTheme } = useTheme()
   const { setAccent: applyAccent } = useAccent()
@@ -30,6 +34,10 @@ export function useAppearanceActions(): {
     setLanguage(language) {
       applyLanguage(language)
       update.mutate({ language })
+    },
+    error: update.error,
+    resetError: () => {
+      update.reset()
     },
   }
 }

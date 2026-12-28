@@ -8,12 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown,
   ChevronRight,
@@ -26,25 +21,21 @@ import {
   ApiError,
   api,
   applyOperation,
-  queryKeys,
-  shareOperation,
+  isTerminalOperationStatus,
   toErrorBody,
   unknownOperationError,
 } from '@/shared/api'
 import type {
   ErrorBody,
   ErrorDetail,
-  Operation,
   RenderFile,
   RenderManifest,
   RenderRevision,
 } from '@/shared/api/contracts'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
-import {
-  buildKeys,
-  useTrackedOperation,
-} from '@/features/image-build/use-build'
+import { buildKeys } from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
@@ -62,9 +53,6 @@ import type { ValidateSummary } from './model'
 
 const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
 const PREVIEW_LINES = 10
-
-const isTerminal = (status: Operation['status']): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 interface RenderFileChanges {
   added: string[]
@@ -130,22 +118,6 @@ function useRenderFileQuery(
   })
 }
 
-/** Слежение за операцией: события op.updated кладут её в этот же кеш */
-function useOperation(id: string | null): UseQueryResult<Operation> {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    // Опрос — запасной путь к событиям: пока операция не завершена
-    refetchInterval: (query) => {
-      const op = query.state.data as Operation | undefined
-      return op !== undefined && !isTerminal(op.status) ? 1000 : false
-    },
-    // Ответ опроса не откатывает состояние, полученное событием
-    structuralSharing: shareOperation,
-  })
-}
-
 export interface ChecksTabProps {
   imageId: string
   /** Переход к строке исходника по проблеме */
@@ -178,7 +150,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     checkSubmit.isPending ||
     (checkOpId !== null &&
       (checkOp.isPending ||
-        (checkOp.data !== undefined && !isTerminal(checkOp.data.status))))
+        (checkOp.data !== undefined &&
+          !isTerminalOperationStatus(checkOp.data.status))))
   const checkFailure = useMemo(() => {
     if (checkError !== null) return checkError
     const op = checkOp.data
@@ -188,7 +161,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
 
   useEffect(() => {
     const op = checkOp.data
-    if (op === undefined || !isTerminal(op.status)) return
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return
     void queryClient.invalidateQueries({
       queryKey: buildKeys.report(imageId),
       exact: true,
@@ -205,7 +178,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
 
   const [validateOpId, setValidateOpId] = useState<string | null>(null)
   const [validateError, setValidateError] = useState<ErrorBody | null>(null)
-  const validateOp = useOperation(validateOpId)
+  // Опрос — запасной путь к событиям (раз в секунду, а не в четыреста мс)
+  const validateOp = useTrackedOperation(validateOpId, { pollMs: 1000 })
 
   const validateSubmit = useMutation({
     mutationFn: () => submitImageValidate(imageId),
@@ -222,7 +196,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   /** Итог проверки: ошибки — в error.details завершённой операции */
   const validateResult = useMemo(() => {
     const op = validateOp.data
-    if (op === undefined || !isTerminal(op.status)) return null
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return null
     if (op.status === 'interrupted') {
       return {
         interrupted: true,
@@ -249,7 +223,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   // Прерванная проверка — не результат: пройденной она не записывается.
   useEffect(() => {
     const op = validateOp.data
-    if (op === undefined || !isTerminal(op.status)) return
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return
     if (op.status === 'interrupted') return
     const summary: ValidateSummary = {
       ok: op.status === 'succeeded',
@@ -266,7 +240,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const [renderOpId, setRenderOpId] = useState<string | null>(null)
   const [renderError, setRenderError] = useState<ErrorBody | null>(null)
   const [renderUnavailable, setRenderUnavailable] = useState(false)
-  const renderOp = useOperation(renderOpId)
+  const renderOp = useTrackedOperation(renderOpId, { pollMs: 1000 })
 
   const renderSubmit = useMutation({
     mutationFn: () => submitImageRender(imageId),
@@ -289,7 +263,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const renderRunning =
     renderOpId !== null &&
     (renderOp.isPending ||
-      (renderOp.data !== undefined && !isTerminal(renderOp.data.status)))
+      (renderOp.data !== undefined &&
+        !isTerminalOperationStatus(renderOp.data.status)))
 
   /** render.json текущего рендера — после успешного завершения операции */
   const manifest = useQuery({
@@ -339,7 +314,11 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   // Новый рендер завершён — перечитать манифест и архив прошлого рендера
   useEffect(() => {
     const op = renderOp.data
-    if (op === undefined || !isTerminal(op.status) || op.status !== 'succeeded')
+    if (
+      op === undefined ||
+      !isTerminalOperationStatus(op.status) ||
+      op.status !== 'succeeded'
+    )
       return
     void queryClient.invalidateQueries({
       queryKey: ['library', 'images', imageId, 'render'],

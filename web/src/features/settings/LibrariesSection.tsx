@@ -12,7 +12,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api, queryKeys } from '@/shared/api'
+import { api, queryKeys, toErrorBody } from '@/shared/api'
 import type { LibraryCreateRequest, LibraryOut } from '@/shared/api/contracts'
 import { librariesKey, useLibraries } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -122,8 +122,9 @@ export function LibrariesSection() {
   }
 
   /** Ошибка «сделать текущей»: у кнопки своей карточки в форме нет */
-  const makeCurrentBody =
-    makeCurrent.error instanceof ApiError ? makeCurrent.error.body : null
+  const makeCurrentBody = makeCurrent.error
+    ? toErrorBody(makeCurrent.error)
+    : null
 
   const titleId = 'settings-libraries-title'
 
@@ -288,10 +289,10 @@ export function LibrariesSection() {
               }}
             />
           </Field>
-          {rename.error instanceof ApiError ? (
+          {rename.error ? (
             <ApiErrorCard
               title={t('libraries.actionFailed')}
-              error={rename.error.body}
+              error={toErrorBody(rename.error)}
               namespaces={['settings']}
             />
           ) : null}
@@ -314,10 +315,10 @@ export function LibrariesSection() {
         confirmLabel={t('libraries.removeApply')}
       >
         {/* Ошибка внутри диалога подтверждения: последнюю убрать нельзя */}
-        {remove.error instanceof ApiError ? (
+        {remove.error ? (
           <ApiErrorCard
             title={t('libraries.actionFailed')}
-            error={remove.error.body}
+            error={toErrorBody(remove.error)}
             namespaces={['settings']}
           />
         ) : null}
@@ -408,10 +409,10 @@ export function LibrariesSection() {
               </p>
             </div>
           </div>
-          {add.error instanceof ApiError ? (
+          {add.error ? (
             <ApiErrorCard
               title={t('libraries.addError')}
-              error={add.error.body}
+              error={toErrorBody(add.error)}
               namespaces={['settings']}
             />
           ) : null}

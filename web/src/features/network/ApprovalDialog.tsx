@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { ApiError, queryKeys } from '@/shared/api'
+import { isTerminalOperationStatus, queryKeys, toErrorBody } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import type {
   ApprovalOption,
   ApprovalView,
@@ -39,9 +40,6 @@ export interface ApprovalDialogProps {
   onRefresh?: () => void
 }
 
-const isTerminal = (status: string): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
-
 /** Подпись варианта: известные идентификаторы — из словаря, прочие — из ответа */
 function approvalOptionLabel(
   option: ApprovalOption,
@@ -65,7 +63,7 @@ export function ApprovalDialog({
   const detail = useApprovalDetail(approval.id)
   const respond = useRespondApproval()
   const [operationId, setOperationId] = useState<string | null>(null)
-  const [submitError, setSubmitError] = useState<ApiError | null>(null)
+  const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const operation = useApprovalOperation(operationId)
   const finishedRef = useRef<string | null>(null)
 
@@ -76,7 +74,7 @@ export function ApprovalDialog({
   useEffect(() => {
     const data = operation.data
     if (!operationId || !data || finishedRef.current === operationId) return
-    if (!isTerminal(data.status)) return
+    if (!isTerminalOperationStatus(data.status)) return
     finishedRef.current = operationId
     void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
     if (data.status === 'succeeded') {
@@ -95,14 +93,14 @@ export function ApprovalDialog({
           setOperationId(operation.id)
         },
         onError: (error) => {
-          if (error instanceof ApiError) setSubmitError(error)
+          setSubmitError(toErrorBody(error))
         },
       },
     )
   }
 
   const expired =
-    submitError !== null && submitError.body.code === 'network.approval_expired'
+    submitError !== null && submitError.code === 'network.approval_expired'
 
   // Варианты ответа: подробности уточняют список, пока карточка читается
   const options: ApprovalOption[] = detail.data?.options ?? approval.options
@@ -246,7 +244,7 @@ export function ApprovalDialog({
         ) : submitError ? (
           <ApiErrorCard
             title={t('approvals.respondFailed')}
-            error={submitError.body}
+            error={submitError}
             namespaces={['network', 'operations']}
           />
         ) : null}

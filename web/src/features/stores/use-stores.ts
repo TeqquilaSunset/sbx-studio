@@ -12,8 +12,7 @@ import {
 
 import {
   api,
-  queryKeys,
-  shareOperation,
+  isActiveOperationStatus,
   type Operation,
   type PublicationView,
   type StoreCatalog,
@@ -21,8 +20,7 @@ import {
   type StoreReleasePassport,
   type StoreSummary,
 } from '@/shared/api'
-
-const OPERATION_POLL_MS = 400
+import { useTrackedOperation } from '@/shared/api/queries'
 
 export const storeKeys = {
   list: ['stores', 'list'] as const,
@@ -103,10 +101,6 @@ export function usePublishPreview(
   })
 }
 
-export function isActiveOperation(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
-
 /**
  * Слежение за операцией хранилища: состояние читается из общего кеша
  * операций (события op.updated пишут туда же), опрос — запасной путь.
@@ -117,23 +111,12 @@ export function useStoreOperation(
 ): UseQueryResult<Operation> {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
-  const operation = useQuery({
-    queryKey: queryKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && isActiveOperation(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(opId)
 
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (isActiveOperation(data.status)) return
+    if (isActiveOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({ queryKey: storeKeys.catalogs })
     void queryClient.invalidateQueries({ queryKey: storeKeys.list })

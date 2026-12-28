@@ -9,6 +9,7 @@ import type { ErrorBody, ProfileImportBody } from '@/shared/api/contracts'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { ProfileCard } from '@/features/runs/ProfileCard'
 import { useImportProfile, useProfiles } from '@/features/runs/use-profiles'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 
@@ -92,6 +93,8 @@ export function RunsPage() {
         </Button>
       </div>
       <p className="sbx-muted m-0 max-w-[70ch] text-md">{t('subtitle')}</p>
+
+      <LibraryBrokenWarning />
 
       {importError ? (
         typeof importError === 'string' ? (

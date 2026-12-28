@@ -39,6 +39,8 @@ export interface McpAuthDialogProps {
   onAuthorized?: (name: string) => void
   /** Сохранённая авторизация удалена */
   onAuthRemoved?: (name: string) => void
+  /** Сбой отмены операции при закрытии: диалог уже закрыт, ошибку показывает родитель */
+  onCancelError?: (error: unknown) => void
 }
 
 export function McpAuthDialog({
@@ -48,6 +50,7 @@ export function McpAuthDialog({
   demo = false,
   onAuthorized,
   onAuthRemoved,
+  onCancelError,
 }: McpAuthDialogProps) {
   const { t } = useTranslation(['mcp', 'common'])
   const queryClient = useQueryClient()
@@ -95,7 +98,11 @@ export function McpAuthDialog({
   const abortAndClose = () => {
     setConfirmAbort(false)
     if (currentOperation !== null && tracked.active) {
-      cancelMutation.mutate(currentOperation.id)
+      cancelMutation.mutate(currentOperation.id, {
+        onError: (error) => {
+          onCancelError?.(error)
+        },
+      })
     }
     onClose()
   }

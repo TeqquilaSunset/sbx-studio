@@ -194,6 +194,24 @@ describe('BuildScreen — идущая операция', () => {
     )
   })
 
+  it('сбой отмены показывает «Не удалось отменить операцию» и причину', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getOperation').mockResolvedValue(makeOperation())
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderAt('/images/dotnet10/build?op=op-build-1')
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(
+      await screen.findByText('Не удалось отменить операцию'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
   it('прогресс по ассетам показывает номер ассета', async () => {
     vi.spyOn(api, 'getOperation').mockResolvedValue(
       makeOperation({
