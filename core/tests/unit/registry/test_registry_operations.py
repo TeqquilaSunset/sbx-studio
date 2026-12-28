@@ -1203,11 +1203,52 @@ async def test_fetch_template_load_failed_cleans_temp_and_fails(tmp_path: Path) 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.template_load_failed"
-    assert final.error.params == {"image": "dotnet10", "version": "1.0.0"}
+    assert final.error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": None}
     load = next(step for step in final.steps if step.id == "load")
     assert load.status is StepStatus.FAILED
     assert not (tmp_path / "data" / "registry" / "tmp" / operation.id).exists()
     assert passport.image == "dotnet10"
+
+
+async def test_fetch_template_load_failed_keeps_cli_output_exit_code_and_hints(
+    tmp_path: Path,
+) -> None:
+    from sbx_studio.sbx.parsers import SbxError
+
+    raw = "error: request failed: 401 Unauthorized"
+    sbx = StubClient()
+    sbx.template_load_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["template", "load"], "exitCode": 2},
+        "template load: sbx exited with code 2",
+        raw=raw,
+        exit_code=2,
+    )
+    _, manifest = _file_passport_and_manifest()
+    content = b"imported-tar"
+    client = FakeFileStore()
+    client.fetch_bytes = content
+    client.fetch_manifest = manifest
+    client.fetch_sha256 = hashlib.sha256(content).hexdigest()
+    client.fetch_size = len(content)
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        kind="file",
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_fetch("corp", "dotnet10", "1.0.0")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    error = final.error
+    assert error is not None
+    assert error.code == "store.template_load_failed"
+    assert error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": 2}
+    assert error.output == raw
+    assert error.hints == ["cli.registry_unauthorized_401.action"]
+    assert [detail.code for detail in error.details] == ["cli.registry_unauthorized_401.cause"]
 
 
 # --- публикации и предпросмотр ------------------------------------------------

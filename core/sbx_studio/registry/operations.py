@@ -1300,11 +1300,28 @@ async def run_fetch(
                     raise
                 await ctx.log(f"template load failed: {error.body.code}", level=LogLevel.ERROR)
                 ctx.step("load", _title(_FETCH_STEPS["load"]), StepStatus.FAILED)
+                exit_code = error.body.params.get("exitCode")
+                if (
+                    exit_code is None
+                    and isinstance(error, SbxError)
+                    and error.exit_code is not None
+                ):
+                    exit_code = error.exit_code
+                technical = f"template load failed: {error.body.code}"
+                if error.body.technical:
+                    technical = f"{technical}: {error.body.technical}"
                 raise CodeError(
                     ErrorBody(
                         code="store.template_load_failed",
-                        params={"image": image, "version": version},
-                        technical=f"template load failed: {error.body.code}",
+                        params={
+                            "image": image,
+                            "version": version,
+                            "exitCode": exit_code,
+                        },
+                        technical=technical,
+                        details=list(error.body.details),
+                        hints=list(error.body.hints),
+                        output=service._scrubber.hide(error.body.output),
                     )
                 ) from error
             ctx.step(
