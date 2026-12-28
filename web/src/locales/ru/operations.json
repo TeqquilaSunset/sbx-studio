@@ -98,6 +98,8 @@
   "op.restarted": "Операция прервана: ядро было перезапущено",
   "op.step.queued": "Ожидание очереди {{queueClass}}: впереди {{ahead}}",
   "operation.not_found": "Операция {{id}} не найдена",
+  "operation.log_empty": "Журнал операции пуст — скачивать нечего",
+  "operation.log_download_failed": "Не удалось скачать журнал операции",
   "operation.not_cancellable": "Операцию {{id}} отменить нельзя: она уже завершена",
   "operation.not_repeatable": "Операцию типа {{type}} повторить нельзя: параметры не сохранены или тип не поддерживает повтор",
   "operation.repeat_confirm_required": "Для повтора удаления песочницы подтвердите имя песочницы «{{name}}»",

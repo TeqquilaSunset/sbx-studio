@@ -40,6 +40,7 @@ export function useOperationLog(operationId: string): OperationLog {
   const [endReached, setEndReached] = useState(false)
   const [pausedState, setPausedState] = useState(false)
   const [pending, setPending] = useState(0)
+  const [reloadToken, setReloadToken] = useState(0)
 
   const loadedRef = useRef(false)
   const lastLineRef = useRef(0)
@@ -125,12 +126,15 @@ export function useOperationLog(operationId: string): OperationLog {
     return () => {
       cancelled = true
     }
-  }, [operationId, readFrom])
+  }, [operationId, readFrom, reloadToken])
 
   // Дочитка с последней известной строки — после reset соединения или
-  // завершения операции
+  // завершения операции. После сбоя первой загрузки повтор запускает её заново.
   const refill = useCallback(async () => {
-    if (!loadedRef.current) return
+    if (!loadedRef.current) {
+      setReloadToken((value) => value + 1)
+      return
+    }
     try {
       const end = await readFrom(operationId, lastLineRef.current + 1)
       setEndReached(end)

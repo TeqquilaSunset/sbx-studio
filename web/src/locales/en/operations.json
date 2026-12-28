@@ -98,6 +98,8 @@
   "op.restarted": "Operation interrupted: the core was restarted",
   "op.step.queued": "Waiting in queue {{queueClass}}: {{ahead}} ahead",
   "operation.not_found": "Operation {{id}} not found",
+  "operation.log_empty": "The operation log is empty — nothing to download",
+  "operation.log_download_failed": "Could not download the operation log",
   "operation.not_cancellable": "Operation {{id}} cannot be cancelled: it is already finished",
   "operation.not_repeatable": "Operation of type {{type}} cannot be repeated: its parameters were not saved or the type is not supported",
   "operation.repeat_confirm_required": "To repeat sandbox removal, confirm the sandbox name “{{name}}”",

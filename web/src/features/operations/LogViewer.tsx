@@ -10,12 +10,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, Download, Pause, Play } from 'lucide-react'
 
-import { api } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 
 import { formatTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import { ErrorState, LoadingState } from '@/features/shell/states'
+import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
 
+import { downloadOperationLog } from './log-download'
 import { useOperationLog } from './use-operation-log'
 
 const ROW_HEIGHT = 22
@@ -36,6 +37,7 @@ export function LogViewer({
   const [filter, setFilter] = useState('')
   const [atBottom, setAtBottom] = useState(true)
   const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
 
   const needle = filter.trim().toLowerCase()
   const visible = useMemo(
@@ -85,18 +87,10 @@ export function LogViewer({
 
   const download = async () => {
     setDownloadBusy(true)
-    try {
-      const text = await api.logText(operationId)
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `operation-${operationId}.log`
-      anchor.click()
-      URL.revokeObjectURL(url)
-    } finally {
-      setDownloadBusy(false)
-    }
+    setDownloadError(null)
+    const failure = await downloadOperationLog(operationId)
+    setDownloadError(failure)
+    setDownloadBusy(false)
   }
 
   const lastLine = visible.at(-1)
@@ -144,6 +138,8 @@ export function LogViewer({
           {t('log.linesCount', { count: visible.length })}
         </span>
       </div>
+
+      {downloadError !== null ? <ErrorCard error={downloadError} /> : null}
 
       {log.loading ? <LoadingState label={t('log.loading')} /> : null}
       {log.error !== null ? (

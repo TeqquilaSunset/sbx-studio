@@ -462,6 +462,38 @@ describe('BuildScreen — без операции', () => {
     expect(await screen.findByText('Шаблон не создавался')).toBeInTheDocument()
   })
 
+  it('«Скачать журнал» при сбое показывает карточку ошибки (T-3.13.55)', async () => {
+    const user = userEvent.setup()
+    const started = Date.now() - 5_000
+    const template = 'docker.io/library/dotnet10:1.0.0'
+    const operation = makeOperation({
+      id: 'op-ok',
+      status: 'succeeded',
+      startedAt: iso(started),
+      finishedAt: iso(started + 5_000),
+      createdAt: iso(started),
+      cancellable: false,
+      steps: succeededSteps(started, template),
+    })
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    vi.spyOn(api, 'imageReport').mockResolvedValue(
+      makeReport({ operationId: 'op-ok' }),
+    )
+    vi.spyOn(api, 'logText').mockResolvedValue('')
+    renderAt('/images/dotnet10/build?op=op-ok')
+
+    const region = await screen.findByRole('region', {
+      name: `Готово: шаблон ${template}`,
+    })
+    await user.click(
+      within(region).getByRole('button', { name: 'Скачать журнал' }),
+    )
+
+    expect(
+      await screen.findByText('Журнал операции пуст — скачивать нечего'),
+    ).toBeInTheDocument()
+  })
+
   it('пустое состояние: «Образ ещё не собирали»; «Собрать» подаёт операцию и открывает её', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'imageReport').mockResolvedValue(null)

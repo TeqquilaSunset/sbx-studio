@@ -37,6 +37,7 @@ import {
   useNowLive,
 } from '@/features/operations/use-operations'
 import { useOperationLog } from '@/features/operations/use-operation-log'
+import { downloadOperationLog } from '@/features/operations/log-download'
 import { Button } from '@/shared/ui/button'
 import { Progress } from '@/shared/ui/progress'
 
@@ -245,6 +246,7 @@ function OperationBuildView({
   const log = useOperationLog(operationId)
   const cancel = useCancelOperation()
   const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
 
   const report: BuildReport3 | null = reportQuery.data ?? null
   const {
@@ -320,18 +322,10 @@ function OperationBuildView({
 
   const downloadLog = async () => {
     setDownloadBusy(true)
-    try {
-      const text = await api.logText(operationId)
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `operation-${operationId}.log`
-      anchor.click()
-      URL.revokeObjectURL(url)
-    } finally {
-      setDownloadBusy(false)
-    }
+    setDownloadError(null)
+    const failure = await downloadOperationLog(operationId)
+    setDownloadError(failure)
+    setDownloadBusy(false)
   }
 
   const terminal = isTerminalOperation(operation.status)
@@ -489,6 +483,8 @@ function OperationBuildView({
               </div>
             </section>
           ) : null}
+
+          {downloadError !== null ? <ErrorCard error={downloadError} /> : null}
 
           {isCancelled ? (
             <p
