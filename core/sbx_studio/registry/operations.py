@@ -156,6 +156,8 @@ _BUILDER_HINTS: dict[str, str] = {
 }
 #: Описатель каталога кита: без него рендер образа не выполнялся.
 _KIT_DESCRIPTOR_NAME = "kit.yaml"
+#: Предельный возраст остатков импорта в ``<data_dir>/registry/tmp`` (секунды).
+REGISTRY_TMP_MAX_AGE_S = 3600.0
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
@@ -1578,6 +1580,68 @@ def _require_image(bound: Library, image: str) -> Image:
     return cast(Image, document.model)
 
 
+# --- очистка временных каталогов --------------------------------------------
+
+
+def cleanup_stale_tmp(
+    data_dir: Path,
+    *,
+    max_age: float = REGISTRY_TMP_MAX_AGE_S,
+    now: float | None = None,
+) -> int:
+    """Удаляет записи ``<data_dir>/registry/tmp`` старше ``max_age`` секунд.
+
+    Возвращает число удалённых записей верхнего уровня. Ошибки чтения и
+    удаления журналируются и не поднимаются: очистка при старте ядра не
+    должна мешать запуску. Каталог удаляется, только если старше порога всё
+    его содержимое, — идущий импорт с более свежими файлами остаётся.
+    """
+    tmp_dir = data_dir / "registry" / "tmp"
+    if not tmp_dir.is_dir():
+        return 0
+    reference = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(tmp_dir))
+    except OSError as error:
+        _logger.warning("registry tmp cleanup: cannot read directory: %s", type(error).__name__)
+        return 0
+    removed = 0
+    for entry in entries:
+        try:
+            path = Path(entry.path)
+            if reference - _newest_mtime(path) <= max_age:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+            removed += 1
+        except OSError as error:
+            _logger.warning(
+                "registry tmp cleanup: cannot remove %s: %s",
+                entry.name,
+                type(error).__name__,
+            )
+    return removed
+
+
+def _newest_mtime(path: Path) -> float:
+    """Самая свежая метка времени в записи (без перехода по символическим ссылкам)."""
+    newest = path.lstat().st_mtime
+    if path.is_symlink() or not path.is_dir():
+        return newest
+    try:
+        children = list(os.scandir(path))
+    except OSError:
+        return newest
+    for child in children:
+        try:
+            newest = max(newest, _newest_mtime(Path(child.path)))
+        except OSError:
+            continue
+    return newest
+
+
 def _title(code: str) -> Localized:
     return Localized(code=code)
 
@@ -1730,11 +1794,13 @@ def _credential_failed(target: str, error: BaseException | None) -> CodeError:
 
 
 __all__ = [
+    "REGISTRY_TMP_MAX_AGE_S",
     "CatalogItem",
     "PublicationView",
     "RegistryOperations",
     "StoreCatalog",
     "StorePublishPreview",
+    "cleanup_stale_tmp",
     "run_check",
     "run_fetch",
     "run_publish",

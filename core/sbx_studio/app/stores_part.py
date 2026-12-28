@@ -26,7 +26,11 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.registry.launches import LaunchRecordStore
-from sbx_studio.registry.operations import RegistryOperations, StoreClientFactory
+from sbx_studio.registry.operations import (
+    RegistryOperations,
+    StoreClientFactory,
+    cleanup_stale_tmp,
+)
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.stores import StoreService
 from sbx_studio.sbx.client import SbxApi
@@ -71,6 +75,13 @@ def build_stores_part(
     значение ключа в журналах и ошибках. ``kit_dir`` и ``builder`` — публикация
     кита v3 в OCI-хранилище (T-3.1.10): каталог кита и сборщик buildx.
     """
+    # Старт ядра: остатки импорта и публикации кита, пережившие падение,
+    # старше часа убираются; свежие не трогаются, ошибки не мешают запуску.
+    resolved_data_dir = data_dir
+    if resolved_data_dir is None and publications is not None:
+        resolved_data_dir = publications.directory.parent
+    if resolved_data_dir is not None:
+        cleanup_stale_tmp(resolved_data_dir)
     resolved_publications = publications
     if resolved_publications is None and data_dir is not None:
         resolved_publications = PublicationStore(data_dir)
