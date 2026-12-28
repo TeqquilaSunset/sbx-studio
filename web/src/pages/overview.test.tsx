@@ -308,7 +308,8 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
     await user.click(screen.getByTestId('hidden-features-link'))
     const list = await screen.findByTestId('hidden-features-list')
     expect(within(list).getByText('сборка китов v3')).toBeInTheDocument()
-    expect(within(list).getByText('импорт таров')).toBeInTheDocument()
+    // Импорт таров доступен всегда — в скрытых его нет (T-3.13.68)
+    expect(within(list).queryByText('импорт таров')).not.toBeInTheDocument()
   })
 
   it('ошибка окружения — карточка с повтором', async () => {
