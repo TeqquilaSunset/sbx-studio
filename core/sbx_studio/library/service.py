@@ -1033,8 +1033,10 @@ _SOURCE_KINDS: dict[str, str] = {
 }
 
 
-def _source_document_kind(relative: PurePosixPath, relative_text: str) -> tuple[str, str]:
-    """Вид и имя документа из пути `<каталог>/<имя>.yaml`; иное — `file.kind_invalid`."""
+def _source_document_kind(relative: PurePosixPath, relative_text: str) -> tuple[str, str | None]:
+    """Вид и имя документа из пути: `library.yaml` — манифест, иные — из своего каталога."""
+    if relative == PurePosixPath(MANIFEST_NAME):
+        return "manifest", None
     parts = relative.parts
     kind = _SOURCE_KINDS.get(parts[0]) if len(parts) == 2 else None
     if kind is None or relative.suffix != ".yaml":

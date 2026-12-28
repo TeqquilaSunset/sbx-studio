@@ -127,6 +127,22 @@ def test_write_source_rejects_source_outside_round_trip(library: LibraryService)
     assert not history.exists()
 
 
+def test_write_source_saves_manifest(library: LibraryService) -> None:
+    bound = library.current()
+    original = bound.source("library.yaml")
+    updated = original.content.replace("title: Демо", "title: Демо обновлённое")
+    assert updated != original.content
+
+    saved = bound.write_source("library.yaml", updated, original.hash)
+
+    assert saved.path == "library.yaml"
+    assert "title: Демо обновлённое" in saved.content
+    assert saved.hash != original.hash
+    assert bound.manifest().model.title == "Демо обновлённое"
+    history = bound.root / ".studio" / "history" / "library.yaml.1"
+    assert history.is_file()
+
+
 def test_write_source_rejects_non_yaml_and_missing(library: LibraryService) -> None:
     bound = library.current()
     gitignore = bound.source(".gitignore")
@@ -134,10 +150,17 @@ def test_write_source_rejects_non_yaml_and_missing(library: LibraryService) -> N
         bound.write_source(".gitignore", "changed\n", gitignore.hash)
     assert caught.value.body.code == "file.kind_invalid"
 
+    (bound.root / "other.yaml").write_text("schema: 1\n", encoding="utf-8")
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("other.yaml", "schema: 1\n", None)
+    assert caught.value.body.code == "file.kind_invalid"
+
     manifest = bound.source("library.yaml")
     with pytest.raises(CodeError) as caught:
-        bound.write_source("library.yaml", "schema: 1\ntitle: X\n", manifest.hash)
-    assert caught.value.body.code == "file.kind_invalid"
+        bound.write_source(
+            "library.yaml", manifest.content.replace("title: Демо", 'title: ""'), manifest.hash
+        )
+    assert caught.value.body.code == "library.validation_failed"
 
     with pytest.raises(CodeError) as caught:
         bound.write_source("images/ghost.yaml", "schema: 1\n", None)
