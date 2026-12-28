@@ -26,12 +26,9 @@ from typing import cast
 from fastapi import APIRouter
 from pydantic import JsonValue
 
-from sbx_studio.api.archive import router as archive_router
-from sbx_studio.api.disk import router as disk_router
 from sbx_studio.api.events import build_events_router
 from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
-from sbx_studio.api.log_level import router as log_level_router
 from sbx_studio.api.maintenance import router as maintenance_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
@@ -905,14 +902,11 @@ def compose(
             image_actions.actions,
             alerts.router,
             extra=(
-                disk_router,
-                log_level_router,
-                archive_router,
+                # --- пакет 3.6: место, скорость, журнал, архив ---
+                disk.router,
                 sbx_settings_router,
                 registry_router,
                 maintenance_router,
-                # --- пакет 3.6: место, скорость, журнал, архив ---
-                disk.router,
                 # --- пакет 3.3: встроенный терминал ---
                 pty.router,
             ),

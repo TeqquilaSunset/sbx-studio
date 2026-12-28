@@ -117,6 +117,29 @@ def test_compose_wires_services_and_versioned_routes(
         assert route in paths, f"{route} is not mounted"
 
 
+def test_no_route_is_mounted_twice(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Ни один маршрут (путь и метод) не включён в приложение дважды."""
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    client = make_client(state, extra_routers=composition.routers)
+    app = cast(Any, client.app)
+    seen: set[tuple[str, str]] = set()
+    duplicates: list[tuple[str, str]] = []
+    for route in app.routes:
+        methods = getattr(route, "methods", None)
+        path = getattr(route, "path", None)
+        if not methods or not isinstance(path, str):
+            continue
+        for method in sorted(methods):
+            key = (method, path)
+            if key in seen:
+                duplicates.append(key)
+            seen.add(key)
+    assert duplicates == []
+
+
 def test_versioned_router_keeps_contract_order(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
 ) -> None:
