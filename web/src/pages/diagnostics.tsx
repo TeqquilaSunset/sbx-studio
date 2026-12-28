@@ -49,11 +49,27 @@ import type {
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
+import { ApiError } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 import { ErrorState, LoadingState } from '@/features/shell/states'
+
+/** Тело ошибки действия: конверт ядра или запасная ошибка API */
+function toErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
 
 /** Значок и тон строки проверки */
 function statusView(status: HealthCheck['status']): {
@@ -338,7 +354,7 @@ function HealthCheckGroups({
 }
 
 export function DiagnosticsPage() {
-  const { t } = useTranslation('diagnostics')
+  const { t } = useTranslation(['diagnostics', 'common'])
   const health = useHealth()
   const refresh = useRefreshHealth()
   const navigate = useNavigate()
@@ -353,6 +369,7 @@ export function DiagnosticsPage() {
   const recheck = () => {
     refresh.mutate()
   }
+  const refreshError = refresh.isError ? toErrorBody(refresh.error) : null
 
   const runAction = (target: HealthActionTarget) => {
     if (target.kind === 'refresh') {
@@ -395,6 +412,22 @@ export function DiagnosticsPage() {
           {refresh.isPending ? t('refreshing') : t('refresh')}
         </Button>
       </div>
+
+      {refreshError !== null ? (
+        <div
+          className="flex flex-col items-start gap-2"
+          data-testid="refresh-error"
+        >
+          <ApiErrorCard
+            title={t('refreshFailedTitle')}
+            error={refreshError}
+            namespaces={['diagnostics', 'operations', 'common']}
+          />
+          <Button variant="secondary" size="sm" onClick={recheck}>
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      ) : null}
 
       {health.isPending ? <LoadingState label={t('slowLoading')} /> : null}
       {health.isError ? (

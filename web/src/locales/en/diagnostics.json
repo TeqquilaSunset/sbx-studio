@@ -3,6 +3,7 @@
   "refresh": "Check again",
   "refreshAria": "Run the full environment check, including network probes",
   "refreshing": "Checking…",
+  "refreshFailedTitle": "The check was not completed",
   "slowLoading": "Checking the environment…",
   "summaryOk": "ok",
   "summaryWarn": "warnings",

@@ -181,6 +181,44 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     })
   })
 
+  it('«Проверить снова» при ошибке показывает причину и «Повторить»', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const refresh = vi
+      .spyOn(api, 'refreshHealth')
+      .mockRejectedValueOnce(
+        new ApiError(503, {
+          code: 'daemon.not_running',
+          params: {},
+          technical: 'test: daemon down',
+          details: [],
+          hints: [],
+          output: '',
+        }),
+      )
+      .mockResolvedValue({
+        ...base,
+        checkedAt: '2026-12-16T10:00:00.000Z',
+      })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    await user.click(screen.getByRole('button', { name: 'Проверить снова' }))
+    const error = await screen.findByTestId('refresh-error')
+    expect(within(error).getByText('Проверка не выполнена')).toBeInTheDocument()
+    expect(
+      within(error).getByText(
+        'Демон sbx не работает — запустите его и повторите.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(within(error).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByTestId('refresh-error')).toBeNull(),
+    )
+  })
+
   it('у проверки уровня журнала без чтения — «Открыть настройки sbx» ведёт в «Настройки sbx»', async () => {
     const user = userEvent.setup()
     const base = await api.getHealth()
