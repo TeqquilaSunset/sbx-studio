@@ -283,17 +283,17 @@ export function LoginStep({ step, onDone }: StepProps) {
   const { t } = useTranslation('onboarding')
   const auth = readAuthData(step.data)
   const [terminalOpen, setTerminalOpen] = useState(false)
-  const refresh = useRefreshOnboardingEnvironment()
+  // Стабильный mutateAsync, а не объект мутации: объект новый каждый рендер
+  const { mutateAsync: refreshEnvironment } = useRefreshOnboardingEnvironment()
 
   const onStatusChange = useCallback(
     (status: LoginStatus | null) => {
       if (status !== 'authenticated') return
-      void refresh
-        .mutateAsync()
+      void refreshEnvironment()
         .catch(() => undefined)
         .then(() => onDone('login'))
     },
-    [onDone, refresh],
+    [onDone, refreshEnvironment],
   )
 
   if (auth === 'authenticated') {

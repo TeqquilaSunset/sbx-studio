@@ -405,6 +405,48 @@ describe('шаг входа', () => {
       await screen.findByRole('region', { name: 'Терминал входа' }),
     ).toBeInTheDocument()
   })
+
+  it('завершение входа не зацикливает обновления и отмечает шаг выполненным', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(withStepData(base, 'login', 'not_authenticated')),
+    )
+    vi.spyOn(api, 'getLoginSession').mockResolvedValue(null)
+    const refreshHealth = vi.spyOn(api, 'refreshHealth')
+    const setStep = vi.spyOn(api, 'setOnboardingStep')
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('login'))
+    await screen.findByText('Нет авторизации')
+    await user.click(screen.getByRole('button', { name: 'Войти' }))
+    await screen.findByRole('button', { name: 'Начать вход' })
+
+    // Событие завершения входа из ядра (мимо заглушки `sbx login`)
+    const connection = api.connectEvents() as unknown as {
+      emit: (kind: string, op: string | undefined, data: unknown) => void
+    }
+    act(() => {
+      connection.emit('login', undefined, {
+        session: {
+          id: 'login-test',
+          status: 'authenticated',
+          authUrl: null,
+          startedAt: '2026-12-15T12:00:00.000Z',
+          expiresAt: '2026-12-15T12:05:00.000Z',
+          finishedAt: '2026-12-15T12:00:05.000Z',
+          error: null,
+          tail: [],
+        },
+      })
+    })
+
+    await waitFor(() => expect(setStep).toHaveBeenCalledWith('login', 'done'))
+    await waitFor(() => expect(refreshHealth).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(refreshHealth).toHaveBeenCalledTimes(1)
+    expect(setStep).toHaveBeenCalledWith('login', 'done')
+  })
 })
 
 describe('шаг политики', () => {

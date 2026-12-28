@@ -5,7 +5,7 @@
 // статусы сохраняются в ядре, цвет решает живое состояние машины.
 // В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -136,9 +136,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
     return next ? (next.id as OnboardingStepId) : null
   }
 
-  const markDone = (stepId: OnboardingStepId) => {
-    setStep.mutate({ stepId, status: 'done' })
-  }
+  const markStep = setStep.mutate
+  const markDone = useCallback(
+    (stepId: OnboardingStepId) => {
+      markStep({ stepId, status: 'done' })
+    },
+    [markStep],
+  )
 
   const skipCurrent = async (advance: boolean) => {
     userNavigated.current = true
