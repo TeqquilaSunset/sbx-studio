@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { Button } from '@/shared/ui/button'
@@ -19,6 +20,19 @@ import {
   useRefreshAfterDiskOperation,
 } from './disk-queries'
 import { useDaemonAction, useDaemonOperation } from './use-daemon'
+
+/** Тело ошибки отправки: конверт ядра или запасная ошибка API */
+function submitErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
 
 export interface DiskOperationViewProps {
   operationId: string | null
@@ -46,17 +60,14 @@ export function DiskOperationView({
   const data = operation.data
 
   if (submitError !== undefined && submitError !== null) {
-    const body = submitError instanceof ApiError ? submitError.body : null
-    if (body !== null) {
-      return (
-        <ApiErrorCard
-          title={failedTitle}
-          error={body}
-          namespaces={['diagnostics', 'operations', 'common']}
-          className={className}
-        />
-      )
-    }
+    return (
+      <ApiErrorCard
+        title={failedTitle}
+        error={submitErrorBody(submitError)}
+        namespaces={['diagnostics', 'operations', 'common']}
+        className={className}
+      />
+    )
   }
   if (!data || operationId === null) return null
 

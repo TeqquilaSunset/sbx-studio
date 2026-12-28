@@ -300,6 +300,38 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     expect(screen.getByTestId('sbx-edit-dialog')).toBeInTheDocument()
   })
 
+  it('ошибка сброса показывается карточкой под подтверждением', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'unsetSbxSetting').mockRejectedValue(
+      new ApiError(503, {
+        code: 'daemon.not_running',
+        params: {},
+        technical: 'test: daemon down',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(TABLE)
+
+    renderSection()
+    const tableSection = await screen.findByRole('region', {
+      name: 'Остальные настройки',
+    })
+    await user.click(
+      within(tableSection).getByRole('button', { name: 'Сбросить' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Сбросить' }))
+
+    expect(await screen.findByText('Настройка не сброшена')).toBeInTheDocument()
+    expect(
+      screen.getByText('Демон sbx не работает — запустите его и повторите.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('сброс: подтверждение «Сбросить настройку …» и операция settings.unset', async () => {
     const user = userEvent.setup()
     const unsetSbxSetting = vi

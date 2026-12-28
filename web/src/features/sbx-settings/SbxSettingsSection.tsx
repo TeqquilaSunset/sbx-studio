@@ -157,9 +157,11 @@ export function SbxSettingsSection() {
 
   const submitUnset = (setting: SbxSetting) => {
     setResetTarget(null)
+    setEditError(null)
     unset.mutate(setting.key, {
       onSuccess: (started) =>
         setPending({ kind: 'unset', key: setting.key, id: started.id }),
+      onError: (error) => setEditError(toErrorBody(error)),
     })
   }
 
@@ -220,7 +222,10 @@ export function SbxSettingsSection() {
               setEditError(null)
               setEditTarget(setting)
             }}
-            onReset={(setting) => setResetTarget(setting)}
+            onReset={(setting) => {
+              setEditError(null)
+              setResetTarget(setting)
+            }}
           />
         ) : null}
         <SbxSettingsTableView
@@ -230,7 +235,10 @@ export function SbxSettingsSection() {
             setEditError(null)
             setEditTarget(setting)
           }}
-          onReset={(setting) => setResetTarget(setting)}
+          onReset={(setting) => {
+            setEditError(null)
+            setResetTarget(setting)
+          }}
         />
       </div>
     )
@@ -246,6 +254,17 @@ export function SbxSettingsSection() {
 
       {pending ? (
         <SettingOperationView pending={pending} operation={operation.data} />
+      ) : null}
+
+      {/* Ошибка сброса приходит без диалога: карточка на месте операции */}
+      {editError !== null && editTarget === null ? (
+        <div data-testid="sbx-unset-error">
+          <ApiErrorCard
+            title={t('sbxSettings.operation.unsetFailed')}
+            error={editError}
+            namespaces={['settings', 'common']}
+          />
+        </div>
       ) : null}
 
       {content()}

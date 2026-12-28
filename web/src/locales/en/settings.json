@@ -267,7 +267,8 @@
       "applying": "Saving setting {{key}}…",
       "unsetting": "Resetting setting {{key}}…",
       "applied": "Setting {{key}} changed",
-      "unset": "Setting {{key}} reset"
+      "unset": "Setting {{key}} reset",
+      "unsetFailed": "The setting was not reset"
     },
     "restartBanner": {
       "title": "Daemon restart required",

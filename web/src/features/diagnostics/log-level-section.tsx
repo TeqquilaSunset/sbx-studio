@@ -102,7 +102,7 @@ export function LogLevelSection() {
       }
       if (last !== null) setOperation(last)
     } catch {
-      // Ошибка уже в submit.error — карточка ниже
+      // Ошибка уже в submit.error — карточка показывается и без операции
     }
   }
 
@@ -210,10 +210,10 @@ export function LogLevelSection() {
         </div>
       ) : null}
 
-      {operation ? (
+      {operation !== null || submit.error !== null ? (
         <div className="mt-3">
           <DiskOperationView
-            operationId={operation.id}
+            operationId={operation?.id ?? null}
             submitError={submit.error}
             failedTitle={t('logLevel.failedTitle')}
             successText={t('logLevel.success')}

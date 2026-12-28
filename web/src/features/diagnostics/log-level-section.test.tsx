@@ -169,6 +169,37 @@ describe('LogLevelSection (T-3.6.4, FR-DIA-11)', () => {
     }
   })
 
+  it('ошибка подачи показывается карточкой, даже когда операции ещё нет', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
+    vi.spyOn(api, 'submitLogLevel').mockRejectedValue(
+      new ApiError(503, {
+        code: 'daemon.not_running',
+        params: {},
+        technical: 'test: daemon down',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderSection()
+
+    const card = await screen.findByTestId('log-level-card')
+    const selects = await within(card).findAllByRole('combobox')
+    await user.selectOptions(selects[1]!, 'debug')
+    await user.click(within(card).getByRole('button', { name: 'Применить' }))
+
+    expect(
+      await within(card).findByText('Уровень журнала не изменён'),
+    ).toBeInTheDocument()
+    expect(
+      within(card).getByText(
+        'Демон sbx не работает — запустите его и повторите.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('daemon.not_running: кнопка запуска демона на месте', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
