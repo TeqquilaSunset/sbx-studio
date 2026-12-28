@@ -235,6 +235,7 @@ function renderList(
     onOpen?: (id: string) => void
     onCreate?: () => void
     client?: QueryClient
+    initialPath?: string
   } = {},
 ) {
   const client =
@@ -264,8 +265,20 @@ function renderList(
     path: '/images',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { image?: string; build?: string; tab?: string } => {
-      const result: { image?: string; build?: string; tab?: string } = {}
+    ): {
+      image?: string
+      build?: string
+      tab?: string
+      state?: string
+      placement?: string
+    } => {
+      const result: {
+        image?: string
+        build?: string
+        tab?: string
+        state?: string
+        placement?: string
+      } = {}
       if (typeof search.image === 'string' && search.image !== '') {
         result.image = search.image
       }
@@ -277,13 +290,27 @@ function renderList(
       if (typeof search.tab === 'string' && search.tab !== '') {
         result.tab = search.tab
       }
+      if (
+        typeof search.state === 'string' &&
+        ['notBuilt', 'outdated', 'ready'].includes(search.state)
+      ) {
+        result.state = search.state
+      }
+      if (
+        typeof search.placement === 'string' &&
+        ['local', 'stored'].includes(search.placement)
+      ) {
+        result.placement = search.placement
+      }
       return result
     },
     component: () => null,
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([distributionRoute, imagesRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({
+      initialEntries: [props.initialPath ?? '/'],
+    }),
   })
   render(<RouterProvider router={router} />)
   return { client, onOpen, onCreate, router }
@@ -451,7 +478,7 @@ describe('ImageList — поиск, фильтры, пустое состоян�
     expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
   })
 
-  it('фильтры по состоянию, локальным ресурсам и хранилищам', async () => {
+  it('две независимые группы фильтров — состояние и положение — комбинируются', async () => {
     const user = userEvent.setup()
     mockRows()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([
@@ -486,41 +513,92 @@ describe('ImageList — поиск, фильтры, пустое состоян�
       },
     ]
     vi.spyOn(api, 'publications').mockResolvedValue(publications)
-    renderList()
+    const { router } = renderList()
     await screen.findByText('.NET 10 SDK')
 
-    const filterButton = (name: string) => screen.getByRole('button', { name })
+    const stateGroup = () => screen.getByRole('group', { name: 'Состояние' })
+    const placementGroup = () =>
+      screen.getByRole('group', { name: 'Положение' })
+    const stateButton = (name: string) =>
+      within(stateGroup()).getByRole('button', { name })
+    const placementButton = (name: string) =>
+      within(placementGroup()).getByRole('button', { name })
 
-    await user.click(filterButton('Не собраны'))
-    expect(filterButton('Не собраны')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(stateButton('Не собраны'))
+    expect(stateButton('Не собраны')).toHaveAttribute('aria-pressed', 'true')
+    expect(router.state.location.search).toEqual({ state: 'notBuilt' })
     expect(row('opencode')).toBeInTheDocument()
     expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
     expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
 
-    await user.click(filterButton('Изменены'))
+    // Комбинация: «Не собраны» и «В хранилище» вместе
+    await user.click(placementButton('В хранилище'))
+    expect(placementButton('В хранилище')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(router.state.location.search).toEqual({
+      state: 'notBuilt',
+      placement: 'stored',
+    })
+    expect(row('opencode')).toBeInTheDocument()
+    expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
+
+    // Комбинация: «Готовы» и «В хранилище» — тоже возможна
+    await user.click(stateButton('Готовы'))
+    expect(router.state.location.search).toEqual({
+      state: 'ready',
+      placement: 'stored',
+    })
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
+
+    // Положение «Локальные» с состоянием «Готовы»
+    await user.click(placementButton('Локальные'))
+    expect(router.state.location.search).toEqual({
+      state: 'ready',
+      placement: 'local',
+    })
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+
+    await user.click(placementButton('Все'))
+    expect(router.state.location.search).toEqual({ state: 'ready' })
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+
+    await user.click(stateButton('Изменены'))
+    expect(router.state.location.search).toEqual({ state: 'outdated' })
     expect(row('legacy')).toBeInTheDocument()
     expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
-    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
 
-    await user.click(filterButton('Готовы'))
-    expect(row('dotnet10')).toBeInTheDocument()
-    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
-    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
-
-    await user.click(filterButton('Локальные'))
-    expect(row('dotnet10')).toBeInTheDocument()
-    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
-    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
-
-    await user.click(filterButton('В хранилище'))
-    expect(row('dotnet10')).toBeInTheDocument()
-    expect(row('opencode')).toBeInTheDocument()
-    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
-
-    await user.click(filterButton('Все'))
+    await user.click(stateButton('Все'))
+    expect(router.state.location.search).toEqual({})
     expect(row('dotnet10')).toBeInTheDocument()
     expect(row('opencode')).toBeInTheDocument()
     expect(row('legacy')).toBeInTheDocument()
+  })
+
+  it('состояние фильтра читается из адреса', async () => {
+    mockRows()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      imageState('dotnet10'),
+      imageState('opencode', { built: false, lastBuiltAt: null }),
+      imageState('legacy', { outdated: true, changedInputs: ['image'] }),
+    ])
+    renderList({ initialPath: '/images?state=ready' })
+    await screen.findByText('.NET 10 SDK')
+
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: 'Состояние' })).getByRole(
+        'button',
+        { name: 'Готовы' },
+      ),
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('при ошибке списка состояний фильтры состояния недоступны', async () => {
@@ -529,16 +607,21 @@ describe('ImageList — поиск, фильтры, пустое состоян�
     renderList()
     await screen.findByText('.NET 10 SDK')
 
+    const stateGroup = screen.getByRole('group', { name: 'Состояние' })
+    const placementGroup = screen.getByRole('group', { name: 'Положение' })
     for (const name of ['Не собраны', 'Изменены', 'Готовы']) {
-      const button = screen.getByRole('button', { name })
+      const button = within(stateGroup).getByRole('button', { name })
       expect(button).toBeDisabled()
       expect(button).toHaveAttribute(
         'title',
         'Состояние образов недоступно: список состояний не прочитан',
       )
     }
+    expect(
+      within(stateGroup).getByRole('button', { name: 'Все' }),
+    ).toBeEnabled()
     for (const name of ['Все', 'Локальные', 'В хранилище']) {
-      expect(screen.getByRole('button', { name })).toBeEnabled()
+      expect(within(placementGroup).getByRole('button', { name })).toBeEnabled()
     }
   })
 
@@ -548,15 +631,28 @@ describe('ImageList — поиск, фильтры, пустое состоян�
     renderList()
     await screen.findByText('.NET 10 SDK')
 
-    await user.click(screen.getByRole('button', { name: 'Не собраны' }))
+    await user.click(
+      within(screen.getByRole('group', { name: 'Состояние' })).getByRole(
+        'button',
+        { name: 'Не собраны' },
+      ),
+    )
     await user.type(screen.getByLabelText('Поиск по образам'), 'dotnet')
     expect(screen.getByText('Ничего не найдено')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
     expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Все' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(
+      within(screen.getByRole('group', { name: 'Состояние' })).getByRole(
+        'button',
+        { name: 'Все' },
+      ),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(screen.getByRole('group', { name: 'Положение' })).getByRole(
+        'button',
+        { name: 'Все' },
+      ),
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('пустой список: объяснение и кнопка «Создать образ»', async () => {

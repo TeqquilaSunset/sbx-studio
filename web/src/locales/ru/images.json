@@ -19,6 +19,8 @@
     "searchPlaceholder": "Название, идентификатор или инструмент",
     "filter": {
       "label": "Фильтр образов",
+      "stateLabel": "Состояние",
+      "placementLabel": "Положение",
       "all": "Все",
       "notBuilt": "Не собраны",
       "outdated": "Изменены",

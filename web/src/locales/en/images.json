@@ -19,6 +19,8 @@
     "searchPlaceholder": "Title, identifier or tool",
     "filter": {
       "label": "Image filter",
+      "stateLabel": "State",
+      "placementLabel": "Placement",
       "all": "All",
       "notBuilt": "Not built",
       "outdated": "Changed",
