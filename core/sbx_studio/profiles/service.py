@@ -461,6 +461,13 @@ class ProfileService:
         """
         if profile.server.port is not None:
             return profile.server.port
+        if self._library is None:
+            # Библиотеки нет (упрощённые среды и тесты): имя образа как имя
+            # агента каталога — порт по умолчанию, если у агента есть сервер.
+            agent = _agents_catalog().agents.get(profile.image)
+            if agent is None or agent.server_port is None:
+                return None
+            return agent.server_port
         image = self._image_for_facts(profile)
         if image is None:
             return None

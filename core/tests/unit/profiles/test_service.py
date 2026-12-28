@@ -223,6 +223,23 @@ def test_facts_use_agent_default_port_when_profile_port_is_not_set(tmp_path: Pat
     assert service.view("demo").address == "http://127.0.0.1:18080"
 
 
+def test_facts_without_library_use_agent_name_as_default_port(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("demo", image="opencode", sandbox_name="sbx1", server_port=None))
+
+    assert service.view("demo").address == "http://127.0.0.1:18080"
+
+    shell_store = store.create(
+        make_profile("shell-demo", image="shell", sandbox_name="sbx1", server_port=None)
+    )
+    assert shell_store.server.port is None
+    assert service.view("shell-demo").address is None
+
+
 def test_facts_use_explicit_profile_port_without_catalog_fallback(tmp_path: Path) -> None:
     stub = StubSbx(
         sandboxes=[summary("sbx1", status="running", agent="opencode")],
