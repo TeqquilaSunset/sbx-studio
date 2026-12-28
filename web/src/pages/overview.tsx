@@ -14,6 +14,7 @@ import { RefreshCw } from 'lucide-react'
 import { queryKeys } from '@/shared/api'
 import { useOperations } from '@/shared/api/queries'
 import { Button } from '@/shared/ui/button'
+import { EmptyStateAction } from '@/shared/ui/empty-state'
 import { OperationListItem } from '@/features/operations/OperationListItem'
 import { AlertsSection } from '@/features/overview/AlertsSection'
 import { alertsKey } from '@/features/overview/use-alerts'
@@ -89,6 +90,15 @@ export function OverviewPage() {
             <EmptyState
               title={t('operationsEmpty')}
               hint={t('operationsEmptyHint')}
+              action={
+                <EmptyStateAction
+                  onClick={() => {
+                    void navigate({ to: '/operations' })
+                  }}
+                >
+                  {t('operationsEmptyAction')}
+                </EmptyStateAction>
+              }
             />
           ) : (
             <div className="flex flex-col gap-2">

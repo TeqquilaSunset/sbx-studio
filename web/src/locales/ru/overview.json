@@ -49,6 +49,7 @@
   "operationsSlowLoading": "Раздел загружается дольше обычного…",
   "operationsEmpty": "Операций пока нет",
   "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь",
+  "operationsEmptyAction": "Все операции",
   "alerts": {
     "title": "Требует внимания",
     "titleCount": "Требует внимания ({{count}})",

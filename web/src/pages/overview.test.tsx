@@ -588,6 +588,28 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     ).toBeInTheDocument()
   })
 
+  it('пустое состояние «Последних операций» ведёт в журнал операций', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    vi.spyOn(api, 'listOperations').mockResolvedValue([])
+    const router = renderOverview()
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Последние операции',
+    })
+    const section = heading.closest('section') as HTMLElement
+    expect(
+      await within(section).findByText('Операций пока нет'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(section).getByRole('button', { name: 'Все операции' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/operations')
+    })
+  })
+
   it('«Обновить» перечитывает окружение GET/health, оповещения, песочницы и операции без сетевой пробы', async () => {
     const user = userEvent.setup()
     const healthSpy = vi
