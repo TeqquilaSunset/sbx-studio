@@ -164,7 +164,7 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("template.load").queue_for(None) == "template"
     assert registry.require("sandbox.start").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.start").queue_for(None) is None
-    assert registry.require("sandbox.create").queue_for("web") is None
+    assert registry.require("sandbox.create").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.stop").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.remove").queue_for("web") == "sandbox:web"
     assert registry.require("store.fetch").queue_for("ghcr") == "store:ghcr"

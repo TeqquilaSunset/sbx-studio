@@ -277,7 +277,7 @@ async def test_create_success_hides_env_values_from_log(tmp_path: Path) -> None:
     assert op.object == "demo"
     assert op.title.code == "op.sandbox.create"
     assert op.title.params == {"name": "demo"}
-    assert op.queue_class is None
+    assert op.queue_class == "sandbox:demo"
 
     done = await engine.wait_terminal(op.id)
 
@@ -422,6 +422,36 @@ async def test_create_cancel_interrupts_operation(tmp_path: Path) -> None:
 
     assert done.status is OperationStatus.INTERRUPTED
     assert client.cancel_active_calls >= 1
+
+
+async def test_create_same_name_waits_for_previous_operation(tmp_path: Path) -> None:
+    client = StubClient()
+    client.block_create = True
+    service, engine, _ = _service(tmp_path, client)
+
+    first = service.submit_create("demo")
+    for _ in range(500):
+        if client.create_started.is_set():
+            break
+        await asyncio.sleep(0.01)
+    assert client.create_started.is_set()
+
+    second = service.submit_create("demo")
+    await asyncio.sleep(0.05)
+
+    assert second.queue_class == first.queue_class == "sandbox:demo"
+    assert engine.get(second.id).status is OperationStatus.QUEUED
+    assert len(client.create_calls) == 1
+
+    client.create_release.set()
+    first_done = await engine.wait_terminal(first.id)
+    second_done = await engine.wait_terminal(second.id)
+
+    assert first_done.status is OperationStatus.SUCCEEDED
+    assert second_done.status is OperationStatus.FAILED
+    assert second_done.error is not None
+    assert second_done.error.code == "sandbox.already_exists"
+    assert len(client.create_calls) == 1
 
 
 async def test_start_already_running_skips_start(tmp_path: Path) -> None:

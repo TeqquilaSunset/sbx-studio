@@ -115,7 +115,7 @@ class SandboxService:
         publish: Sequence[str] = (),
         skills: Literal["off", "readonly", "readwrite"] | None = None,
     ) -> Operation:
-        """Подать операцию ``sandbox.create`` (без класса очереди: разные имена)."""
+        """Подать операцию ``sandbox.create`` (класс очереди ``sandbox:<имя>``)."""
         self.require_client()
         items = list(workspaces)
         variables = dict(env or {})
