@@ -6,8 +6,10 @@
 // В свёрнутом виде группа с вложенными пунктами — кнопка с тем же значком:
 // открывает рядом список своих пунктов (T-3.11.13). В развёрнутом меню
 // группы сворачиваются кнопкой-названием; состояние запоминается, открытый
-// раздел разворачивает свою группу сам (T-3.12.23). Точка у пункта — у его
-// экранной формы есть несохранённые изменения (T-3.12.20).
+// раздел разворачивает свою группу сам (T-3.12.23). Группы работают
+// аккордеоном (T-3.13.67): вручную открытая группа сворачивает остальные
+// раскрытые вручную, группа открытого раздела остаётся раскрытой. Точка у
+// пункта — у его экранной формы есть несохранённые изменения (T-3.12.20).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
@@ -250,12 +252,34 @@ export function SidebarNav() {
   // адреса — при рендере (шаблон React «подстройка под изменившийся вход»)
   const [lastPathname, setLastPathname] = useState<string | null>(null)
   if (lastPathname !== pathname) {
-    setLastPathname(pathname)
-    if (activeGroupId !== null && closedGroups.has(activeGroupId)) {
-      const next = new Set(closedGroups)
-      next.delete(activeGroupId)
-      setClosedGroups(next)
+    const groupOf = (path: string): string | null => {
+      const id = activeNavId(path, items)
+      if (id === null) return null
+      return (
+        items.find(
+          (item) => item.children?.some((child) => child.id === id) === true,
+        )?.id ?? null
+      )
     }
+    const previousGroup = lastPathname === null ? null : groupOf(lastPathname)
+    setLastPathname(pathname)
+    const next = new Set(closedGroups)
+    let changed = false
+    if (activeGroupId !== null && next.has(activeGroupId)) {
+      next.delete(activeGroupId)
+      changed = true
+    }
+    // Аккордеон: при уходе из раздела его группа сворачивается; вручную
+    // открытая группа остаётся — одновременно раскрыты не более двух
+    if (
+      previousGroup !== null &&
+      previousGroup !== activeGroupId &&
+      !next.has(previousGroup)
+    ) {
+      next.add(previousGroup)
+      changed = true
+    }
+    if (changed) setClosedGroups(next)
   }
 
   useEffect(() => {
@@ -268,8 +292,16 @@ export function SidebarNav() {
 
   const toggleGroup = (id: string) => {
     const next = new Set(closedGroups)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
+    if (next.has(id)) {
+      next.delete(id)
+      // Аккордеон: открытие вручную сворачивает остальные раскрытые
+      // вручную группы; группа открытого раздела остаётся раскрытой
+      for (const groupId of allGroupIds()) {
+        if (groupId !== id && groupId !== activeGroupId) next.add(groupId)
+      }
+    } else {
+      next.add(id)
+    }
     setClosedGroups(next)
   }
 
