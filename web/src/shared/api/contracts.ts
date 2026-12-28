@@ -867,6 +867,8 @@ export interface StoreUseResult {
   digest: string | null
   created: boolean
   updated: boolean
+  /** Предупреждения после основной записи (например, запись о запуске не сохранена) */
+  warnings?: Issue[]
 }
 
 /** Состояние публикации выпуска (GET /publications, FR-REG-09) */

@@ -31,6 +31,7 @@ import {
   LoadingState,
   NotFoundState,
   Skeleton,
+  WarningList,
 } from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -649,7 +650,13 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                   version: useResult.version,
                 })
           }
-          description={t('catalog.useDoneHint')}
+          description={
+            <>
+              {t('catalog.useDoneHint')}
+              {/* Образ создан, побочная запись могла не сохраниться (СИСТ-2) */}
+              <WarningList items={useResult.warnings ?? []} />
+            </>
+          }
           action={
             <Button variant="secondary" size="sm" asChild>
               {simple ? (

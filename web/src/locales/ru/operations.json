@@ -65,6 +65,7 @@
     "notFound": "Операция не найдена",
     "cancelling": "Прерывается…",
     "errorTitle": "Ошибка",
+    "warningsTitle": "Предупреждения",
     "errorExitCode": "Код выхода",
     "errorOutput": "Вывод команды",
     "errorOpenLog": "Открыть журнал операции"

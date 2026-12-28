@@ -825,6 +825,12 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
       digest: ITEM_OLD.digest,
       created: true,
       updated: false,
+      warnings: [
+        {
+          code: 'registry.launch_record_failed',
+          params: { image: 'dotnet10', version: '0.9.0', store: 'corp-nexus' },
+        },
+      ],
     })
     renderPage()
 
@@ -854,6 +860,12 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
         version: '0.9.0',
       }),
     )
+    // Побочная запись не сохранена — предупреждение рядом с успехом (СИСТ-2)
+    expect(
+      await screen.findByText(
+        'Образ dotnet10:0.9.0 создан, запись о запуске в хранилище corp-nexus не сохранена',
+      ),
+    ).toBeInTheDocument()
     expect(
       await screen.findByText('Образ dotnet10:0.9.0 создан по выпуску'),
     ).toBeInTheDocument()

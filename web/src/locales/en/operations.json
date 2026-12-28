@@ -65,6 +65,7 @@
     "notFound": "Operation not found",
     "cancelling": "Cancelling…",
     "errorTitle": "Error",
+    "warningsTitle": "Warnings",
     "errorExitCode": "Exit code",
     "errorOutput": "Command output",
     "errorOpenLog": "Open operation log"

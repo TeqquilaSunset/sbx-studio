@@ -174,7 +174,7 @@
   "library.path_invalid": "Path {{path}} is invalid: it is not a folder",
   "library.path_escape": "Path {{path}} is outside the library — relative paths must not leave the root",
   "library.comments_lost": "The source of image “{{name}}” cannot be reproduced without loss: the copy is built from the document data, comments are not carried over",
-  "library.history_failed": "The document is saved, but the previous version was not written to history: {{file}}",
+  "library.history_failed": "The file is saved, but the previous version was not written to history: {{file}}",
   "browse.access_denied": "Folder {{path}} is not accessible — no read permission",
   "browse.not_found": "Folder {{path}} not found",
   "library.validation_failed": "Validation failed: {{file}}",

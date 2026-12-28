@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import { i18n } from '@/app/i18n'
 
-import { LoadingState, NotAuthorizedState } from './states'
+import { LoadingState, NotAuthorizedState, WarningList } from './states'
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
@@ -43,5 +43,34 @@ describe('Общие состояния (T-1.8.6)', () => {
       vi.advanceTimersByTime(2_100)
     })
     expect(screen.getByText('Читаю дольше обычного…')).toBeInTheDocument()
+  })
+})
+
+describe('WarningList (СИСТ-2)', () => {
+  it('показывает заголовок и текст предупреждения по коду и параметрам', () => {
+    render(
+      <WarningList
+        items={[
+          {
+            code: 'registry.launch_record_failed',
+            params: {
+              image: 'dotnet10',
+              version: '1.0.0',
+              store: 'corp-nexus',
+            },
+          },
+        ]}
+      />,
+    )
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Предупреждения')
+    expect(status).toHaveTextContent(
+      'Образ dotnet10:1.0.0 создан, запись о запуске в хранилище corp-nexus не сохранена',
+    )
+  })
+
+  it('без предупреждений не рисует ничего', () => {
+    render(<WarningList items={[]} />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

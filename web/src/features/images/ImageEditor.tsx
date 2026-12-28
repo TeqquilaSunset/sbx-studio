@@ -1008,7 +1008,7 @@ function ImageForm({
                     {issueText(
                       i18n,
                       { code: issue.code, params: issue.params },
-                      ['images', 'network', 'common'],
+                      ['images', 'network', 'settings', 'common'],
                     )}
                   </span>
                 </li>
