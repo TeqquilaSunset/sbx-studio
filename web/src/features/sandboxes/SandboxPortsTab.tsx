@@ -17,6 +17,7 @@ import { copyText } from '@/shared/lib/clipboard'
 import { formatNumber } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { StatusBadge } from '@/shared/ui/status-badge'
@@ -42,7 +43,13 @@ function addressText(port: PortMapping): string {
   return `${port.hostIp || '127.0.0.1'}:${port.hostPort}`
 }
 
-export function SandboxPortsTab({ name }: { name: string }) {
+export function SandboxPortsTab({
+  name,
+  state,
+}: {
+  name: string
+  state: string
+}) {
   const { t, i18n } = useTranslation('sandboxes')
   const locale = useLocale()
   const queryClient = useQueryClient()
@@ -59,6 +66,8 @@ export function SandboxPortsTab({ name }: { name: string }) {
   } | null>(null)
   const [checks, setChecks] = useState<Record<number, RowCheck>>({})
   const [copiedPort, setCopiedPort] = useState<number | null>(null)
+  const [pendingPublish, setPendingPublish] =
+    useState<SandboxPortRequest | null>(null)
   const copiedTimer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -112,18 +121,25 @@ export function SandboxPortsTab({ name }: { name: string }) {
     ) {
       return
     }
-    publish.mutate(
-      {
-        sandboxPort: sandboxValue,
-        ...(hostValue === null ? {} : { hostPort: hostValue }),
+    const request: SandboxPortRequest = {
+      sandboxPort: sandboxValue,
+      ...(hostValue === null ? {} : { hostPort: hostValue }),
+    }
+    // Остановленная песочница при публикации порта будет запущена
+    if (state !== 'running') {
+      setPendingPublish(request)
+      return
+    }
+    runPublish(request)
+  }
+
+  const runPublish = (request: SandboxPortRequest) => {
+    publish.mutate(request, {
+      onSuccess: () => {
+        setSandboxPort('')
+        setHostPort('')
       },
-      {
-        onSuccess: () => {
-          setSandboxPort('')
-          setHostPort('')
-        },
-      },
-    )
+    })
   }
 
   const checkPort = async (host: number) => {
@@ -386,6 +402,20 @@ export function SandboxPortsTab({ name }: { name: string }) {
           </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={pendingPublish !== null}
+        onClose={() => setPendingPublish(null)}
+        onConfirm={() => {
+          const request = pendingPublish
+          setPendingPublish(null)
+          if (request !== null) runPublish(request)
+        }}
+        title={t('card.ports.startTitle')}
+        description={t('card.ports.startDescription')}
+        confirmLabel={t('card.ports.startConfirm')}
+        cancelLabel={t('card.ports.startCancel')}
+      />
     </div>
   )
 }

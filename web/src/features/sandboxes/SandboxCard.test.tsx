@@ -231,14 +231,14 @@ function mockBase() {
   } as Settings)
   vi.spyOn(api, 'listSandboxes').mockResolvedValue([summary()])
   vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
-  vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
+  const getSandbox = vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
   // Блок томов в «Подробностях» грузится отдельно: здесь он не нужен
   vi.spyOn(api, 'listVolumes').mockReturnValue(new Promise(() => {}))
   const listPorts = vi
     .spyOn(api, 'listSandboxPorts')
     .mockResolvedValue([{ ...PORT }])
   const listRules = vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
-  return { listPorts, listRules }
+  return { listPorts, listRules, getSandbox }
 }
 
 beforeEach(() => {
@@ -510,7 +510,8 @@ describe('SandboxCard — «Обзор» и «Подробности»', () => {
 describe('SandboxCard — порты', () => {
   it('публикует и снимает публикацию, проверяет доступность и копирует адрес', async () => {
     const user = userEvent.setup()
-    const { listPorts } = mockBase()
+    const { listPorts, getSandbox } = mockBase()
+    getSandbox.mockResolvedValue(info({ state: 'running' }))
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -603,6 +604,47 @@ describe('SandboxCard — порты', () => {
     expect(
       await screen.findByText('Публикация порта 4096 снята'),
     ).toBeInTheDocument()
+  })
+
+  it('публикация порта у остановленной песочницы просит подтверждение и запускает её', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const publish = vi
+      .spyOn(api, 'publishPort')
+      .mockResolvedValue([{ ...PORT, inactive: false }])
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await screen.findByText('127.0.0.1:4096')
+
+    await user.type(screen.getByLabelText('Порт песочницы'), '4096')
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Песочница будет запущена',
+    })
+    expect(
+      within(dialog).getByText(
+        'Чтобы опубликовать порт, остановленная песочница будет запущена.',
+      ),
+    ).toBeInTheDocument()
+    expect(publish).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Песочница будет запущена' }),
+    ).not.toBeInTheDocument()
+    expect(publish).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    const again = await screen.findByRole('dialog', {
+      name: 'Песочница будет запущена',
+    })
+    await user.click(
+      within(again).getByRole('button', { name: 'Запустить и опубликовать' }),
+    )
+    await waitFor(() =>
+      expect(publish).toHaveBeenCalledWith('dotnet10', { sandboxPort: 4096 }),
+    )
   })
 
   it('в демо-режиме публикация и снятие недоступны с пояснением', async () => {

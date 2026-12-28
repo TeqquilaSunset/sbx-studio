@@ -379,7 +379,9 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
           // Старые ссылки ?tab=state открывают «Подробности» раскрытыми
           <OverviewTab info={data} openDetails={search.tab === 'state'} />
         ) : null}
-        {activeTab === 'ports' ? <SandboxPortsTab name={name} /> : null}
+        {activeTab === 'ports' ? (
+          <SandboxPortsTab name={name} state={data.state} />
+        ) : null}
         {activeTab === 'network' ? <SandboxRulesPanel sandbox={name} /> : null}
         {activeTab === 'env' ? (
           <SandboxEnvView name={data.name} state={data.state} />
