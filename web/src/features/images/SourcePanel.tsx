@@ -1,20 +1,19 @@
 // Исходник YAML образа: просмотр с номерами строк и правка текста (FR-IMG-06,
-// FR-LIB-07). По проблеме проверки подсвечивается и показывается нужная
-// строка — форма и исходник изображают один документ (FR-IMG-03). Файлы
-// групп остаются только для чтения; ошибка сохранения — карточкой с
-// переходом к строке, конфликт library.file_changed — предложением перечитать.
+// FR-LIB-07). Правка — часть черновика формы: текст, режим правки и ошибки
+// держит родитель (ImageEditor); панель показывает текст, вызывает действия и
+// перечитывает файл при конфликте library.file_changed. По проблеме проверки
+// подсвечивается нужная строка; файлы групп остаются только для чтения.
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
-import { ApiError } from '@/shared/api'
 import type { ErrorBody, SourceFile } from '@/shared/api/contracts'
 import { LoadingState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
 
-import { readFileSource, saveFileSource } from './api'
+import { readFileSource } from './api'
 
 export interface SourcePanelProps {
   /** Относительный путь файла: images/<имя>.yaml */
@@ -26,18 +25,24 @@ export interface SourcePanelProps {
   className?: string
   /** Файл образа можно править текстом (FR-LIB-07); прочие — только чтение */
   editable?: boolean
-  /** Исходник сохранён: родитель перечитывает документ и показывает значения */
-  onSaved?: (source: SourceFile) => void
-}
-
-function unknownErrorBody(error: unknown): ErrorBody {
-  return {
-    code: 'api.unknown',
-    technical: String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
+  /** Текст правки из черновика формы */
+  value?: string
+  /** Идёт правка текста */
+  editing?: boolean
+  /** «Изменить»: начать правку с содержимого файла */
+  onStartEdit?: (content: string) => void
+  /** Текст изменён */
+  onChangeText?: (text: string) => void
+  /** «Отмена»: выйти из правки без сохранения */
+  onCancelEdit?: () => void
+  /** «Сохранить»: сохранить черновик формы (документ и исходник) */
+  onSave?: () => void
+  /** Сохранение идёт */
+  saving?: boolean
+  /** Ошибка сохранения исходника; показывается после попытки сохранить */
+  saveError?: ErrorBody | null
+  /** Файл перечитан после library.file_changed — родитель обновляет черновик */
+  onReload?: (source: SourceFile) => void
 }
 
 export function SourcePanel({
@@ -46,10 +51,17 @@ export function SourcePanel({
   title,
   className,
   editable,
-  onSaved,
+  value = '',
+  editing = false,
+  onStartEdit,
+  onChangeText,
+  onCancelEdit,
+  onSave,
+  saving = false,
+  saveError = null,
+  onReload,
 }: SourcePanelProps) {
   const { t } = useTranslation('images')
-  const queryClient = useQueryClient()
   // Правка текста — только у исходника образа (images/<имя>.yaml)
   const canEdit = editable ?? /^images\/[\w-]+\.yaml$/.test(path)
   const source = useQuery({
@@ -58,13 +70,9 @@ export function SourcePanel({
   })
   const highlightRef = useRef<HTMLDivElement | null>(null)
   const gutterRef = useRef<HTMLDivElement | null>(null)
-
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState('')
-  const [baseHash, setBaseHash] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<ErrorBody | null>(null)
-  const [errorLine, setErrorLine] = useState<number | null>(null)
+  const [selectedErrorLine, setSelectedErrorLine] = useState<number | null>(
+    null,
+  )
 
   // Переход к строке: прокрутка внутри панели
   useEffect(() => {
@@ -73,83 +81,23 @@ export function SourcePanel({
     }
   }, [highlightLine, source.data])
 
+  // Ошибка сохранения сменилась — активная строка ошибки снова первая
+  useEffect(() => {
+    setSelectedErrorLine(null)
+  }, [saveError])
+
   const lines = (source.data?.content ?? '').split('\n')
-  const editLines = text.split('\n')
-
-  const startEdit = () => {
-    const data = source.data
-    if (!data) return
-    setText(data.content)
-    setBaseHash(data.hash)
-    setSaveError(null)
-    setErrorLine(null)
-    setEditing(true)
-  }
-
-  const cancelEdit = () => {
-    setEditing(false)
-    setSaveError(null)
-    setErrorLine(null)
-  }
+  const editLines = value.split('\n')
 
   const reloadSource = async () => {
     const result = await source.refetch()
     if (result.data) {
-      setText(result.data.content)
-      setBaseHash(result.data.hash)
-      setSaveError(null)
-      setErrorLine(null)
-    }
-  }
-
-  const save = async () => {
-    if (saving) return
-    setSaving(true)
-    setSaveError(null)
-    setErrorLine(null)
-    try {
-      const saved = await saveFileSource({ path, content: text, baseHash })
-      const imageMatch = /^images\/([\w-]+)\.yaml$/.exec(path)
-      const imageId = imageMatch?.[1]
-      const invalidations: Array<Promise<void>> = [
-        queryClient.invalidateQueries({
-          queryKey: ['library', 'source', path],
-        }),
-      ]
-      if (imageId !== undefined) {
-        invalidations.push(
-          queryClient.invalidateQueries({
-            queryKey: ['library', 'images', 'image', imageId],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: ['library', 'images', 'list'],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: ['library', 'images', 'states'],
-          }),
-        )
-        queryClient.removeQueries({
-          queryKey: ['library', 'images', imageId, 'validate'],
-        })
-      }
-      await Promise.all(invalidations)
-      setEditing(false)
-      onSaved?.(saved)
-    } catch (error) {
-      const body =
-        error instanceof ApiError ? error.body : unknownErrorBody(error)
-      setSaveError(body)
-      const line = body.details?.find(
-        (detail) => typeof detail.line === 'number',
-      )?.line
-      setErrorLine(typeof line === 'number' ? line : null)
-    } finally {
-      setSaving(false)
+      onReload?.(result.data)
     }
   }
 
   const jumpToErrorLine = (line: number) => {
-    setErrorLine(line)
+    setSelectedErrorLine(line)
     const element = document.getElementById(`src-edit-line-${line}`)
     element?.scrollIntoView({ block: 'center' })
   }
@@ -161,6 +109,10 @@ export function SourcePanel({
         .filter((line): line is number => typeof line === 'number'),
     ),
   ]
+  const errorLine =
+    selectedErrorLine !== null && errorLines.includes(selectedErrorLine)
+      ? selectedErrorLine
+      : (errorLines[0] ?? null)
 
   return (
     <aside
@@ -173,7 +125,11 @@ export function SourcePanel({
       <div className="flex flex-wrap items-center gap-2">
         <p className="m-0 flex-1 text-md font-medium">{title}</p>
         {canEdit && !editing && source.isSuccess ? (
-          <Button variant="secondary" size="sm" onClick={startEdit}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onStartEdit?.(source.data.content)}
+          >
             {t('source.edit')}
           </Button>
         ) : null}
@@ -183,7 +139,7 @@ export function SourcePanel({
               variant="secondary"
               size="sm"
               disabled={saving}
-              onClick={cancelEdit}
+              onClick={() => onCancelEdit?.()}
             >
               {t('source.cancel')}
             </Button>
@@ -191,7 +147,7 @@ export function SourcePanel({
               variant="primary"
               size="sm"
               loading={saving}
-              onClick={() => void save()}
+              onClick={() => onSave?.()}
             >
               {t('source.save')}
             </Button>
@@ -265,8 +221,8 @@ export function SourcePanel({
             className="min-h-60 flex-1 resize-none overflow-auto bg-surface p-1 pl-2 font-mono text-base leading-5 whitespace-pre text-fg outline-none"
             wrap="off"
             spellCheck={false}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+            value={value}
+            onChange={(event) => onChangeText?.(event.target.value)}
             onScroll={(event) => {
               if (gutterRef.current) {
                 gutterRef.current.scrollTop = event.currentTarget.scrollTop
