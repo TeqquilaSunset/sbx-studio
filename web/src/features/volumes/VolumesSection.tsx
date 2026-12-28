@@ -19,7 +19,7 @@ import {
 import type { ErrorBody, Operation, VolumeView } from '@/shared/api/contracts'
 import { isTerminalOperationStatus } from '@/shared/api/operations'
 import { useSystemStatus } from '@/shared/api/queries'
-import { OperationCancelButton } from '@/features/distribution/OperationCancelButton'
+import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { unknownOperationError } from '@/features/distribution/error-body'
 import { OperationProgressView } from '@/features/distribution/OperationProgressView'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'

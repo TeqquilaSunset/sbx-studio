@@ -42,7 +42,7 @@ import {
 
 import { CopyTarDialog } from './CopyTarDialog'
 import { distributionErrorBody, unknownOperationError } from './error-body'
-import { OperationCancelButton } from './OperationCancelButton'
+import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { OperationProgressView } from './OperationProgressView'
 import { PublishDialog, type PublishDraft } from './PublishDialog'
 import {

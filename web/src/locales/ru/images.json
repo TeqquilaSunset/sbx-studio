@@ -109,7 +109,8 @@
     "publishTar": "Опубликовать на GitHub…",
     "tarRemove": "Удалить",
     "demoHint": "Демо-режим: удаление шаблона и действия с таром недоступны.",
-    "tarRemoveTitle": "Удалить тар «{{name}}»?"
+    "tarRemoveTitle": "Удалить тар «{{name}}»?",
+    "operationInterrupted": "Операция прервана"
   },
   "source": {
     "title": "Исходник",

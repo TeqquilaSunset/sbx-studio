@@ -21,7 +21,7 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Notification } from '@/shared/ui/notification'
 
 import { ImportDialog } from './ImportDialog'
-import { OperationCancelButton } from './OperationCancelButton'
+import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { OperationProgressView } from './OperationProgressView'
 import { distributionErrorBody, unknownOperationError } from './error-body'
 import { useDistributionOperation, useImportTemplate } from './use-distribution'

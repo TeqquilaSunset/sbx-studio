@@ -24,6 +24,7 @@ import {
   type PublishDraft,
 } from '@/features/distribution/PublishDialog'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { StatusChip } from '@/features/operations/status'
 import { messageText } from '@/features/shell/message-text'
 import { ErrorState, LoadingState } from '@/features/shell/states'
@@ -452,9 +453,15 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
                       })}
               </Link>
               <StatusChip status={current.status} />
+              <OperationCancelButton operation={current} />
             </div>
             {current.progress ? (
               <OperationProgressView progress={current.progress} />
+            ) : null}
+            {current.status === 'interrupted' ? (
+              <p role="status" className="m-0 text-md text-fg-muted">
+                {t('lifecycle.operationInterrupted')}
+              </p>
             ) : null}
           </div>
         ) : null}

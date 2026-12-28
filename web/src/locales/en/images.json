@@ -107,7 +107,8 @@
     "publishTar": "Publish to GitHub…",
     "tarRemove": "Delete",
     "demoHint": "Demo mode: template removal and tarball actions are unavailable.",
-    "tarRemoveTitle": "Delete tar \"{{name}}\"?"
+    "tarRemoveTitle": "Delete tar \"{{name}}\"?",
+    "operationInterrupted": "Operation interrupted"
   },
   "source": {
     "title": "Source",
