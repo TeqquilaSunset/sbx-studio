@@ -588,6 +588,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/render/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Render Manifest */
+        get: operations["read_render_manifest_api_v1_images__image_id__render_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/render/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Render File */
+        get: operations["read_render_file_api_v1_images__image_id__render_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -5930,6 +5964,20 @@ export interface components {
             account: string | null;
         };
         /**
+         * RenderFile
+         * @description Файл кита в предпросмотре рендера: путь, содержание и признаки обрезки и двоичности.
+         */
+        RenderFile: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Binary */
+            binary: boolean;
+        };
+        /**
          * RepeatBody
          * @description Тело повтора операции: подтверждение имени для удаления песочницы.
          */
@@ -8645,6 +8693,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_render_manifest_api_v1_images__image_id__render_manifest_get: {
+        parameters: {
+            query?: {
+                revision?: "current" | "previous";
+            };
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_render_file_api_v1_images__image_id__render_file_get: {
+        parameters: {
+            query: {
+                path: string;
+                revision?: "current" | "previous";
+            };
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderFile"];
                 };
             };
             /** @description Validation Error */
