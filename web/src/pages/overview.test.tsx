@@ -261,7 +261,7 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
     )
     if (!approvals) throw new Error('no approvals row')
     expect(
-      within(approvals).getByText('Входящие разрешения ожидают решения: 1'),
+      within(approvals).getByText('Ожидают решения: 1'),
     ).toBeInTheDocument()
     expect(within(approvals).queryByText('ожидают: 1')).not.toBeInTheDocument()
     await user.click(within(approvals).getByRole('button', { name: 'Открыть' }))
@@ -744,9 +744,7 @@ describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
     const summary = await screen.findByTestId('health-summary')
     expect(summary).not.toHaveTextContent('политика')
     expect(summary).not.toHaveTextContent('телеметрия')
-    expect(
-      screen.queryByText('Входящие разрешения ожидают решения: 2'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Ожидают решения: 2')).not.toBeInTheDocument()
 
     const alerts = await screen.findByTestId('overview-alerts')
     expect(
@@ -769,9 +767,7 @@ describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
         'политика deny-all',
       ),
     )
-    expect(
-      await screen.findByText('Входящие разрешения ожидают решения: 2'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Ожидают решения: 2')).toBeInTheDocument()
     expect(
       screen.queryByTestId('health-hidden-in-simple'),
     ).not.toBeInTheDocument()

@@ -128,9 +128,7 @@ describe('HealthPanel', () => {
       '[data-check-id="approvals"]',
     )
     if (!row) throw new Error('no approvals row')
-    expect(
-      within(row).getByText('Входящие разрешения ожидают решения: 2'),
-    ).toBeInTheDocument()
+    expect(within(row).getByText('Ожидают решения: 2')).toBeInTheDocument()
     expect(within(row).queryByText('ожидают: 2')).not.toBeInTheDocument()
   })
 
@@ -171,9 +169,7 @@ describe('HealthPanel', () => {
       within(problems).getByRole('button', { name: 'Освободить место' }),
     ).toBeInTheDocument()
     expect(problems.querySelector('[data-check-id="approvals"]')).toBeNull()
-    expect(
-      screen.queryByText('Входящие разрешения ожидают решения: 1'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Ожидают решения: 1')).not.toBeInTheDocument()
 
     await user.click(
       within(hidden).getByRole('button', {

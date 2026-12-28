@@ -147,7 +147,7 @@
   "health.detail.server_password_skipped": "Not part of this version.",
   "health.detail.approvals_none": "none pending",
   "health.detail.approvals_pending": "pending: {{count}}",
-  "health.problem.approvals": "Incoming approvals are waiting: {{count}}",
+  "health.problem.approvals": "Waiting for a decision: {{count}}",
   "health.detail.certificates_none": "no certificates",
   "health.detail.certificates_ok": "valid: {{count}}",
   "health.detail.certificates_expiring": "expiring: {{files}}",
