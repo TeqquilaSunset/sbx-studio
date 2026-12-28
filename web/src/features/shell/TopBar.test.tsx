@@ -1,7 +1,7 @@
 // Тесты верхней строки (6.3, T-3.12.24): путь к экрану «раздел › пункт › хвост»;
 // на страницах верхнего уровня названия нет — заголовок страницы остаётся один.
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -61,6 +61,25 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
     }
   })
 
+  it('заголовок вкладки страниц верхнего уровня — «<Раздел> — sbx-studio»', async () => {
+    const cases = [
+      { path: '/', title: 'Обзор' },
+      { path: '/runs', title: 'Запуски' },
+      { path: '/sandboxes', title: 'Песочницы' },
+      { path: '/library', title: 'Библиотека' },
+      { path: '/images', title: 'Образы' },
+      { path: '/network', title: 'Сеть' },
+    ]
+    for (const { path, title } of cases) {
+      const { view } = renderShell(path)
+      await screen.findByRole('banner')
+      await waitFor(() =>
+        expect(document.title, path).toBe(`${title} — sbx-studio`),
+      )
+      view.unmount()
+    }
+  })
+
   it('/runs/new → «Запуски › Новый профиль»', async () => {
     renderShell('/runs/new')
     const banner = await screen.findByRole('banner')
@@ -73,5 +92,19 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
     renderShell('/operations/abc')
     const banner = await screen.findByRole('banner')
     expect(within(banner).getByText('Операции')).toBeInTheDocument()
+  })
+
+  it('путь к несуществующему объекту его не называет', async () => {
+    renderShell('/sandboxes/no-such-sandbox')
+    const banner = await screen.findByRole('banner')
+    expect(
+      await screen.findByText('Песочница не найдена', undefined, {
+        timeout: 5000,
+      }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(banner).getByText('Песочницы')).toBeInTheDocument(),
+    )
+    expect(within(banner).queryByText(/no-such-sandbox/)).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 // Карточка ошибки операции (T-2.1.13, FR-GEN-03): код выхода, вывод
-// команды, причина и действие из справочника; у нераспознанной ошибки —
-// ссылка на журнал.
+// команды, причина и действие из справочника; ссылка на журнал показывается
+// и при наличии подсказки (T-3.13.106).
 
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -45,9 +45,10 @@ describe('ErrorCard операции (T-2.1.13)', () => {
     expect(
       screen.getByText(/Откройте раздел «Песочницы», нажмите «Обновить»/),
     ).toBeInTheDocument()
+    // Ссылка на журнал видна и при наличии подсказки
     expect(
-      screen.queryByRole('link', { name: 'Открыть журнал операции' }),
-    ).not.toBeInTheDocument()
+      screen.getByRole('link', { name: 'Открыть журнал операции' }),
+    ).toHaveAttribute('href', '#operation-log')
   })
 
   it('у нераспознанной ошибки — действие «Открыть журнал операции» по logLink', async () => {
@@ -64,8 +65,8 @@ describe('ErrorCard операции (T-2.1.13)', () => {
       />,
     )
 
+    expect(screen.getByText('Ошибка')).toBeInTheDocument()
     expect(screen.getByText('Код выхода: 1')).toBeInTheDocument()
-    expect(screen.getByText('Что сделать')).toBeInTheDocument()
     const link = screen.getByRole('link', {
       name: 'Открыть журнал операции',
     })
@@ -92,7 +93,7 @@ describe('ErrorCard операции (T-2.1.13)', () => {
     expect(onClick).toHaveBeenCalledOnce()
   })
 
-  it('у известной причины ссылка на журнал не показывается', () => {
+  it('у известной причины ссылка на журнал показывается вместе с подсказкой', () => {
     render(
       <ErrorCard
         error={{
@@ -105,7 +106,7 @@ describe('ErrorCard операции (T-2.1.13)', () => {
     )
 
     expect(
-      screen.queryByRole('link', { name: 'Открыть журнал операции' }),
-    ).not.toBeInTheDocument()
+      screen.getByRole('link', { name: 'Открыть журнал операции' }),
+    ).toHaveAttribute('href', '#operation-log')
   })
 })

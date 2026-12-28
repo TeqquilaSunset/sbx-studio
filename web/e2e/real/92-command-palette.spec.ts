@@ -22,8 +22,8 @@ const ACTIONS = [
   },
   {
     key: 'cmdCreateImage',
-    path: /\/images$/,
-    heading: 'navImages',
+    path: /\/images\/new$/,
+    heading: 'wizardTitle',
   },
   {
     key: 'cmdBuildImage',

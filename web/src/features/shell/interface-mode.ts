@@ -16,6 +16,7 @@ export const SIMPLE_MODE_ITEMS: ReadonlySet<string> = new Set([
   'sandboxes',
   'dist-stores',
   'diagnostics-doctor',
+  'diagnostics-operations',
   'diagnostics-logs',
   'settings-app',
   'settings-sbx',
@@ -35,10 +36,11 @@ const HIDDEN_PREFIXES: readonly string[] = [
 ]
 
 /** Действия палитры команд (ключевые сценарии), которые остаются
- *  в упрощённом режиме: запуск профиля и удаление песочницы */
+ *  в упрощённом режиме: запуск профиля, удаление песочницы и журнал операций */
 export const SIMPLE_MODE_ACTIONS: ReadonlySet<string> = new Set([
   'action:launch-profile',
   'action:delete-sandbox',
+  'action:operations-log',
 ])
 
 /** Шаги мастера первого запуска, которых в упрощённом режиме нет:

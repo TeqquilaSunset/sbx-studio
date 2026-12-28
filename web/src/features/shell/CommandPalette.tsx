@@ -96,7 +96,7 @@ export function CommandPalette() {
     <>
       <div
         className="sbx-palette-backdrop"
-        onClick={() => close(false)}
+        onClick={() => close(true)}
         aria-hidden="true"
       />
       <div

@@ -8,11 +8,11 @@ import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, queryKeys, restoreSessionFromHash } from '@/shared/api'
 import { useOperations, useSession } from '@/shared/api/queries'
 import { useOnboarding } from '@/features/onboarding/use-onboarding'
 import type { Operation } from '@/shared/api/contracts'
 import { useTheme } from '@/shared/lib/theme-context'
+import { isDesktopApp } from '@/shared/desktop'
 
 import { commandRegistry } from './commands'
 import { navItems, navLeaves } from './nav'
@@ -86,32 +86,39 @@ export function AppShell() {
     }
   }, [location.pathname, navigate, onboarding.data])
 
-  // Вход по билету из адреса: обменять фрагмент и перепроверить сессию.
-  // Инвалидации мало: стартовая проверка сеанса могла быть в полёте, когда
-  // билет обменялся, — её ответ (401 ещё без cookie) перезатёр бы кеш.
-  // Поэтому полёт отменяется, при успехе обмена сеанс ставится в кеш напрямую.
-  useEffect(() => {
-    void restoreSessionFromHash(api).then((exchanged) => {
-      void queryClient.cancelQueries({ queryKey: queryKeys.auth }).then(() => {
-        if (exchanged) {
-          queryClient.setQueryData(queryKeys.auth, { authorized: true })
-        }
-        return queryClient.invalidateQueries({ queryKey: queryKeys.auth })
-      })
-    })
-  }, [queryClient])
+  // Обмен билета входа из адреса выполняется до монтирования каркаса
+  // (SessionGate в app/root.tsx, T-3.13.106)
 
-  // Ctrl+K / Cmd+K открывает и закрывает палитру
+  // Ctrl+K / Cmd+K открывает и закрывает палитру (кроме безкаркасных экранов
+  // и фокуса во встроенном терминале); F5 в окне приложения обновляет данные
+  // текущего экрана, в браузере не перехватывается (T-3.13.106)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'F5') {
+        if (!isDesktopApp()) return
+        event.preventDefault()
+        void queryClient.invalidateQueries()
+        return
+      }
+      if (frameless) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        const target =
+          event.target instanceof Element
+            ? event.target
+            : document.activeElement
+        if (
+          target instanceof Element &&
+          target.closest('[data-testid="sandbox-terminal"]') !== null
+        ) {
+          return
+        }
         event.preventDefault()
         setPaletteOpen(!paletteOpen)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [paletteOpen, setPaletteOpen])
+  }, [frameless, paletteOpen, setPaletteOpen, queryClient])
 
   // Свежие данные для источников команд — через ссылки, чтобы реестр
   // перерегистрировался только при смене языка
@@ -187,7 +194,7 @@ export function AppShell() {
           groupKey: 'shell:commands.groupActions',
           label: t('commands.createImage'),
           run: () => {
-            void navigate({ to: '/images' })
+            void navigate({ to: '/images/new' })
           },
         },
         {
@@ -212,6 +219,14 @@ export function AppShell() {
           label: t('commands.deleteSandbox'),
           run: () => {
             void navigate({ to: '/sandboxes' })
+          },
+        },
+        {
+          id: 'action:operations-log',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.operationsLog'),
+          run: () => {
+            void navigate({ to: '/operations' })
           },
         },
       ]

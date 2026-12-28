@@ -91,7 +91,7 @@ describe('sectionTrail (T-3.12.24)', () => {
   })
 
   it('«Тома» — пункт группы «Интеграции»', () => {
-    expect(sectionTrail('/environment/volumes')).toEqual({
+    expect(sectionTrail('/integrations/volumes')).toEqual({
       ownerKey: 'nav.integrations',
       leafKey: 'nav.volumes',
       tailKey: null,

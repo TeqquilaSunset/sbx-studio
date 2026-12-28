@@ -280,10 +280,9 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(
       screen.queryByRole('tab', { name: 'Провайдер' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'К списку' })).toHaveAttribute(
-      'href',
-      '/sandboxes',
-    )
+    expect(
+      screen.getByRole('link', { name: 'К списку песочниц' }),
+    ).toHaveAttribute('href', '/sandboxes')
 
     // Обзор показывает поля карточки, но не переменные окружения
     expect(await screen.findByText(TEMPLATE.reference)).toBeInTheDocument()

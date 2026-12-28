@@ -430,7 +430,7 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
       navLeaves()
         .filter((leaf) => leaf.id.startsWith('diagnostics'))
         .map((leaf) => leaf.path),
-    ).toEqual(['/diagnostics', '/diagnostics/logs'])
+    ).toEqual(['/diagnostics', '/operations', '/diagnostics/logs'])
   })
 
   it('100 тысяч строк: в DOM только видимое окно, фильтр меняет показанный счётчик', async () => {

@@ -1,7 +1,8 @@
 // Тесты панели операций (6.3): без операций на всю панель одно пустое
 // состояние, подписи «Завершённые» нет.
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
@@ -36,6 +37,11 @@ function renderPanel() {
     routeTree: rootRoute.addChildren([
       createRoute({
         getParentRoute: () => rootRoute,
+        path: '/operations',
+        component: () => <h1>Операции</h1>,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
         path: '/operations/$id',
         component: () => null,
       }),
@@ -43,6 +49,7 @@ function renderPanel() {
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
+  return router
 }
 
 afterEach(() => {
@@ -107,5 +114,19 @@ describe('OperationsPanel', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Повторить' }),
     ).toBeInTheDocument()
+  })
+
+  it('«Все операции» ведёт в журнал операций и закрывает панель', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listOperations').mockResolvedValue([])
+    const router = renderPanel()
+
+    const dialog = await screen.findByRole('dialog', { name: 'Операции' })
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Все операции' }),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/operations'),
+    )
   })
 })

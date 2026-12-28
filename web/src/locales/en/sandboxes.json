@@ -112,7 +112,7 @@
     "failedItem": "{{name}}: {{reason}}"
   },
   "card": {
-    "back": "Back to list",
+    "back": "Back to sandboxes",
     "title": "Sandbox: {{name}}",
     "loading": "Reading the sandbox…",
     "notFound": "Sandbox not found",

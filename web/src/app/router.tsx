@@ -2,6 +2,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  redirect,
   type RouterHistory,
 } from '@tanstack/react-router'
 
@@ -41,6 +42,7 @@ import { SkillsPage } from '@/pages/skills'
 import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
+import { PageNotFoundState, RenderErrorState } from '@/features/shell/states'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import {
   parseOperationStatusFilter,
@@ -77,7 +79,7 @@ function buildRouteTree() {
     component: SbxSettingsPage,
   })
 
-  // Витрина компонентов дизайн-системы (T-1.7.2)
+  // Витрина компонентов дизайн-системы (T-1.7.2) — только в разработке
   const galleryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/gallery',
@@ -278,10 +280,19 @@ function buildRouteTree() {
     component: SkillsPage,
   })
 
-  // Тома (SC-29, пакет 3.7): постоянные тома песочниц
+  // Тома (SC-29, пакет 3.7): постоянные тома песочниц; канонический адрес —
+  // /integrations/volumes, старый адрес перенаправляет (T-3.13.106)
+  const integrationsVolumesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/integrations/volumes',
+    component: VolumesPage,
+  })
   const environmentVolumesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/environment/volumes',
+    beforeLoad: () => {
+      throw redirect({ to: '/integrations/volumes', replace: true })
+    },
     component: VolumesPage,
   })
 
@@ -360,11 +371,11 @@ function buildRouteTree() {
     component: OnboardingPage,
   })
 
-  return rootRoute.addChildren([
+  const children = [
     overviewRoute,
     settingsRoute,
     sbxSettingsRoute,
-    galleryRoute,
+    ...(import.meta.env.DEV ? [galleryRoute] : []),
     operationsRoute,
     operationDetailRoute,
     networkRoute,
@@ -386,6 +397,7 @@ function buildRouteTree() {
     environmentProviderEditRoute,
     environmentCertificatesRoute,
     environmentSkillsRoute,
+    integrationsVolumesRoute,
     environmentVolumesRoute,
     integrationsMcpRoute,
     sandboxesRoute,
@@ -394,7 +406,8 @@ function buildRouteTree() {
     daemonLogRoute,
     loginRoute,
     onboardingRoute,
-  ])
+  ]
+  return rootRoute.addChildren(children)
 }
 
 /** Свой экземпляр маршрутизатора; тесты передают историю в памяти.
@@ -404,6 +417,11 @@ export function createAppRouter(history?: RouterHistory) {
   return createRouter({
     routeTree: buildRouteTree(),
     history,
+    // Граница ошибок отрисовки: любая страница при исключении показывает
+    // карточку с повтором и ссылкой на журнал операций (P2-31)
+    defaultErrorComponent: RenderErrorState,
+    // Неизвестный адрес — локализованный экран «Страница не найдена» (P2-32)
+    defaultNotFoundComponent: PageNotFoundState,
     scrollToTopSelectors: [() => document.getElementById('sbx-main')],
   })
 }

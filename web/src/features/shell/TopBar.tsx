@@ -20,6 +20,7 @@ import { useAnyDirtyForm } from './form-state'
 import { navItemsForMode, useSimpleInterface } from './interface-mode'
 import { navItems, sectionTrail } from './nav'
 import { useShellUi } from './shell-ui-state'
+import { useTrailSuppressed } from './trail-state'
 
 export function TopBar() {
   const { t, i18n } = useTranslation('shell')
@@ -43,7 +44,14 @@ export function TopBar() {
   const trail = sectionTrail(pathname, navModeItems)
   const owner = trail.ownerKey === null ? null : t(trail.ownerKey)
   const leaf = trail.leafKey === null ? null : t(trail.leafKey)
-  const tail = trail.tailKey === null ? trail.tail : t(trail.tailKey)
+  // Хвост пути несуществующего объекта не называется (T-3.13.106)
+  const trailSuppressed = useTrailSuppressed(pathname)
+  const tail =
+    trail.tailKey === null
+      ? trailSuppressed
+        ? null
+        : trail.tail
+      : t(trail.tailKey)
   // Страница верхнего уровня без вложенного адреса названия не показывает:
   // заголовок страницы остаётся один. Исключение — журнал операций
   const topLevel =
@@ -60,16 +68,19 @@ export function TopBar() {
     if (tail !== null) parts.push(tail)
   }
   const trailText = parts.join(' › ')
+  // Заголовок вкладки: у страницы верхнего уровня — имя раздела из меню,
+  // у остальных — путь экрана (D-40, T-3.13.106)
+  const titleText = topLevel ? (leaf ?? '') : trailText
 
   // Заголовок вкладки браузера / окна приложения: «●» — есть несохранённые
-  // изменения, путь экрана — тот же, что в верхней строке
+  // изменения, раздел и путь экрана — «● <Раздел> — sbx-studio»
   useEffect(() => {
-    const path = trailText === '' ? '' : `${trailText} — `
+    const path = titleText === '' ? '' : `${titleText} — `
     document.title = `${anyDirty ? '● ' : ''}${path}${t('app.title')}`
     return () => {
       document.title = t('app.title')
     }
-  }, [anyDirty, trailText, t])
+  }, [anyDirty, titleText, t])
 
   const running = (operations.data ?? []).filter(
     (item) => item.status === 'running' || item.status === 'cancelling',

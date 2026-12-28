@@ -1,5 +1,5 @@
-// Реестр разделов — информационная архитектура 6.2. Пути разделов без
-// готовых экранов ведут на заглушку «Экран в разработке».
+// Реестр разделов — информационная архитектура 6.2: пункты меню, путь к
+// экрану в верхней строке и подсветка активного раздела.
 
 import {
   Archive,
@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Library,
+  ListChecks,
   Network,
   Play,
   Plug,
@@ -125,6 +126,13 @@ export const navItems: NavItem[] = [
         path: '/diagnostics',
         icon: HeartPulse,
       },
+      // Журнал операций — самостоятельный раздел (FR-OPS-01, T-3.13.12)
+      {
+        id: 'diagnostics-operations',
+        labelKey: 'nav.operations',
+        path: '/operations',
+        icon: ListChecks,
+      },
       {
         id: 'diagnostics-logs',
         labelKey: 'nav.diagnosticsLogs',
@@ -147,7 +155,7 @@ export const navItems: NavItem[] = [
       {
         id: 'int-volumes',
         labelKey: 'nav.volumes',
-        path: '/environment/volumes',
+        path: '/integrations/volumes',
         icon: Cylinder,
       },
     ],
@@ -267,7 +275,7 @@ export interface SectionTrail {
 }
 
 /** Известные подэкраны: часть адреса за путём пункта — ключ словаря,
- *  а не сегмент адреса (маршрут /images/new появится позже) */
+ *  а не сегмент адреса */
 const KNOWN_TAILS: Readonly<Record<string, string>> = {
   '/runs/new': 'nav.runNew',
   '/environment/providers/new': 'nav.providerNew',
@@ -340,6 +348,5 @@ export function activeNavId(
   pathname: string,
   items: readonly NavItem[] = navItems,
 ): string | null {
-  if (pathname.startsWith('/operations')) return null
   return longestPrefixLeaf(pathname, items)?.id ?? null
 }

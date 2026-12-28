@@ -258,6 +258,13 @@ function buildFailedLog(startedAt: string): LogLine[] {
 const at = (startIso: string, ms: number) =>
   iso(new Date(new Date(startIso).getTime() + ms))
 
+// Заголовки шагов вне рендера: у проверки библиотеки и её отчёта свои коды
+const STEP_TITLES: Readonly<Record<string, string>> = {
+  kit: 'step.kit',
+  check: 'step.check',
+  report: 'step.report',
+}
+
 const renderStep = (
   id: string,
   status: OperationStep['status'],
@@ -266,7 +273,7 @@ const renderStep = (
   finishedMs: number | null,
 ): OperationStep => ({
   id,
-  title: { code: id === 'kit' ? 'step.kit' : `step.render.${id}` },
+  title: { code: STEP_TITLES[id] ?? `step.render.${id}` },
   status,
   detail: {},
   startedAt: startIso === '' ? null : at(startIso, offsetMs),

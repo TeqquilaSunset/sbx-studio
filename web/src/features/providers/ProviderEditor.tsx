@@ -25,7 +25,11 @@ import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { listNetworkGroups } from '@/features/network/api'
 import { checkHostService } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
-import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  ErrorState,
+  LoadingState,
+  NotFoundState,
+} from '@/features/shell/states'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import { Button } from '@/shared/ui/button'
@@ -123,18 +127,15 @@ export function ProviderEditor({
       (error.status === 404 || error.body.code === 'provider.not_found')
     if (notFound) {
       return (
-        <div className="flex flex-col gap-3">
-          <BackLink />
-          <EmptyState
-            title={t('editor.notFound')}
-            hint={t('editor.notFoundHint', { name })}
-            action={
-              <Button asChild variant="secondary">
-                <Link to="/environment/providers">{t('editor.toList')}</Link>
-              </Button>
-            }
-          />
-        </div>
+        <NotFoundState
+          title={t('editor.notFound')}
+          hint={t('editor.notFoundHint', { name })}
+          action={
+            <Button asChild variant="secondary">
+              <Link to="/environment/providers">{t('editor.toList')}</Link>
+            </Button>
+          }
+        />
       )
     }
     return (
@@ -1360,8 +1361,6 @@ function ProviderForm({
         ) : null}
 
         <FormActionBar
-          onBack={() => void navigate({ to: '/environment/providers' })}
-          backAria={t('editor.backAria')}
           submitLabel={t('editor.save')}
           onSubmit={() => void submit()}
           disabled={!draft.dirty}
