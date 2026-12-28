@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import zipfile
@@ -79,6 +80,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
 #: Фиксированное время файлов в zip кита — воспроизводимый архив (T-3.5.3).
 KIT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+_logger = logging.getLogger(__name__)
 
 
 class KitPublisher(Protocol):
@@ -379,17 +382,38 @@ class DistributionService:
                 continue
             try:
                 tar_path.unlink()
-                checksum_path_for(tar_path).unlink(missing_ok=True)
-                passport_path_for(tar_path).unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
             except OSError as error:
+                if tar_path.exists():
+                    results.append(
+                        TarRemoveResult(
+                            name=name,
+                            removed=False,
+                            error=ErrorBody(
+                                code="tar.failed",
+                                params={"name": name, "reason": str(error)},
+                                technical=f"cannot remove tar {name}: {error}",
+                            ),
+                        )
+                    )
+                    continue
+            for sidecar in (checksum_path_for(tar_path), passport_path_for(tar_path)):
+                try:
+                    sidecar.unlink(missing_ok=True)
+                except OSError as error:
+                    _logger.warning(
+                        "cannot remove tar sidecar %s: %s", sidecar.name, type(error).__name__
+                    )
+            if tar_path.exists():
                 results.append(
                     TarRemoveResult(
                         name=name,
                         removed=False,
                         error=ErrorBody(
                             code="tar.failed",
-                            params={"name": name, "reason": str(error)},
-                            technical=f"cannot remove tar {name}: {error}",
+                            params={"name": name, "reason": "tar file is still present"},
+                            technical=f"cannot remove tar {name}: file is still present",
                         ),
                     )
                 )
