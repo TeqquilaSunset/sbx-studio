@@ -25,6 +25,7 @@ import { navItemsForMode, useSimpleInterface } from './interface-mode'
 import { navHasDirtyForms } from './dirty-forms'
 import { useFormStates, type FormState } from './form-state'
 import { activeNavId, navItems, type NavItem } from './nav'
+import { readStorage, writeStorage } from './storage'
 
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
 /** Свёрнутые группы развёрнутого меню (JSON-массив id); записи нет — все свёрнуты */
@@ -39,7 +40,7 @@ function allGroupIds(): string[] {
 }
 
 function readClosedGroups(): Set<string> {
-  const raw = window.localStorage.getItem(CLOSED_GROUPS_KEY)
+  const raw = readStorage(CLOSED_GROUPS_KEY)
   if (raw === null) return new Set(allGroupIds())
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -55,7 +56,7 @@ function readClosedGroups(): Set<string> {
 }
 
 function saveClosedGroups(closed: ReadonlySet<string>): void {
-  window.localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify([...closed]))
+  writeStorage(CLOSED_GROUPS_KEY, JSON.stringify([...closed]))
 }
 
 /** Строка пункта с просветом и поле до края окна — прикидка, поместится ли
@@ -227,7 +228,7 @@ export function SidebarNav() {
   const { t } = useTranslation('shell')
   const states = useFormStates()
   const [collapsed, setCollapsed] = useState(
-    () => window.localStorage.getItem(COLLAPSE_KEY) === 'true',
+    () => readStorage(COLLAPSE_KEY) === 'true',
   )
   const [closedGroups, setClosedGroups] = useState(readClosedGroups)
   const pathname = useRouterState({
@@ -283,7 +284,7 @@ export function SidebarNav() {
   }
 
   useEffect(() => {
-    window.localStorage.setItem(COLLAPSE_KEY, String(collapsed))
+    writeStorage(COLLAPSE_KEY, String(collapsed))
   }, [collapsed])
 
   useEffect(() => {

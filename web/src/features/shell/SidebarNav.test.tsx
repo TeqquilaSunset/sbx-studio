@@ -322,6 +322,18 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('при запрете локального хранения меню рисуется по умолчанию', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage denied')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage denied')
+    })
+    const { nav } = await renderAt('/')
+    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('значки всех пунктов меню различны', () => {
     const icons = new Set<string>()
     let count = 0

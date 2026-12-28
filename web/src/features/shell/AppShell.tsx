@@ -13,6 +13,7 @@ import { useOperations, useSession } from '@/shared/api/queries'
 import { useOnboarding } from '@/features/onboarding/use-onboarding'
 import type { Operation } from '@/shared/api/contracts'
 import { useTheme } from '@/shared/lib/theme-context'
+import { isDesktopApp } from '@/shared/desktop'
 
 import { commandRegistry } from './commands'
 import { navItems, navLeaves } from './nav'
@@ -101,17 +102,36 @@ export function AppShell() {
     })
   }, [queryClient])
 
-  // Ctrl+K / Cmd+K открывает и закрывает палитру
+  // Ctrl+K / Cmd+K открывает и закрывает палитру (кроме безкаркасных экранов
+  // и фокуса во встроенном терминале); F5 в окне приложения обновляет данные
+  // текущего экрана, в браузере не перехватывается (T-3.13.106)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'F5') {
+        if (!isDesktopApp()) return
+        event.preventDefault()
+        void queryClient.invalidateQueries()
+        return
+      }
+      if (frameless) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        const target =
+          event.target instanceof Element
+            ? event.target
+            : document.activeElement
+        if (
+          target instanceof Element &&
+          target.closest('[data-testid="sandbox-terminal"]') !== null
+        ) {
+          return
+        }
         event.preventDefault()
         setPaletteOpen(!paletteOpen)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [paletteOpen, setPaletteOpen])
+  }, [frameless, paletteOpen, setPaletteOpen, queryClient])
 
   // Свежие данные для источников команд — через ссылки, чтобы реестр
   // перерегистрировался только при смене языка

@@ -2,6 +2,7 @@
 
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -36,6 +37,7 @@ afterEach(async () => {
   window.localStorage.clear()
   delete document.documentElement.dataset.theme
   delete document.documentElement.dataset.accent
+  delete window.sbxDesktop
 })
 
 describe('AppShell (каркас)', () => {
@@ -241,6 +243,100 @@ describe('AppShell (каркас)', () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(router.state.location.pathname).toBe('/images'))
   }, 20_000)
+
+  it('Ctrl+K не перехватывается на безкаркасном экране и во встроенном терминале', async () => {
+    renderShell('/onboarding')
+    await screen.findByRole('heading', { name: 'Мастер первого запуска' })
+    const framelessEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(framelessEvent)
+    expect(framelessEvent.defaultPrevented).toBe(false)
+    expect(
+      screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+    ).toBeNull()
+
+    cleanup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+    const terminal = document.createElement('div')
+    terminal.dataset.testid = 'sandbox-terminal'
+    const textarea = document.createElement('textarea')
+    terminal.appendChild(textarea)
+    document.body.appendChild(terminal)
+    textarea.focus()
+    const terminalEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    textarea.dispatchEvent(terminalEvent)
+    expect(terminalEvent.defaultPrevented).toBe(false)
+    expect(
+      screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+    ).toBeNull()
+    terminal.remove()
+  })
+
+  it('F5 в браузере не перехватывается, в окне приложения обновляет данные', async () => {
+    const statusSpy = vi.spyOn(api, 'systemStatus')
+    renderShell('/')
+    await screen.findByRole('navigation')
+    await waitFor(() => expect(statusSpy).toHaveBeenCalled())
+    const before = statusSpy.mock.calls.length
+
+    const browserEvent = new KeyboardEvent('keydown', {
+      key: 'F5',
+      bubbles: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(browserEvent)
+    expect(browserEvent.defaultPrevented).toBe(false)
+    expect(statusSpy.mock.calls.length).toBe(before)
+
+    Object.defineProperty(window, 'sbxDesktop', {
+      value: {
+        version: '0.2.0',
+        platform: 'win32',
+        electronVersion: '45.7.0',
+      },
+      configurable: true,
+    })
+    const appEvent = new KeyboardEvent('keydown', {
+      key: 'F5',
+      bubbles: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(appEvent)
+    expect(appEvent.defaultPrevented).toBe(true)
+    await waitFor(() =>
+      expect(statusSpy.mock.calls.length).toBeGreaterThan(before),
+    )
+  })
+
+  it('палитра возвращает фокус при закрытии кликом мимо', async () => {
+    const user = userEvent.setup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+    const trigger = screen.getByTestId('palette-toggle')
+
+    await user.click(trigger)
+    await screen.findByRole('dialog', { name: 'Открыть палитру команд' })
+    const backdrop = document.querySelector('.sbx-palette-backdrop')
+    expect(backdrop).not.toBeNull()
+    fireEvent.click(backdrop as Element)
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+      ).toBeNull(),
+    )
+    expect(trigger).toHaveFocus()
+  })
 
   it('раздел «Хранилища» показывает готовый экран вместо заглушки', async () => {
     renderShell('/distribution/stores')
