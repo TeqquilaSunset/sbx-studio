@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -721,9 +722,17 @@ async def test_publish_oci_prepares_tar_passport_uploads_verifies_and_records(
     published = client.publish_calls[0]
     assert published["image"] == "opencode"
     assert published["version"] == "0.1.0"
-    assert published["tar_path"].is_file()
-    tar_bytes = published["tar_path"].read_bytes()
+    local_tar = root / ".studio" / "dist" / "opencode-0.1.0.tar"
+    assert local_tar.is_file()
+    tar_bytes = local_tar.read_bytes()
     assert tar_bytes == b"tar-payload"
+    local_sum = root / ".studio" / "dist" / "opencode-0.1.0.tar.sha256"
+    assert local_sum.read_text(encoding="utf-8") == (
+        f"{hashlib.sha256(tar_bytes).hexdigest()}  {local_tar.name}\n"
+    )
+    local_passport = root / ".studio" / "dist" / "opencode-0.1.0.txt"
+    assert local_passport.is_file()
+    assert not list((root / ".studio" / "dist").glob("*.tmp.*"))
     passport = cast(ReleasePassport, published["passport"])
     assert passport.image == "opencode"
     assert passport.version == "0.1.0"
@@ -930,9 +939,17 @@ async def test_publish_upload_error_and_verify_mismatch(tmp_path: Path) -> None:
     assert second_final.error.params == {
         "expected": client.publish_digest,
         "actual": client.manifest_digest,
+        "stage": "verify",
+        "tagSent": True,
     }
     verify = next(step for step in second_final.steps if step.id == "verify")
     assert verify.status is StepStatus.FAILED
+    published_tar = root / ".studio" / "dist" / "opencode-0.1.0.tar"
+    assert published_tar.is_file()
+    published_bytes = published_tar.read_bytes()
+    assert hashlib.sha256(published_bytes).hexdigest() in (
+        root / ".studio" / "dist" / "opencode-0.1.0.tar.sha256"
+    ).read_text(encoding="utf-8")
 
 
 # --- импорт -------------------------------------------------------------------
@@ -1311,6 +1328,165 @@ async def test_store_ca_file_passed_to_client_and_missing_ca_is_coded(tmp_path: 
     assert error.body.code == "store.ca_missing"
     assert error.body.params == {"name": "corp-ca"}
     assert error.body.hints == ["store.hint.check_ca"]
+
+
+async def test_publish_upload_failure_keeps_previous_local_files(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_error = CodeError(
+        ErrorBody(code="store.transfer_failed", technical="upload failed")
+    )
+    ops, engine, _library, _pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+    dist = root / ".studio" / "dist"
+    dist.mkdir(parents=True)
+    old_tar = dist / "opencode-0.1.0.tar"
+    old_sum = dist / "opencode-0.1.0.tar.sha256"
+    old_passport = dist / "opencode-0.1.0.txt"
+    old_tar.write_bytes(b"old-tar")
+    old_sum.write_text("old-checksum\n", encoding="utf-8")
+    old_passport.write_text("old-passport", encoding="utf-8")
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert old_tar.read_bytes() == b"old-tar"
+    assert old_sum.read_text(encoding="utf-8") == "old-checksum\n"
+    assert old_passport.read_text(encoding="utf-8") == "old-passport"
+    assert not list(dist.glob("*.tmp.*"))
+
+
+async def test_publish_verify_failure_keeps_published_tar_and_reports_stage(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_digest = "sha256:" + "d" * 64
+    client.publish_size = 42
+    client.manifest_digest = "sha256:" + "e" * 64
+    ops, engine, _library, pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.digest_mismatch"
+    assert final.error.params["stage"] == "verify"
+    assert final.error.params["tagSent"] is True
+    assert pubs.list_records() == []
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8") == (
+        f"{digest}  {tar_path.name}\n"
+    )
+    passport = json.loads((dist / "opencode-0.1.0.txt").read_text(encoding="utf-8"))
+    assert passport["sha256"] == digest
+    assert passport["size"] == len(b"tar-payload")
+    assert passport["tar"] == tar_path.name
+    assert "was sent to store" in engine.logs.read_text(operation.id)
+    assert not list(dist.glob("*.tmp.*"))
+
+
+async def test_publish_record_failure_keeps_files_and_repeat_with_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_digest = "sha256:" + "d" * 64
+    client.publish_size = 42
+    ops, engine, library, pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+    original_record = pubs.record
+    attempts = {"count": 0}
+
+    def failing_record(publication: Publication) -> None:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("disk full")
+        original_record(publication)
+
+    monkeypatch.setattr(pubs, "record", failing_record)
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.transfer_failed"
+    assert final.error.params == {
+        "operation": "record",
+        "stage": "record",
+        "tagSent": True,
+    }
+    assert "recording the publication failed" in engine.logs.read_text(operation.id)
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8") == (
+        f"{digest}  {tar_path.name}\n"
+    )
+    assert pubs.list_records() == []
+
+    retry = await ops.submit_publish("corp", "opencode", replace=True, confirmed_tag="0.1.0")
+    retry_final = await _wait(engine, retry.id)
+
+    assert retry_final.status is OperationStatus.SUCCEEDED
+    records = pubs.list_records(library_id=library.current().id)
+    assert len(records) == 1
+    assert records[0].digest == client.publish_digest
+
+
+async def test_publish_manifest_sent_failure_commits_local_files(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_error = CodeError(
+        ErrorBody(
+            code="store.digest_mismatch",
+            params={
+                "expected": "sha256:" + "d" * 64,
+                "actual": "sha256:" + "e" * 64,
+                "manifestSent": True,
+            },
+            technical="manifest digest mismatch after upload",
+        )
+    )
+    ops, engine, _library, _pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.digest_mismatch"
+    assert final.error.params["stage"] == "verify"
+    assert final.error.params["tagSent"] is True
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert digest in (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8")
+    assert "was sent to store" in engine.logs.read_text(operation.id)
 
 
 __all__ = ["Factory", "FakeFileStore", "FakeOciStore"]

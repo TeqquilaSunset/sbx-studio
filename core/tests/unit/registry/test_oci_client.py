@@ -580,6 +580,7 @@ async def test_publish_manifest_digest_mismatch(tmp_path: Path) -> None:
     assert code_of(error.value) == "store.digest_mismatch"
     assert error.value.body.params["expected"] == image.manifest_digest
     assert error.value.body.params["actual"] == registry.manifest_digest_override
+    assert error.value.body.params["manifestSent"] is True
 
 
 async def test_publish_verifies_local_blob_before_sending(tmp_path: Path) -> None:

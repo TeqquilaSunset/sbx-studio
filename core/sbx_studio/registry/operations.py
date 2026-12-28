@@ -62,7 +62,13 @@ from sbx_studio.distribution.operations import (
     save_sandbox_to_tar,
     verify_template_loaded,
 )
-from sbx_studio.distribution.passport import file_sha256
+from sbx_studio.distribution.passport import (
+    checksum_path_for,
+    file_sha256,
+    passport_path_for,
+    write_checksum,
+    write_passport,
+)
 from sbx_studio.launch.operations import template_for_image_present
 from sbx_studio.library.models import (
     IMAGE_NAME_PATTERN,
@@ -74,6 +80,7 @@ from sbx_studio.library.models import (
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.credentials import CredentialStore, registry_password_key
@@ -768,11 +775,15 @@ async def run_publish(
     sbx = service._require_sbx()
     dist_dir = bound.root / ".studio" / "dist"
     tar_path = dist_dir / f"{image}-{version}.tar"
-    tar_preexisted = await asyncio.to_thread(tar_path.is_file)
-    work_temp: Path | None = None
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    token = uuid4().hex[:8]
+    temp_tar = dist_dir / f"{image}-{version}.{token}.tmp.tar"
+    temp_checksum = dist_dir / f"{image}-{version}.{token}.tmp.sha256"
+    temp_passport = dist_dir / f"{image}-{version}.{token}.tmp.txt"
+    temps = (temp_tar, temp_checksum, temp_passport)
     size = 0
     digest = ""
-    succeeded = False
     try:
         async with service._client_ctx(ctx, bound, model, store_id) as client:
             ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.RUNNING)
@@ -795,8 +806,6 @@ async def run_publish(
                         )
                     )
                 await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
-                temp_tar = dist_dir / f"{image}-{version}.{uuid4().hex[:8]}.tmp.tar"
-                work_temp = temp_tar
                 sandbox = export_sandbox_name(image, ctx.op_id)
                 await save_sandbox_to_tar(
                     ctx,
@@ -813,16 +822,15 @@ async def run_publish(
                 hashing_seconds = round(time.monotonic() - hashing_started, 1)
                 try:
                     size = await asyncio.to_thread(lambda: temp_tar.stat().st_size)
-                    await asyncio.to_thread(os.replace, temp_tar, tar_path)
+                    await asyncio.to_thread(write_checksum, temp_checksum, digest, tar_path.name)
                 except OSError as error:
                     raise CodeError(
                         ErrorBody(
                             code="store.transfer_failed",
                             params={"operation": "prepare"},
-                            technical=f"cannot store release tar: {type(error).__name__}",
+                            technical=f"cannot store release files: {type(error).__name__}",
                         )
                     ) from error
-                work_temp = None
                 await ctx.log(f"sha256 {digest[:12]}… in {hashing_seconds} s ({size} bytes)")
                 ctx.step(
                     "prepare",
@@ -861,9 +869,26 @@ async def run_publish(
                     size=size,
                     sha256=digest,
                 )
+                tar_passport = _tar_passport_for(
+                    passport,
+                    template=template_ref,
+                    tar_name=tar_path.name,
+                )
+                await asyncio.to_thread(
+                    write_passport, temp_passport, tar_passport, scrubber=service._scrubber
+                )
             except CodeError:
                 ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.FAILED)
                 raise
+            except OSError as error:
+                ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.transfer_failed",
+                        params={"operation": "passport"},
+                        technical=f"cannot store release passport: {type(error).__name__}",
+                    )
+                ) from error
             ctx.step(
                 "passport",
                 _title(_PUBLISH_STEPS["passport"]),
@@ -884,7 +909,7 @@ async def run_publish(
                         raise _tag_exists(image, version)
                 if model.kind == "oci":
                     oci_result = await client.publish(
-                        tar_path,
+                        temp_tar,
                         image,
                         version,
                         progress=service._oci_progress(ctx),
@@ -898,7 +923,7 @@ async def run_publish(
                     file_result = await client.publish(
                         image,
                         version,
-                        tar_path,
+                        temp_tar,
                         manifest_json_for_passport(passport),
                         progress=service._file_progress(ctx),
                         is_cancelled=ctx.cancel.is_set,
@@ -907,11 +932,40 @@ async def run_publish(
                     reference = str(file_result.url)
                     digest_value = str(file_result.sha256)
                     size_value = int(file_result.size)
+                await _commit_published_files(
+                    temp_tar,
+                    temp_checksum,
+                    temp_passport,
+                    tar_path,
+                    checksum_path,
+                    passport_path,
+                )
             except asyncio.CancelledError:
                 raise
             except CodeError as error:
                 if _is_cancel_error(error, ctx):
                     raise
+                if error.body.params.get("manifestSent") is True:
+                    ctx.step(
+                        "upload",
+                        _title(_PUBLISH_STEPS["upload"]),
+                        StepStatus.FAILED,
+                        detail={"stage": "verify", "tagSent": True},
+                    )
+                    await ctx.log(
+                        f"tag {image}:{version} was sent to store {store_id}, "
+                        f"but publication failed: {error.body.code}",
+                        level=LogLevel.ERROR,
+                    )
+                    await _commit_published_files(
+                        temp_tar,
+                        temp_checksum,
+                        temp_passport,
+                        tar_path,
+                        checksum_path,
+                        passport_path,
+                    )
+                    raise _publish_stage_error(error, "verify") from error
                 ctx.step("upload", _title(_PUBLISH_STEPS["upload"]), StepStatus.FAILED)
                 raise
             ctx.step(
@@ -927,9 +981,19 @@ async def run_publish(
                 await _verify_published(client, model, image, version, digest_value, size_value)
             except asyncio.CancelledError:
                 raise
-            except CodeError:
-                ctx.step("verify", _title(_PUBLISH_STEPS["verify"]), StepStatus.FAILED)
-                raise
+            except CodeError as error:
+                ctx.step(
+                    "verify",
+                    _title(_PUBLISH_STEPS["verify"]),
+                    StepStatus.FAILED,
+                    detail={"stage": "verify", "tagSent": True},
+                )
+                await ctx.log(
+                    f"tag {image}:{version} was sent to store {store_id}, "
+                    f"but verification failed: {error.body.code}",
+                    level=LogLevel.ERROR,
+                )
+                raise _publish_stage_error(error, "verify") from error
             ctx.step(
                 "verify",
                 _title(_PUBLISH_STEPS["verify"]),
@@ -953,11 +1017,21 @@ async def run_publish(
             try:
                 await asyncio.to_thread(service._publications.record, publication)
             except OSError as error:
-                ctx.step("record", _title(_PUBLISH_STEPS["record"]), StepStatus.FAILED)
+                ctx.step(
+                    "record",
+                    _title(_PUBLISH_STEPS["record"]),
+                    StepStatus.FAILED,
+                    detail={"stage": "record", "tagSent": True},
+                )
+                await ctx.log(
+                    f"tag {image}:{version} was sent to store {store_id}, "
+                    f"but recording the publication failed: {type(error).__name__}",
+                    level=LogLevel.ERROR,
+                )
                 raise CodeError(
                     ErrorBody(
                         code="store.transfer_failed",
-                        params={"operation": "record"},
+                        params={"operation": "record", "stage": "record", "tagSent": True},
                         technical=f"publication record failed: {type(error).__name__}",
                     )
                 ) from error
@@ -968,14 +1042,10 @@ async def run_publish(
                 detail={"reference": reference, "digest": digest_value},
             )
             await ctx.log(f"published {image}:{version} to store {store_id}: {reference}")
-            succeeded = True
     finally:
-        if work_temp is not None:
+        for temp_path in temps:
             with contextlib.suppress(OSError):
-                await asyncio.to_thread(work_temp.unlink, missing_ok=True)
-        if not succeeded and not tar_preexisted:
-            with contextlib.suppress(OSError):
-                await asyncio.to_thread(tar_path.unlink, missing_ok=True)
+                await asyncio.to_thread(temp_path.unlink, missing_ok=True)
 
 
 async def run_publish_kit(
@@ -1312,6 +1382,77 @@ async def run_fetch(
 
 
 # --- проверка публикации и импорта ------------------------------------------
+
+
+def _tar_passport_for(
+    passport: ReleasePassport,
+    *,
+    template: str,
+    tar_name: str,
+) -> TarPassport:
+    """Локальный паспорт тара раздачи по паспорту выпуска (5.9.1)."""
+    return TarPassport(
+        schema=passport.schema,
+        image=passport.image,
+        version=passport.version,
+        title=passport.title,
+        agent_kind=passport.agent_kind,
+        agent_release=passport.agent_release,
+        server_port=passport.server_port,
+        network_allow=list(passport.network_allow),
+        env=list(passport.env),
+        provider=passport.provider,
+        certificates=list(passport.certificates),
+        sbx_version=passport.sbx_version,
+        library_schema=passport.library_schema if passport.library_schema is not None else 1,
+        created_at=utcnow(),
+        size=passport.size if passport.size is not None else 0,
+        sha256=passport.sha256 if passport.sha256 is not None else "",
+        template=template,
+        tar=tar_name,
+    )
+
+
+async def _commit_published_files(
+    temp_tar: Path,
+    temp_checksum: Path,
+    temp_passport: Path,
+    tar_path: Path,
+    checksum_path: Path,
+    passport_path: Path,
+) -> None:
+    """Заменяет локальные тар, сумму и паспорт вместе после успешной отправки."""
+    try:
+        await asyncio.to_thread(os.replace, temp_checksum, checksum_path)
+        await asyncio.to_thread(os.replace, temp_passport, passport_path)
+        await asyncio.to_thread(os.replace, temp_tar, tar_path)
+    except OSError as error:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "publish", "tagSent": True},
+                technical=f"cannot store release files: {type(error).__name__}",
+            )
+        ) from error
+
+
+def _publish_stage_error(error: CodeError, stage: str) -> CodeError:
+    """Добавляет к ошибке после отправки тега стадию и признак `tagSent`."""
+    body = error.body
+    params = dict(body.params)
+    params["stage"] = stage
+    params["tagSent"] = True
+    params.pop("manifestSent", None)
+    return CodeError(
+        ErrorBody(
+            code=body.code,
+            params=params,
+            technical=body.technical,
+            details=list(body.details),
+            hints=list(body.hints),
+            output=body.output,
+        )
+    )
 
 
 async def _verify_published(

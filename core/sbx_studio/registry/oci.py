@@ -1684,7 +1684,11 @@ class OciRegistryClient:
                     raise CodeError(
                         ErrorBody(
                             code="store.digest_mismatch",
-                            params={"expected": manifest_digest, "actual": declared},
+                            params={
+                                "expected": manifest_digest,
+                                "actual": declared,
+                                "manifestSent": True,
+                            },
                             technical=self._scrub("manifest digest mismatch after upload"),
                         )
                     )
