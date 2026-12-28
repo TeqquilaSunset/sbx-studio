@@ -185,27 +185,35 @@ export function SelectionCell({
 }: SelectionCellProps) {
   return (
     <td className={cn('sbx-select-cell', className)}>
-      <input
-        type="checkbox"
-        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        readOnly
-        title={disabledReason}
-        onClick={(event) => {
-          // Состояние меняет только хук: управляемый флажок React возвращает
-          // к значению checked после события (preventDefault сломал бы это)
-          onToggle({ shift: event.shiftKey })
-        }}
-        onKeyDown={(event) => {
-          // Shift+Space с клавиатуры — тот же диапазон от якоря, что Shift-клик
-          if (event.key === ' ' && event.shiftKey) {
-            event.preventDefault()
-            onToggle({ shift: true })
-          }
-        }}
-      />
+      {/* Прозрачное поле вокруг флажка: зона нажатия 24×24 при размере 16 */}
+      <label
+        className={cn(
+          'flex size-6 items-center justify-center',
+          disabled ? 'cursor-default' : 'cursor-pointer',
+        )}
+      >
+        <input
+          type="checkbox"
+          className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
+          aria-label={label}
+          checked={checked}
+          disabled={disabled}
+          readOnly
+          title={disabledReason}
+          onClick={(event) => {
+            // Состояние меняет только хук: управляемый флажок React возвращает
+            // к значению checked после события (preventDefault сломал бы это)
+            onToggle({ shift: event.shiftKey })
+          }}
+          onKeyDown={(event) => {
+            // Shift+Space с клавиатуры — тот же диапазон от якоря, что Shift-клик
+            if (event.key === ' ' && event.shiftKey) {
+              event.preventDefault()
+              onToggle({ shift: true })
+            }
+          }}
+        />
+      </label>
     </td>
   )
 }

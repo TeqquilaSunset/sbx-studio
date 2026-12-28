@@ -21,15 +21,18 @@ export function Checkbox({ label, className, inputProps }: CheckboxProps) {
         className,
       )}
     >
-      <input
-        type="checkbox"
-        className={cn(
-          'size-4 flex-none cursor-pointer accent-accent-solid',
-          inputProps?.disabled &&
-            'cursor-default accent-fg-subtle disabled:opacity-50',
-        )}
-        {...inputProps}
-      />
+      {/* Прозрачное поле вокруг флажка: зона нажатия 24×24 при размере 16 */}
+      <span className="-mx-1 flex size-6 flex-none items-center justify-center">
+        <input
+          type="checkbox"
+          className={cn(
+            'size-4 flex-none cursor-pointer accent-accent-solid',
+            inputProps?.disabled &&
+              'cursor-default accent-fg-subtle disabled:opacity-50',
+          )}
+          {...inputProps}
+        />
+      </span>
       <span>{label}</span>
     </label>
   )
