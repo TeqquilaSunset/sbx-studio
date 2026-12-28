@@ -435,7 +435,7 @@ async def _caught_async(action: Any) -> CodeError:
 
 
 async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Path) -> None:
-    """401 без учётных данных — failed-шаг с объяснением, но операция успешна."""
+    """401 без учётных данных — успешный шаг с признаком authRequired, операция успешна."""
     client = FakeOciStore()
     client.check_result = [
         StepResult(name="dns", status=OciStepStatus.OK, code="store.step.dns_ok"),
@@ -471,7 +471,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
     assert [step.status for step in final.steps] == [
         StepStatus.SUCCEEDED,
         StepStatus.SUCCEEDED,
-        StepStatus.FAILED,
+        StepStatus.SUCCEEDED,
         StepStatus.SKIPPED,
     ]
     auth = final.steps[2]
@@ -479,6 +479,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
         "status": "requires_auth",
         "code": "store.step.auth_required",
         "hint": "store.hint.add_credentials",
+        "authRequired": True,
     }
     assert final.steps[3].detail == {"status": "skipped", "code": "store.step.skipped"}
     assert client.closed is True

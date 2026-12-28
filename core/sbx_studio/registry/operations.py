@@ -159,7 +159,8 @@ _KIT_DESCRIPTOR_NAME = "kit.yaml"
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
-    "requires_auth": StepStatus.FAILED,
+    # «Требует входа» — не сбой: путь до хранилища исправен, нужны учётные данные.
+    "requires_auth": StepStatus.SUCCEEDED,
     "failed": StepStatus.FAILED,
 }
 
@@ -1553,6 +1554,9 @@ def _check_detail(step: _CheckStep) -> Params:
         detail["params"] = step.params
     if step.hint is not None:
         detail["hint"] = step.hint
+    if step.status == "requires_auth":
+        # Шаг успешен, но интерфейс показывает его предупреждением: не хватает входа.
+        detail["authRequired"] = True
     return detail
 
 

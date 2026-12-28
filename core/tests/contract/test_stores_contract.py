@@ -623,10 +623,11 @@ def test_check_catalog_preview_and_publications_routes(
         assert [step.status.value for step in final.steps] == [
             "succeeded",
             "succeeded",
-            "failed",
+            "succeeded",
             "skipped",
         ]
         assert final.steps[2].detail["code"] == "store.step.auth_required"
+        assert final.steps[2].detail["authRequired"] is True
 
         catalog = h.http.get(f"{PREFIX}/stores/corp/catalog")
         assert catalog.status_code == 200
