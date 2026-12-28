@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -369,6 +370,54 @@ async def test_cancel_ignoring_handler_is_cut_off_after_grace(
 
     assert finished.status is OperationStatus.INTERRUPTED
     assert elapsed < 5.0  # отмена любой операции — не дольше 5 секунд
+
+
+async def test_swallowing_handler_is_interrupted_within_cancel_budget(
+    bus: EventBus, tmp_path: Path
+) -> None:
+    """Обработчик, глотающий CancelledError, снимается не позже cancel_grace + 0.5 с."""
+    from sbx_studio.ops.history import OperationHistory
+    from sbx_studio.ops.logs import OperationLogs
+    from sbx_studio.shared.scrubber import SecretScrubber
+
+    grace = 1.0
+    engine = OperationEngine(
+        bus,
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=grace,
+    )
+    release = asyncio.Event()
+    tasks: list[asyncio.Task[None]] = []
+
+    async def swallowing(ctx: OperationContext) -> None:
+        ctx.step("sleep", Localized(code="op.step.sleep"))
+        current = asyncio.current_task()
+        if current is not None:
+            tasks.append(current)
+        while not release.is_set():
+            try:
+                await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                continue
+
+    op = engine.submit(swallowing, type="image.render", title=RENDER_TITLE)
+    await _wait_for(lambda: op.status is OperationStatus.RUNNING)
+    started = time.monotonic()
+    assert engine.cancel(op.id) is not None
+    while op.status is OperationStatus.CANCELLING:
+        if time.monotonic() - started > grace + 5.0:
+            break
+        await asyncio.sleep(0.01)
+    elapsed = time.monotonic() - started
+    release.set()
+    for task in tasks:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    assert op.status is OperationStatus.INTERRUPTED
+    assert elapsed <= grace + 0.5
 
 
 async def test_handler_finishing_after_cancel_gives_interrupted(

@@ -332,14 +332,23 @@ class OperationEngine:
         return runtime.op
 
     async def _watch(self, runtime: _Runtime) -> None:
-        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01)."""
+        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01).
+
+        Общий бюджет отмены — не больше `cancel_grace`: первая фаза отводит 0,8
+        срока, после ``task.cancel()`` — остаток (0,2 срока, не меньше 0,5 с при
+        сроке от 1 с), чтобы отмена не длилась две полные фазы.
+        """
         task = runtime.task
         if task is None:  # pragma: no cover — наблюдатель ставится только при работающей задаче
             return
-        _, pending = await asyncio.wait({task}, timeout=self._cancel_grace)
+        first_phase = self._cancel_grace * 0.8
+        second_phase = self._cancel_grace * 0.2
+        if self._cancel_grace >= 1.0:
+            second_phase = max(second_phase, 0.5)
+        _, pending = await asyncio.wait({task}, timeout=first_phase)
         if pending:
             task.cancel()
-            _, stuck = await asyncio.wait({task}, timeout=self._cancel_grace)
+            _, stuck = await asyncio.wait({task}, timeout=second_phase)
             if stuck:
                 # Обработчик проглотил CancelledError и продолжает: завершаем операцию
                 # независимо от задачи, иначе она навсегда `cancelling` (NFR-REL-01).
