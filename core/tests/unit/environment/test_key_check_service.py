@@ -39,6 +39,8 @@ class StubClient:
         self.infos: dict[str, SandboxInfo] = {}
         self.custom: list[CustomSecretInfo] = []
         self.probe_calls: list[dict[str, Any]] = []
+        self.inspect_calls: list[str] = []
+        self.list_secrets_calls: list[str | None] = []
         self.probe_result: SandboxProbeResult = SandboxProbeResult(
             exit_code=0, http_code=200, body=None
         )
@@ -49,6 +51,7 @@ class StubClient:
 
     def inspect(self, name: str, *, on_output: Any = None) -> SandboxInfo:
         del on_output
+        self.inspect_calls.append(name)
         info = self.infos.get(name)
         if info is None:
             raise SbxError(
@@ -61,7 +64,8 @@ class StubClient:
         return info.model_copy(deep=True)
 
     def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
-        del sandbox, on_output
+        del on_output
+        self.list_secrets_calls.append(sandbox)
         return SecretsList(custom_secrets=[item.model_copy(deep=True) for item in self.custom])
 
     def sandbox_key_probe(
@@ -206,6 +210,55 @@ def test_env_target_from_secret_list(tmp_path: Path) -> None:
     assert plain.header == "Authorization: Bearer"
 
 
+def test_env_target_respects_secret_scope(tmp_path: Path) -> None:
+    """Ключ чужой песочницы не подменяет область: только своя песочница или global."""
+    client = StubClient()
+    client.add_sandbox("demo")
+    client.add_sandbox("other")
+    client.custom.append(
+        CustomSecretInfo(
+            scope="other",
+            targets=["other.example.com"],
+            env="API_KEY",
+            placeholder="ph",
+            value="(stored)",
+        )
+    )
+    service, _engine, _lib = _setup(tmp_path, client)
+
+    with pytest.raises(CodeError) as caught:
+        service.resolve_target("demo", env="API_KEY")
+    assert caught.value.body.code == "secret.not_found_in_scope"
+    assert caught.value.body.params == {"env": "API_KEY", "sandbox": "demo"}
+    assert client.probe_calls == []
+
+    client.custom.append(
+        CustomSecretInfo(
+            scope="global",
+            targets=["global.example.com"],
+            env="API_KEY",
+            placeholder="ph-global",
+            value="(stored)",
+        )
+    )
+    global_target = service.resolve_target("demo", env="API_KEY")
+    assert global_target.url == "https://global.example.com/"
+    assert global_target.header == "Authorization: Bearer"
+
+    client.custom.append(
+        CustomSecretInfo(
+            scope="demo",
+            targets=["demo.example.com"],
+            env="API_KEY",
+            placeholder="ph-demo",
+            value="(stored)",
+        )
+    )
+    scoped_target = service.resolve_target("demo", env="API_KEY")
+    assert scoped_target.url == "https://demo.example.com/"
+    assert service.resolve_target("other", env="API_KEY").url == "https://other.example.com/"
+
+
 def test_target_required_ambiguous_and_not_found(tmp_path: Path) -> None:
     client = StubClient()
     client.add_sandbox("demo")
@@ -226,6 +279,15 @@ def test_target_required_ambiguous_and_not_found(tmp_path: Path) -> None:
 def test_sandbox_must_be_found_and_running(tmp_path: Path) -> None:
     client = StubClient()
     client.add_sandbox("stopped-one", state="stopped")
+    client.custom.append(
+        CustomSecretInfo(
+            scope="global",
+            targets=["api.example.com"],
+            env="API_KEY",
+            placeholder="ph",
+            value="(stored)",
+        )
+    )
     service, _engine, _lib = _setup(tmp_path, client)
 
     with pytest.raises(CodeError) as missing:
@@ -236,6 +298,17 @@ def test_sandbox_must_be_found_and_running(tmp_path: Path) -> None:
         service.resolve_target("stopped-one", service="openai")
     assert stopped.value.body.code == "secret.sandbox_not_running"
     assert stopped.value.body.params == {"name": "stopped-one", "state": "stopped"}
+    assert stopped.value.body.hints == ["sandbox.hint.start_first"]
+    assert client.probe_calls == []
+
+    # Проверка по переменной тоже не читает список ключей и не будит песочницу.
+    before = len(client.list_secrets_calls)
+    with pytest.raises(CodeError) as stopped_env:
+        service.resolve_target("stopped-one", env="API_KEY")
+    assert stopped_env.value.body.code == "secret.sandbox_not_running"
+    assert stopped_env.value.body.hints == ["sandbox.hint.start_first"]
+    assert len(client.list_secrets_calls) == before
+    assert client.probe_calls == []
 
 
 def test_without_client_answers_no_sbx(tmp_path: Path) -> None:
@@ -314,6 +387,57 @@ async def test_check_cli_failure_fails_operation(tmp_path: Path) -> None:
     assert done.status is OperationStatus.FAILED
     assert done.error is not None and done.error.code == "secret.check_failed"
     assert done.steps[1].status is StepStatus.FAILED
+
+
+async def test_check_cli_failure_keeps_output_exit_code_and_hints(tmp_path: Path) -> None:
+    """Сбой пробы сохраняет вывод CLI (через сокрытие), код выхода, причину и подсказку."""
+    secret_value = "sk-check-MARKER-1234567890"
+    client = StubClient()
+    client.add_sandbox("demo")
+    service, engine, _lib = _setup(tmp_path, client)
+    assert engine.scrubber.register(secret_value)
+    client.probe_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["exec", "demo", "--", "sh", "-c", "curl"], "exitCode": 125},
+        "exec failed",
+        raw=f"error: daemon unavailable: {secret_value}\n",
+        exit_code=125,
+    )
+
+    target = service.resolve_target("demo", service="openai")
+    op = service.submit_check("demo", target)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "secret.check_failed"
+    assert done.error.output == "error: daemon unavailable: ***\n"
+    assert done.error.params["exitCode"] == 125
+    assert done.error.hints == ["cli.daemon_unavailable.action"]
+    assert [issue.code for issue in done.error.details] == ["cli.daemon_unavailable.cause"]
+    assert done.steps[1].status is StepStatus.FAILED
+    log_text = "\n".join(line.text for line in engine.logs.read(op.id).lines)
+    assert secret_value not in log_text
+    assert secret_value not in done.model_dump_json()
+
+
+async def test_check_operation_does_not_probe_stopped_sandbox(tmp_path: Path) -> None:
+    """Песочница остановилась после подачи — операция не будит её запросом."""
+    client = StubClient()
+    client.add_sandbox("demo")
+    service, engine, _lib = _setup(tmp_path, client)
+    target = service.resolve_target("demo", service="openai")
+    client.infos["demo"] = SandboxInfo(id="id-demo", name="demo", state="stopped")
+
+    op = service.submit_check("demo", target)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None and done.error.code == "secret.sandbox_not_running"
+    assert done.error.params == {"name": "demo", "state": "stopped"}
+    assert done.error.hints == ["sandbox.hint.start_first"]
+    assert done.steps[0].status is StepStatus.FAILED
+    assert client.probe_calls == []
 
 
 async def test_check_probe_receives_names_not_values(tmp_path: Path) -> None:

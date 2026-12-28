@@ -129,6 +129,43 @@ def _files_with_marker(root: Path, marker: str) -> list[Path]:
     ]
 
 
+def _closure_holds(handler: object, marker: str, *, skip: object | None = None) -> bool:
+    """Ищет маркер в замыкании обработчика, не обходя саму службу и функции."""
+    seen: set[int] = set()
+
+    def scan(obj: object) -> bool:
+        if obj is skip or id(obj) in seen:
+            return False
+        seen.add(id(obj))
+        if isinstance(obj, str):
+            return marker in obj
+        if isinstance(obj, (bytes, bytearray)):
+            return marker.encode() in obj
+        if isinstance(obj, dict):
+            return any(scan(key) or scan(value) for key, value in obj.items())
+        if isinstance(obj, (list, tuple, set, frozenset)):
+            return any(scan(item) for item in obj)
+        if obj is None or isinstance(obj, (bool, int, float)) or callable(obj):
+            return False
+        if isinstance(obj, type):
+            return False
+        for slot in getattr(type(obj), "__slots__", ()):
+            if hasattr(obj, slot) and scan(getattr(obj, slot)):
+                return True
+        if hasattr(obj, "__dict__"):
+            return any(scan(value) for value in vars(obj).values())
+        return False
+
+    for cell in getattr(handler, "__closure__", None) or ():
+        try:
+            content = cell.cell_contents
+        except ValueError:
+            continue
+        if scan(content):
+            return True
+    return False
+
+
 async def test_import_env_writes_values_and_counts(tmp_path: Path) -> None:
     service, stub, engine = _service(tmp_path)
 
@@ -279,6 +316,33 @@ async def test_import_file_writes_selected_entries_and_hides_values(tmp_path: Pa
         assert marker not in done.model_dump_json()
         for line in engine.logs.read(op.id).lines:
             assert marker not in line.text
+    assert _files_with_marker(tmp_path, "first-secret-value") == []
+
+
+async def test_import_env_handler_does_not_carry_values(tmp_path: Path) -> None:
+    service, _stub, engine = _service(tmp_path)
+
+    op = await service.submit_import_env(items=[("openai", "OPENAI_API_KEY")])
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert done.params is None
+    assert MARKER_ENV not in done.model_dump_json()
+    assert _closure_holds(engine._ops[op.id].handler, MARKER_ENV, skip=service) is False
+
+
+async def test_import_file_content_is_released_from_handler(tmp_path: Path) -> None:
+    """После операции замыкание обработчика не держит содержимое файла со значениями."""
+    service, _stub, engine = _service(tmp_path)
+
+    op = await service.submit_import_file(content=FILE_CONTENT, entries=[0, 1, 2])
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert done.params is None
+    for marker in ("first-secret-value", "second-secret-value", "third-secret-value"):
+        assert marker not in done.model_dump_json()
+        assert _closure_holds(engine._ops[op.id].handler, marker, skip=service) is False
     assert _files_with_marker(tmp_path, "first-secret-value") == []
 
 
