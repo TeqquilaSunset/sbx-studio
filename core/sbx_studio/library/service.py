@@ -58,6 +58,7 @@ from sbx_studio.library.yaml_io import (
     load_file,
     merge_map,
     new_map,
+    replace_values,
     save_document,
     save_history,
     to_plain,
@@ -503,6 +504,67 @@ class Library:
             # событие `library.changed` об изменении — одно (10.7.5).
             self.watcher.snapshot()
             return document
+
+    def copy_document(
+        self,
+        kind: str,
+        source: LibraryDocument,
+        new_name: str,
+        changes: dict[str, Any] | None = None,
+    ) -> tuple[LibraryDocument, bool]:
+        """Копия документа под новым именем с сохранением исходника (10.7.4).
+
+        Если исходник проходит обратный круг, пишется его узел с заменой только
+        перечисленных ключей — комментарии и форматирование сохраняются. Иначе
+        документ собирается из модели прежним путём. Возвращает документ и
+        признак «исходник сохранён».
+        """
+        _check_model_kind(kind)
+        relative = _relative_path(kind, new_name)
+        data = source.document_json()
+        if changes:
+            data.update(changes)
+        with self._lock:
+            source_path = self._contained_path(source.relative)
+            raw: bytes | None = None
+            try:
+                raw = source_path.read_bytes()
+            except OSError:
+                raw = None
+            preserved = (
+                raw is not None
+                and content_hash(raw) == source.hash
+                and dump_bytes(source.node, source.formatting) == raw
+            )
+            if not preserved:
+                document = self.write_document(kind, new_name, data, None)
+                return document, False
+            path = self._contained_path(relative)
+            if path.is_file():
+                raise CodeError(
+                    _error_body(
+                        "library.file_changed",
+                        {"file": str(relative)},
+                        technical=f"target document already exists: {relative}",
+                    )
+                )
+            if changes:
+                replace_values(source.node, changes)
+            issues = validate_document(kind, new_name, source.node)
+            if issues:
+                raise CodeError(
+                    _error_body(
+                        "library.validation_failed",
+                        {"file": str(relative)},
+                        details=list(issues),
+                    )
+                )
+            warnings = validate_document_warnings(kind, new_name, source.node)
+            save_document(self.root, relative, source.node, source.formatting)
+            document = self.read_document(kind, new_name)
+            document.warnings = list(warnings)
+            self.watcher.snapshot()
+            return document, True
 
     def delete_document(self, kind: str, name: str) -> None:
         """Удаляет файл документа; предыдущая версия остаётся в истории (10.7.4)."""

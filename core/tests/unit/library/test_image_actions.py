@@ -330,6 +330,45 @@ def test_duplicate_copies_document_without_build_directory(harness: Harness) -> 
     assert same_title.model.title == "Demo"
 
 
+def test_duplicate_preserves_source_comments_and_changes_title(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", "Копия")
+
+    copied = (harness.root / "images" / "copy.yaml").read_text(encoding="utf-8")
+    assert "# Образ с агентом OpenCode" in copied
+    assert 'title: "Копия"' in copied
+    assert 'title: "OpenCode"' not in copied
+    assert (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8") == original
+    assert saved.model.title == "Копия"
+    assert saved.warnings == []
+
+
+def test_duplicate_without_title_keeps_source_bytes(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", None)
+
+    assert (harness.root / "images" / "copy.yaml").read_text(encoding="utf-8") == original
+    assert saved.model.title == "OpenCode"
+    assert saved.warnings == []
+
+
+def test_duplicate_outside_round_trip_warns_comments_lost(harness: Harness) -> None:
+    path = harness.root / "images" / "opencode.yaml"
+    text = path.read_text(encoding="utf-8")
+    outside = text.replace('version: "0.1.0"', 'version: "0.1.0"\ninstructions: null')
+    path.write_text(outside, "utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", None)
+
+    assert (harness.root / "images" / "copy.yaml").is_file()
+    assert saved.model.title == "OpenCode"
+    assert [issue.code for issue in saved.warnings] == ["library.comments_lost"]
+    assert saved.warnings[0].params == {"name": "copy"}
+    assert "instructions" not in (harness.root / "images" / "copy.yaml").read_text("utf-8")
+
+
 def test_duplicate_errors(harness: Harness) -> None:
     with pytest.raises(CodeError) as caught:
         harness.actions.duplicate("ghost", "copy", None)
@@ -363,6 +402,33 @@ def test_rename_moves_file_directory_and_calls_adapters(harness: Harness) -> Non
     ) == "# kit\n"
     assert harness.profile_calls == [("demo", "renamed")]
     assert harness.tar_calls == [("demo", "renamed")]
+
+
+def test_rename_preserves_source_comments(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.rename("opencode", "renamed")
+
+    renamed = (harness.root / "images" / "renamed.yaml").read_text(encoding="utf-8")
+    assert "# Образ с агентом OpenCode" in renamed
+    assert renamed == original
+    assert not (harness.root / "images" / "opencode.yaml").exists()
+    assert saved.model.title == "OpenCode"
+    assert saved.warnings == []
+
+
+def test_rename_outside_round_trip_warns_comments_lost(harness: Harness) -> None:
+    path = harness.root / "images" / "opencode.yaml"
+    text = path.read_text(encoding="utf-8")
+    outside = text.replace('version: "0.1.0"', 'version: "0.1.0"\ninstructions: null')
+    path.write_text(outside, "utf-8")
+
+    saved = harness.actions.rename("opencode", "renamed")
+
+    assert (harness.root / "images" / "renamed.yaml").is_file()
+    assert not (harness.root / "images" / "opencode.yaml").exists()
+    assert [issue.code for issue in saved.warnings] == ["library.comments_lost"]
+    assert saved.warnings[0].params == {"name": "renamed"}
 
 
 def test_rename_rolls_back_on_failure(harness: Harness) -> None:

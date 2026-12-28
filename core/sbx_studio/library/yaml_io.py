@@ -308,6 +308,22 @@ def merge_map(node: CommentedMap, data: dict[str, Any]) -> None:
         node[key] = _keep_style(existing, _new_value(value))
 
 
+def replace_values(node: CommentedMap, data: dict[str, Any]) -> None:
+    """Заменяет значения перечисленных ключей верхнего уровня, сохраняя стиль кавычек.
+
+    В отличие от `merge_map`, остальные ключи и их порядок не трогаются: нужен
+    для копии документа, где меняется только несколько полей (10.7.4).
+    """
+    for key, value in data.items():
+        existing = node.get(key)
+        if value is None:
+            node.pop(key, None)
+            continue
+        if to_plain(existing) == to_plain(value):
+            continue
+        node[key] = _keep_style(existing, _new_value(value))
+
+
 def to_plain(value: object) -> object:
     """Приводит узел ruamel к обычным dict/list/str для сравнения и передачи в модели."""
     if isinstance(value, dict):

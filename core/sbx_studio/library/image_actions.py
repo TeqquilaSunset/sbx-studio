@@ -26,7 +26,7 @@ from sbx_studio.library.service import Library, LibraryDocument, LibraryService
 from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.render.sources import SourceInputs
 from sbx_studio.shared.models import CamelModel, format_utc
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 
 _logger = logging.getLogger(__name__)
 
@@ -169,28 +169,34 @@ class ImageActions:
     # --- дублирование, переименование, удаление -----------------------------
 
     def duplicate(self, image_id: str, new_id: str, title: str | None = None) -> LibraryDocument:
-        """Копия документа образа под новым именем; каталог сборки не копируется."""
-        library = self._library.current()
-        source = _require_image(library, image_id)
-        _validate_new_id(new_id)
-        _ensure_free(library, new_id)
-        data = source.document_json()
-        if title is not None:
-            data["title"] = title
-        return library.write_document("image", new_id, data, None)
+        """Копия документа образа под новым именем; каталог сборки не копируется.
 
-    def rename(self, image_id: str, new_id: str) -> LibraryDocument:
-        """Переименование образа: документ, каталог сборки, тары и ссылки профилей.
-
-        Любой сбой после записи нового документа откатывает сделанное и даёт
-        `image.rename_failed` (T-3.9.3).
+        Исходник копируется кругом с заменой только указанных полей; если он
+        вне круга — пересборкой из модели с предупреждением `library.comments_lost`.
         """
         library = self._library.current()
         source = _require_image(library, image_id)
         _validate_new_id(new_id)
         _ensure_free(library, new_id)
-        data = source.document_json()
-        library.write_document("image", new_id, data, None)
+        changes = {"title": title} if title is not None else None
+        saved, preserved = library.copy_document("image", source, new_id, changes)
+        if not preserved:
+            _log_comments_lost(image_id, new_id)
+            saved.warnings.append(_comments_lost_warning(new_id))
+        return saved
+
+    def rename(self, image_id: str, new_id: str) -> LibraryDocument:
+        """Переименование образа: документ, каталог сборки, тары и ссылки профилей.
+
+        Любой сбой после записи нового документа откатывает сделанное и даёт
+        `image.rename_failed` (T-3.9.3). Исходник сохраняется кругом; если он вне
+        круга — пересборкой из модели с предупреждением `library.comments_lost`.
+        """
+        library = self._library.current()
+        source = _require_image(library, image_id)
+        _validate_new_id(new_id)
+        _ensure_free(library, new_id)
+        _saved, preserved = library.copy_document("image", source, new_id)
 
         images_dir = library.root / ".studio" / IMAGES_DIRNAME
         old_dir = images_dir / image_id
@@ -229,7 +235,11 @@ class ImageActions:
                     technical=f"{type(error).__name__}: {error}",
                 )
             ) from error
-        return library.read_document("image", new_id)
+        document = library.read_document("image", new_id)
+        if not preserved:
+            _log_comments_lost(image_id, new_id)
+            document.warnings.append(_comments_lost_warning(new_id))
+        return document
 
     def delete(self, image_id: str) -> None:
         """Удаление образа: отказ при ссылках профилей или песочниц."""
@@ -323,6 +333,23 @@ def _require_image(library: Library, image_id: str) -> LibraryDocument:
         return library.read_document("image", image_id)
     except (CodeError, FileNotFoundError, OSError) as error:
         raise _image_not_found(image_id) from error
+
+
+def _comments_lost_warning(new_id: str) -> Issue:
+    """Предупреждение: исходник не прошёл круг, комментарии не сохранены."""
+    return Issue(
+        file=f"images/{new_id}.yaml",
+        code="library.comments_lost",
+        params={"name": new_id},
+    )
+
+
+def _log_comments_lost(image_id: str, new_id: str) -> None:
+    _logger.warning(
+        "image %s does not round-trip; %s is rebuilt from model without comments",
+        image_id,
+        new_id,
+    )
 
 
 def _validate_new_id(new_id: str) -> None:
