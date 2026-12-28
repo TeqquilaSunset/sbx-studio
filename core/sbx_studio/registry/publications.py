@@ -10,10 +10,10 @@
 Файл — JSON `{"schema": 1, "publications": [...]}` с плоскими camelCase-полями
 (`CamelModel`), время — UTC ISO 8601. Запись атомарная (`store/atomic.py`),
 чтение-изменение-запись под `RLock` (как у `ProfileStore`). Отсутствующий файл
-читается как пустой список; битый JSON или неверная структура откладываются
-рядом как `publications.json.corrupt-<hex>` с предупреждением в журнал, как
-у `SettingsStore` (одиночный файл состояния в каталоге данных), и чтение
-возвращает пустой список — ядро не падает из-за испорченного состояния.
+читается как пустой список; битый JSON или неверная структура сохраняются
+копией рядом как `publications.json.corrupt-<hex>`, а чтение отвечает
+кодированной ошибкой `store.storage_corrupt` (`file`, `kind`), а не пустым
+списком.
 
 Ключ записи (замена в `record`) — `(library, store, image, version)`.
 `PublicationStore` может быть создан с `library_id`: тогда фильтрация,
@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import threading
@@ -40,6 +41,7 @@ from pydantic import Field
 from sbx_studio.library.models import Image
 from sbx_studio.render.sources import hash_model
 from sbx_studio.shared.models import CamelModel, UtcDateTime
+from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
 
 _logger = logging.getLogger(__name__)
@@ -187,24 +189,34 @@ class PublicationStore:
     def _read_locked(self) -> list[Publication]:
         if not self._file.is_file():
             return []
+        raw: bytes | None = None
         try:
             raw = self._file.read_bytes()
             document = json.loads(raw)
             return _parse_document(document)
         except (OSError, ValueError) as error:
-            self._set_aside_corrupt(error)
-            return []
+            self._set_aside_corrupt(error, raw)
+            raise CodeError(
+                ErrorBody(
+                    code="store.storage_corrupt",
+                    params={"file": self._file.name, "kind": "publications"},
+                    technical=(f"publications store is corrupt: {type(error).__name__}: {error}"),
+                )
+            ) from error
 
     def _write_locked(self, records: list[Publication]) -> None:
         document = _PublicationsFile(schema_version=PUBLICATIONS_SCHEMA, publications=records)
         atomic_write_bytes(self._file, to_json_bytes(document))
 
-    def _set_aside_corrupt(self, error: BaseException) -> None:
-        broken = self._file.with_name(f"{self._file.name}.corrupt-{uuid4().hex[:8]}")
-        with contextlib.suppress(OSError):
-            self._file.replace(broken)
+    def _set_aside_corrupt(self, error: BaseException, raw: bytes | None) -> None:
+        suffix = hashlib.sha256(raw).hexdigest()[:8] if raw is not None else uuid4().hex[:8]
+        broken = self._file.with_name(f"{self._file.name}.corrupt-{suffix}")
+        if raw is not None and not broken.exists():
+            with contextlib.suppress(OSError):
+                broken.write_bytes(raw)
         _logger.warning(
-            "publications unreadable, empty list used: %s: %s",
+            "publications unreadable (corrupt copy %s kept): %s: %s",
+            broken.name,
             type(error).__name__,
             error,
         )

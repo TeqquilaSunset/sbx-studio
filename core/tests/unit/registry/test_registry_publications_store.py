@@ -18,6 +18,7 @@ from sbx_studio.registry.publications import (
     source_hash_for_image,
 )
 from sbx_studio.render.sources import hash_model
+from sbx_studio.shared.problems import CodeError
 
 FIXED = datetime(2026, 12, 18, 10, 0, 0, tzinfo=UTC)
 
@@ -239,20 +240,30 @@ def test_source_hash_and_staleness(tmp_path: Path) -> None:
         json.dumps({"schema": 1, "publications": [{"image": "only"}]}),
     ],
 )
-def test_corrupt_file_is_set_aside_and_empty_used(tmp_path: Path, payload: str) -> None:
+def test_corrupt_file_raises_coded_error_and_keeps_copy(tmp_path: Path, payload: str) -> None:
     store = PublicationStore(tmp_path)
     store.path.parent.mkdir(parents=True)
     store.path.write_text(payload, encoding="utf-8")
 
-    assert store.list_records() == []
+    with pytest.raises(CodeError) as caught:
+        store.list_records()
+
+    body = caught.value.body
+    assert body.code == "store.storage_corrupt"
+    assert body.params == {"file": PUBLICATIONS_FILE_NAME, "kind": "publications"}
     backups = list(store.path.parent.glob(f"{PUBLICATIONS_FILE_NAME}.corrupt-*"))
     assert len(backups) == 1
-    assert not store.path.exists()
+    assert backups[0].read_text(encoding="utf-8") == payload
+    assert store.path.exists()
 
     publication = _publication()
-    store.record(publication)
+    store.path.write_text(
+        json.dumps(
+            {"schema": 1, "publications": [publication.model_dump(mode="json", by_alias=True)]}
+        ),
+        encoding="utf-8",
+    )
     assert store.list_records() == [publication]
-    assert len(list(store.path.parent.glob(f"{PUBLICATIONS_FILE_NAME}.corrupt-*"))) == 1
 
 
 def test_reads_bare_list_as_tolerant_input(tmp_path: Path) -> None:
