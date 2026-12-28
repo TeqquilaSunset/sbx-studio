@@ -187,6 +187,41 @@ BROKEN
     expect(screen.queryByText('Переменная «EXISTING» уже задана')).toBeNull()
   })
 
+  it('Ctrl+Enter в импорте переменных применяет строки, только когда они есть', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+    await user.click(
+      screen.getByRole('button', { name: 'Импортировать из файла…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импорт переменных из файла',
+    })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      screen.getByRole('dialog', { name: 'Импорт переменных из файла' }),
+    ).toBeInTheDocument()
+
+    const content = 'FOO=bar\n'
+    const file = new File([content], '.env', { type: 'text/plain' })
+    Object.defineProperty(file, 'text', { value: async () => content })
+    await user.upload(
+      within(dialog).getByLabelText('Выбрать файл…') as HTMLInputElement,
+      file,
+    )
+    await within(dialog).findByText('Строк к добавлению: 1')
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Импорт переменных из файла' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Ключ переменной 1')).toHaveValue('FOO')
+  })
+
   it('«Дополнительно» раскрывается, если у профиля задана переменная', async () => {
     const base = await api.readProfile('demo-opencode')
     vi.spyOn(api, 'readProfile').mockResolvedValue({

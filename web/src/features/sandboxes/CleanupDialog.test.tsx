@@ -128,6 +128,37 @@ describe('CleanupDialog (T-3.9.10)', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('Ctrl+Enter открывает подтверждение только при выбранной песочнице', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'cleanupPreview').mockResolvedValue(PREVIEW)
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Очистка остановленных песочниц',
+    })
+    await within(dialog).findByText('dotnet10')
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Очистить остановленные песочницы (1)?',
+      }),
+    ).toBeNull()
+
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: 'Выбрать песочницу dotnet10',
+      }),
+    )
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Очистить остановленные песочницы (1)?',
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('пустой предпросмотр: объяснение и кнопка очистки недоступна', async () => {
     vi.spyOn(api, 'cleanupPreview').mockResolvedValue({ items: [] })
     renderDialog()

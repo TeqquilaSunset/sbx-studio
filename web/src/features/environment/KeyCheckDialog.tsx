@@ -154,6 +154,8 @@ export function KeyCheckDialog({
   }
 
   const loading = sandboxes.isPending
+  const startDisabled =
+    loading || effectiveSandbox === '' || active || checkMutation.isPending
 
   return (
     <Dialog
@@ -161,6 +163,9 @@ export function KeyCheckDialog({
       onClose={onClose}
       size="md"
       title={t('keys.check.title', { name })}
+      onPrimary={() => {
+        if (!startDisabled) start()
+      }}
       footer={
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -181,12 +186,7 @@ export function KeyCheckDialog({
             <Button
               variant="secondary"
               loading={checkMutation.isPending}
-              disabled={
-                loading ||
-                effectiveSandbox === '' ||
-                active ||
-                checkMutation.isPending
-              }
+              disabled={startDisabled}
               onClick={start}
             >
               {t('keys.check.start')}

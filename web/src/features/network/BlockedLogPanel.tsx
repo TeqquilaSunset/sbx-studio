@@ -8,7 +8,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/shared/api'
@@ -72,6 +72,7 @@ function hiddenMatches(key: string, host: string): boolean {
 export function BlockedLogPanel() {
   const { t } = useTranslation('network')
   const locale = useLocale()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const sandboxes = useSandboxes()
   const settings = useSettings()
@@ -365,6 +366,16 @@ export function BlockedLogPanel() {
           imageNotice?.kind === 'exists'
             ? t('action.imageExistsTitle')
             : t('action.imageDoneTitle')
+        }
+        onPrimary={
+          imageNotice !== null &&
+          (imageNotice.kind === 'changed' || imageNotice.outdated)
+            ? () => {
+                const imageId = imageNotice.imageId
+                setImageNotice(null)
+                void navigate({ to: '/images', search: { image: imageId } })
+              }
+            : undefined
         }
         footer={
           <>

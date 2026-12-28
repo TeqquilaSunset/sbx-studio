@@ -108,6 +108,9 @@ export function CleanupDialog({
         onClose={closePreview}
         title={t('cleanup.title')}
         size="md"
+        onPrimary={() => {
+          if (selectedCount > 0 && !preview.isPending) setConfirmOpen(true)
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={closePreview}>

@@ -391,6 +391,12 @@ export function VolumesSection() {
         onClose={() => setCardVolume(null)}
         title={t('card.title')}
         size="md"
+        onPrimary={() => {
+          if (!demo && cardVolume) {
+            setDeleteTarget(cardVolume)
+            setCardVolume(null)
+          }
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={() => setCardVolume(null)}>

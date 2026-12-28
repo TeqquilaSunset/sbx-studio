@@ -199,6 +199,52 @@ describe('PolicyModeDialog — подтверждения', () => {
     await waitFor(() => expect(change).toHaveBeenCalledWith('allow-all'))
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled())
   })
+
+  it('Ctrl+Enter вызывает основное действие шага', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    const change = vi
+      .spyOn(api, 'changePolicyMode')
+      .mockResolvedValue(operation('policy.init'))
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="balanced"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+    await screen.findByText('Пропадут локальные правила песочниц: 2.')
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(change).toHaveBeenCalledWith('deny-all'))
+  })
+
+  it('Ctrl+Enter на шаге 2 не подтверждает, пока слово не совпало', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    const change = vi
+      .spyOn(api, 'changePolicyMode')
+      .mockResolvedValue(operation('policy.init'))
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="deny-all"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+    await user.click(
+      await screen.findByRole('radio', { name: 'разрешено всё' }),
+    )
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(await screen.findByTestId('policy-mode-step-2')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    screen.getByTestId('policy-mode-confirm-input').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(change).not.toHaveBeenCalled()
+  })
 })
 
 describe('PolicyModeActions — режимы показа', () => {

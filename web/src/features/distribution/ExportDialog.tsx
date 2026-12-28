@@ -262,6 +262,9 @@ export function ExportDialog({
         onClose={handleClose}
         title={t('tars.exportDialogTitle')}
         size="md"
+        onPrimary={() => {
+          if (selected !== null && !busy) submit()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={handleClose}>

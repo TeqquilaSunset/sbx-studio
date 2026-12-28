@@ -1850,6 +1850,9 @@ export function ProfileForm({
         onClose={closeEnvImport}
         title={t('form.env.importTitle')}
         size="md"
+        onPrimary={() => {
+          if (envImportRows.length > 0) applyEnvImport()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={closeEnvImport}>

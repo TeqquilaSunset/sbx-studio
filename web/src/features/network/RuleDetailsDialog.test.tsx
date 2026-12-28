@@ -141,6 +141,44 @@ describe('RuleDetailsDialog — состав карточки', () => {
     ).toBeInTheDocument()
   })
 
+  it('Ctrl+Enter открывает подтверждение удаления изменяемого правила', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'readRuleDetails').mockResolvedValue(detail())
+    vi.spyOn(api, 'removeSandboxRule').mockResolvedValue(operation('op-rm'))
+    renderDialog({ ruleId: 'rule-1' })
+
+    expect(await screen.findByTestId('rule-details')).toBeInTheDocument()
+    screen.getByRole('dialog', { name: 'Правило rule-1' }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      await screen.findByRole('dialog', { name: /Удаление правила/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('Ctrl+Enter не действует, когда правило удалить нельзя', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'readRuleDetails').mockResolvedValue(
+      detail({
+        editable: false,
+        source: 'kit',
+        removeCommand: null,
+        note: 'network.rule_immutable',
+      }),
+    )
+    const remove = vi.spyOn(api, 'removeSandboxRule')
+    renderDialog({ ruleId: 'rule-kit' })
+
+    expect(await screen.findByTestId('rule-details')).toBeInTheDocument()
+    screen.getByRole('dialog', { name: 'Правило rule-kit' }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      screen.queryByRole('dialog', { name: /Удаление правила/ }),
+    ).toBeNull()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
   it('неизменяемое правило: пояснение без команды и действия', async () => {
     mockBase()
     vi.spyOn(api, 'readRuleDetails').mockResolvedValue(

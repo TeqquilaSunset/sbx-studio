@@ -643,7 +643,7 @@ describe('BlockedLogPanel — действия из журнала', () => {
       references: { profiles: [], sandboxes: [], tars: [], templates: [] },
     }
     vi.spyOn(api, 'readImageState').mockResolvedValue(imageState)
-    renderPanel()
+    const router = renderPanel()
 
     const row = (await screen.findByText('example.com:443')).closest('tr')
     await user.click(
@@ -670,6 +670,13 @@ describe('BlockedLogPanel — действия из журнала', () => {
       within(dialog).getByRole('link', { name: 'Открыть редактор образа' }),
     ).toHaveAttribute('href', '/images?image=opencode')
     expect(save).not.toHaveBeenCalled()
+
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/images')
+      expect(router.state.location.search).toEqual({ image: 'opencode' })
+    })
   })
 
   it('хост уже в образе и правила не менялись: только сообщение без пересборки', async () => {
@@ -719,7 +726,7 @@ describe('BlockedLogPanel — действия из журнала', () => {
       references: { profiles: [], sandboxes: [], tars: [], templates: [] },
     }
     vi.spyOn(api, 'readImageState').mockResolvedValue(imageState)
-    renderPanel()
+    const router = renderPanel()
 
     const row = (await screen.findByText('example.com:443')).closest('tr')
     await user.click(
@@ -746,6 +753,13 @@ describe('BlockedLogPanel — действия из журнала', () => {
       within(dialog).queryByRole('link', { name: 'Открыть редактор образа' }),
     ).not.toBeInTheDocument()
     expect(save).not.toHaveBeenCalled()
+
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(router.state.location.pathname).toBe('/')
+    expect(
+      screen.getByRole('dialog', { name: 'Хост уже в образе' }),
+    ).toBeInTheDocument()
   })
 
   it('в демо-режиме действие «Разрешить» недоступно с объяснением', async () => {

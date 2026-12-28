@@ -140,6 +140,11 @@ export function DiskCleanupDialog({
       onClose={close}
       title={t('disk.cleanup.title')}
       size="md"
+      onPrimary={() => {
+        if (candidates.length > 0 && confirmed && !submit.isPending) {
+          void handleSubmit()
+        }
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

@@ -363,9 +363,11 @@ describe('PublishToStoreDialog — выбор и предпросмотр', () =
   })
 
   it('в демо-режиме показывает пояснение и запрещает публикацию', async () => {
+    const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
     vi.spyOn(api, 'publishPreview').mockResolvedValue(preview(NEXUS))
+    const publishSpy = vi.spyOn(api, 'publishToStore')
     renderDialog()
 
     const dialog = await openDialog()
@@ -378,10 +380,48 @@ describe('PublishToStoreDialog — выбор и предпросмотр', () =
     expect(
       within(dialog).getByRole('button', { name: 'Опубликовать' }),
     ).toBeDisabled()
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(publishSpy).not.toHaveBeenCalled()
+    expect(
+      within(dialog).queryByText('Опубликовать выпуск dotnet10 1.0.0?'),
+    ).toBeNull()
   })
 })
 
 describe('PublishToStoreDialog — публикация и перезапись', () => {
+  it('Ctrl+Enter переводит на подтверждение и отправляет выпуск', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'publishPreview').mockResolvedValue(preview(NEXUS))
+    const publishSpy = vi
+      .spyOn(api, 'publishToStore')
+      .mockResolvedValue(operation('op-pub-1', 'running'))
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      operation('op-pub-1', 'running'),
+    )
+    renderDialog()
+
+    const dialog = await openDialog()
+    await within(dialog).findByText('Состав паспорта')
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      await within(dialog).findByText('Опубликовать выпуск dotnet10 1.0.0?'),
+    ).toBeInTheDocument()
+    expect(publishSpy).not.toHaveBeenCalled()
+
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(publishSpy).toHaveBeenCalledWith('corp-nexus', {
+        image: 'dotnet10',
+        version: '1.0.0',
+      }),
+    )
+  })
+
   it('подтверждение, прогресс по байтам, успех и итог публикации', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
