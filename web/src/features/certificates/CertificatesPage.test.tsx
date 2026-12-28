@@ -247,6 +247,47 @@ describe('CertificatesPage', () => {
     expect(await screen.findByText('corp-ca')).toBeInTheDocument()
   })
 
+  it('импортирует бинарный DER-файл строкой Latin-1 без потери байтов', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    const importCertificate = vi
+      .spyOn(api, 'importCertificate')
+      .mockResolvedValue(detail('der-ca'))
+    renderPage()
+
+    await user.click(
+      (
+        await screen.findAllByRole('button', { name: 'Импортировать' })
+      )[0] as HTMLElement,
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импорт сертификата',
+    })
+    await user.type(within(dialog).getByLabelText('Имя в хранилище'), 'der-ca')
+    const bytes = new Uint8Array([0x30, 0x82, 0x01, 0x0a, 0xff, 0x00, 0x41])
+    const file = new File([bytes], 'ca.der', {
+      type: 'application/x-x509-ca-cert',
+    })
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async () => bytes.buffer,
+    })
+    await user.upload(
+      within(dialog).getByLabelText('Выбрать файл') as HTMLInputElement,
+      file,
+    )
+    await within(dialog).findByText('Файл ca.der прочитан')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Импортировать' }),
+    )
+
+    await waitFor(() =>
+      expect(importCertificate).toHaveBeenCalledWith(
+        'der-ca',
+        Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''),
+      ),
+    )
+  })
+
   it('закрытый ключ блокирует импорт и показывает карточку ошибки без содержимого', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listCertificates').mockResolvedValue([])

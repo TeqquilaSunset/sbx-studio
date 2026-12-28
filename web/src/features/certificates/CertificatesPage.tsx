@@ -51,6 +51,29 @@ function toErrorBody(error: unknown): ErrorBody {
   }
 }
 
+/**
+ * Содержимое файла сертификата: корректный UTF-8 — текстом как есть, иначе
+ * строкой Latin-1 (DER): ядро кодирует её обратно в байты `latin-1`.
+ */
+function decodeCertificateBytes(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    // Двоичные байты DER: строка Latin-1 собирается кусками, не по символу
+    const parts: string[] = []
+    const chunk = 0x2000
+    for (let offset = 0; offset < bytes.length; offset += chunk) {
+      parts.push(String.fromCharCode(...bytes.subarray(offset, offset + chunk)))
+    }
+    return parts.join('')
+  }
+}
+
+async function readCertificateFile(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer()
+  return decodeCertificateBytes(new Uint8Array(buffer))
+}
+
 type CertStatus = 'valid' | 'expiresSoon' | 'expired' | 'problem'
 
 function certStatus(cert: CertificateView): CertStatus {
@@ -706,7 +729,7 @@ export function CertificatesPage() {
                     onChange={(event) => {
                       const file = event.target.files?.[0]
                       if (!file) return
-                      void file.text().then((text) => {
+                      void readCertificateFile(file).then((text) => {
                         setImportContent(text)
                         setImportFileName(file.name)
                       })
