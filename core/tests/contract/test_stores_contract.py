@@ -491,7 +491,13 @@ class _FakeOciClient:
             StepResult(name="catalog", status=OciStepStatus.SKIPPED, code="store.step.skipped"),
         ]
 
-    async def list_releases(self) -> list[ReleaseInfo]:
+    async def list_releases(
+        self,
+        *,
+        is_cancelled: Any = None,
+        on_progress: Any = None,
+    ) -> list[ReleaseInfo]:
+        del is_cancelled, on_progress
         passport = ReleasePassport(
             schema=1,
             image="opencode",
@@ -759,7 +765,13 @@ def test_catalog_timeout_route_is_502(tmp_path: Path, monkeypatch: pytest.Monkey
     h = Harness(tmp_path)
 
     class SlowClient:
-        async def list_releases(self) -> list[Any]:
+        async def list_releases(
+            self,
+            *,
+            is_cancelled: Any = None,
+            on_progress: Any = None,
+        ) -> list[Any]:
+            del is_cancelled, on_progress
             await asyncio.sleep(1.0)
             return []
 

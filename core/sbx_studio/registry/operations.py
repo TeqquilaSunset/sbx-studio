@@ -639,8 +639,18 @@ class RegistryOperations:
             passport=passport,
         )
 
-    async def catalog(self, store_id: str) -> StoreCatalog:
-        """Каталог хранилища с отметками наличия шаблона и записи о публикации."""
+    async def catalog(
+        self,
+        store_id: str,
+        *,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> StoreCatalog:
+        """Каталог хранилища с отметками наличия шаблона и записи о публикации.
+
+        `is_cancelled` — сигнал отмены чтения (отключение клиента): клиент
+        OCI проверяет его между репозиториями, тегами и страницами каталога,
+        затем соединение закрывается; файловый клиент читает каталог одним запросом.
+        """
         self._ensure_not_demo("catalog")
         bound = self._library.current()
         model = self._read_store(bound, store_id)
@@ -650,7 +660,13 @@ class RegistryOperations:
         try:
             async with asyncio.timeout(timeout):
                 async with self._opened(model, password, ca_file, store_id=store_id) as client:
-                    releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+                    if model.kind == "oci":
+                        releases: Sequence[Any] = cast(
+                            Sequence[Any],
+                            await client.list_releases(is_cancelled=is_cancelled),
+                        )
+                    else:
+                        releases = cast(Sequence[Any], await client.list_releases())
         except TimeoutError as error:
             raise _catalog_timeout(store_id, timeout) from error
         templates = await self._local_templates()

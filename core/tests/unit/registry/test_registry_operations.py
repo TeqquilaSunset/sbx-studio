@@ -217,7 +217,13 @@ class FakeOciStore:
     async def check_steps(self) -> list[StepResult]:
         return list(self.check_result)
 
-    async def list_releases(self) -> list[ReleaseInfo]:
+    async def list_releases(
+        self,
+        *,
+        is_cancelled: Any = None,
+        on_progress: Any = None,
+    ) -> list[ReleaseInfo]:
+        del is_cancelled, on_progress
         return list(self.releases)
 
     async def tag_exists(self, image: str, version: str) -> bool:
@@ -732,6 +738,50 @@ async def test_catalog_times_out_with_coded_error(tmp_path: Path) -> None:
     assert error.body.params == {"store": "corp", "timeout": 1}
     assert elapsed < 0.5
     await http_client.aclose()
+
+
+async def test_catalog_passes_cancellation_and_closes_client(tmp_path: Path) -> None:
+    cancelled = {"value": False}
+
+    def is_cancelled() -> bool:
+        return bool(cancelled["value"])
+
+    class _CancelAfterFirst:
+        def __init__(self) -> None:
+            self.read: list[str] = []
+            self.closed = False
+            self.cancelled: Any = None
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+        async def list_releases(
+            self,
+            *,
+            is_cancelled: Any = None,
+            on_progress: Any = None,
+        ) -> Any:
+            del on_progress
+            self.cancelled = is_cancelled
+            for repo in ("sbx/first", "sbx/second"):
+                if is_cancelled is not None and is_cancelled():
+                    raise CodeError(
+                        ErrorBody(code="store.transfer_cancelled", technical="cancelled")
+                    )
+                self.read.append(repo)
+                if repo == "sbx/first":
+                    cancelled["value"] = True
+            return []
+
+    client = _CancelAfterFirst()
+    ops, _engine, _library, _pubs, _root = _setup(tmp_path, client_factory=Factory(client))
+
+    error = await _caught_async(lambda: ops.catalog("corp", is_cancelled=is_cancelled))
+
+    assert error.body.code == "store.transfer_cancelled"
+    assert client.read == ["sbx/first"]
+    assert client.cancelled is is_cancelled
+    assert client.closed is True
 
 
 # --- публикация ---------------------------------------------------------------
