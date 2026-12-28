@@ -175,6 +175,9 @@ export function ImportFileDialog({
       onClose={close}
       title={t('keys.importFile.title')}
       size="md"
+      onPrimary={() => {
+        if (preview !== null) submit()
+      }}
       footer={
         <>
           <Button

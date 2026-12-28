@@ -555,6 +555,11 @@ export function ProfileCard({ view }: { view: ProfileView }) {
         open={duplicateOpen}
         onClose={() => setDuplicateOpen(false)}
         title={t('duplicate.title', { title })}
+        onPrimary={() => {
+          if (duplicateIdProblem === null && !duplicate.isPending) {
+            confirmDuplicate()
+          }
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDuplicateOpen(false)}>
@@ -614,6 +619,9 @@ export function ProfileCard({ view }: { view: ProfileView }) {
         open={sbxenvOpen}
         onClose={() => setSbxenvOpen(false)}
         title={t('sbxenv.title')}
+        onPrimary={() => {
+          if (sbxenvData !== null && !sbxenvLoading) downloadSbxenv()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={() => setSbxenvOpen(false)}>

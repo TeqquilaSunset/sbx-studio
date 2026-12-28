@@ -111,6 +111,9 @@ export function EditSettingDialog({
       onClose={onClose}
       title={t('sbxSettings.editDialog.title', { key: setting.key })}
       size="md"
+      onPrimary={() => {
+        if (parsed.ok && !maskedInput && !saving) onSave(parsed.value)
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

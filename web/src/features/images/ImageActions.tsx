@@ -87,6 +87,7 @@ export function DuplicateImageDialog({
       onClose={close}
       title={t('actions.duplicate.title', { id: imageId })}
       size="md"
+      onPrimary={() => void submit()}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>
@@ -207,6 +208,7 @@ export function RenameImageDialog({
       onClose={close}
       title={t('actions.rename.title', { id: imageId })}
       size="md"
+      onPrimary={() => void submit()}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>

@@ -440,6 +440,7 @@ export function SkillsSection() {
         }}
         title={t('addDialog.title')}
         size="md"
+        onPrimary={submitAdd}
         footer={
           <>
             <Button
@@ -574,6 +575,9 @@ export function SkillsSection() {
         }}
         title={t('importDialog.title')}
         size="md"
+        onPrimary={() => {
+          if (canImport) submitImport()
+        }}
         footer={
           <>
             <Button

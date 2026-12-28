@@ -60,6 +60,9 @@ export function NewGroupDialog({
         setExists(false)
       }}
       title={t('new.title')}
+      onPrimary={() => {
+        if (valid && !exists) void submit()
+      }}
       footer={
         <>
           <Button

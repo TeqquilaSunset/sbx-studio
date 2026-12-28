@@ -644,6 +644,7 @@ export function CertificatesPage() {
         onClose={closeImport}
         title={t('import.title')}
         size="md"
+        onPrimary={submitImport}
         footer={
           <>
             <Button

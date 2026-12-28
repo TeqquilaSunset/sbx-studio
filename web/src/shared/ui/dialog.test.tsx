@@ -147,6 +147,51 @@ describe('Dialog', () => {
     }
     expect(onClose).toHaveBeenCalledOnce()
   })
+
+  it('Ctrl+Enter и Meta+Enter вызывают onPrimary в любом месте диалога', async () => {
+    const user = userEvent.setup()
+    const onPrimary = vi.fn()
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+        onPrimary={onPrimary}
+        footer={<button type="button">{ruCommon.actions.confirm}</button>}
+      >
+        <input aria-label={ruUi.dialog.nameLabel} />
+      </Dialog>,
+    )
+    screen.getByRole('button', { name: ruCommon.actions.close }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).toHaveBeenCalledTimes(1)
+
+    screen.getByRole('button', { name: ruCommon.actions.confirm }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).toHaveBeenCalledTimes(2)
+
+    screen.getByLabelText(ruUi.dialog.nameLabel).focus()
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+    expect(onPrimary).toHaveBeenCalledTimes(3)
+  })
+
+  it('в многострочном поле Ctrl+Enter не вызывает onPrimary', async () => {
+    const user = userEvent.setup()
+    const onPrimary = vi.fn()
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+        onPrimary={onPrimary}
+      >
+        <textarea aria-label={ruUi.dialog.nameLabel} />
+      </Dialog>,
+    )
+    screen.getByLabelText(ruUi.dialog.nameLabel).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).not.toHaveBeenCalled()
+  })
 })
 
 describe('ConfirmDialog', () => {

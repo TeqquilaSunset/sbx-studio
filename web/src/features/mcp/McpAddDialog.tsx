@@ -126,6 +126,7 @@ export function McpAddDialog({ open, onClose, onAdded }: McpAddDialogProps) {
       onClose={close}
       title={t('addDialog.title')}
       size="md"
+      onPrimary={submit}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={close}>

@@ -85,6 +85,7 @@ export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
         onClose={handleClose}
         title={t('tars.importDialogTitle')}
         size="md"
+        onPrimary={submit}
         footer={
           <>
             <Button variant="secondary" onClick={handleClose}>

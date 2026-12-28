@@ -153,6 +153,7 @@ export function PreflightDialog({
       onClose={handleClose}
       title={t('preflight.title')}
       size="md"
+      onPrimary={handleBuild}
       footer={
         <>
           <Button

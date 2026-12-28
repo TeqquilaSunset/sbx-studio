@@ -779,6 +779,9 @@ function StoreFormContent({
       onClose={handleClose}
       title={dialogTitle}
       size="md"
+      onPrimary={() => {
+        if (canSubmit) void submit()
+      }}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={handleClose}>
