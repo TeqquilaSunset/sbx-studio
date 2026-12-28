@@ -274,10 +274,12 @@ class ImageActions:
                 )
             )
         try:
-            library.delete_document("image", image_id)
+            # Сначала каталог сборки, документ — последним: при сбое каталога
+            # образ остаётся в библиотеке целым.
             folder = library.root / ".studio" / IMAGES_DIRNAME / image_id
             if folder.exists():
                 shutil.rmtree(folder)
+            library.delete_document("image", image_id)
         except Exception as error:
             raise CodeError(
                 ErrorBody(

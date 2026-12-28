@@ -58,6 +58,7 @@ class CertificateDetail(CertificateView):
     """Сертификат с содержимым в каноническом PEM; при проблеме — пустая строка."""
 
     pem: str = ""
+    warnings: list[Issue] = Field(default_factory=list)
 
 
 class SandboxCertificate(CamelModel):

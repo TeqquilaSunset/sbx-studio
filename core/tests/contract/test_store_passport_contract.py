@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from unit.distribution.fakes import make_engine, make_library
@@ -252,6 +253,40 @@ def test_use_without_download_creates_image_and_launch_record(tmp_path: Path) ->
         assert replaced.status_code == 200, replaced.text
         assert replaced.json()["created"] is False
         assert replaced.json()["updated"] is True
+
+
+def test_use_without_download_reports_launch_record_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = FakeRegistry(namespace="sbx")
+    passport = _passport()
+    synthetic = make_image(labels=passport_to_labels(passport))
+    registry.seed_image("demo", "1.0.0", synthetic)
+    scrubber = SecretScrubber()
+    with Harness(tmp_path, _oci_factory(registry, scrubber)) as h:
+        h.put_store("corp", _oci_document())
+
+        def failing_record(record: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(h.launches, "record", failing_record)
+        response = h.http.post(
+            f"{PREFIX}/stores/corp/use",
+            json={"image": "demo", "version": "1.0.0"},
+            headers=STATE_HEADER_ONLY,
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["created"] is True
+        assert [item["code"] for item in body["warnings"]] == ["registry.launch_record_failed"]
+        assert body["warnings"][0]["params"] == {
+            "image": "demo",
+            "version": "1.0.0",
+            "store": "corp",
+        }
+        image = h.library.current().read_document("image", "demo").model
+        assert image.title == "Demo release"
 
 
 def test_oci_passport_errors_for_missing_release_and_missing_labels(tmp_path: Path) -> None:

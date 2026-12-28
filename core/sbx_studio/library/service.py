@@ -676,8 +676,15 @@ class Library:
                 _error_body("file.unreadable", {"file": str(relative)}, technical=_os_error(error))
             ) from error
 
-    def write_certificate(self, name: str, data: bytes) -> None:
-        """Атомарно пишет ``certs/<имя>.pem``; прежняя версия — в историю (10.7.4)."""
+    def write_certificate(
+        self, name: str, data: bytes, *, warnings: list[Issue] | None = None
+    ) -> None:
+        """Атомарно пишет ``certs/<имя>.pem``; прежняя версия — в историю (10.7.4).
+
+        Сбой истории после записанного файла не роняет импорт: журналируется и
+        (если передан список предупреждений) даёт предупреждение
+        `library.history_failed`, как у ``save_document``.
+        """
         relative = self._certificate_relative(name)
         with self._lock:
             self.check_external_changes()
@@ -701,7 +708,23 @@ class Library:
                     )
                 ) from error
             if previous is not None:
-                save_history(self.root, relative, previous)
+                try:
+                    save_history(self.root, relative, previous)
+                except Exception as error:
+                    _logger.warning(
+                        "history write failed for %s: %s: %s",
+                        relative,
+                        type(error).__name__,
+                        error,
+                    )
+                    if warnings is not None:
+                        warnings.append(
+                            Issue(
+                                code="library.history_failed",
+                                file=str(relative),
+                                params={"file": str(relative)},
+                            )
+                        )
             self.watcher.snapshot()
 
     def delete_certificate(self, name: str) -> None:

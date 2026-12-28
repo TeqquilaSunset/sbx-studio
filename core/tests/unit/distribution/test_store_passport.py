@@ -138,3 +138,26 @@ async def test_use_release_creates_image_and_launch_record(tmp_path: Path) -> No
     replaced = await service.use_release("corp", "demo", "1.0.0", replace=True)
     assert replaced.created is False
     assert replaced.updated is True
+
+
+async def test_use_release_warns_when_launch_record_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeOciStore()
+    service, launches, library = _make_service(tmp_path, client)
+
+    def failing_record(record: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(launches, "record", failing_record)
+
+    result = await service.use_release("corp", "demo", "1.0.0")
+
+    assert result.created is True
+    assert [issue.code for issue in result.warnings] == ["registry.launch_record_failed"]
+    assert result.warnings[0].params == {
+        "image": "demo",
+        "version": "1.0.0",
+        "store": "corp",
+    }
+    assert library.current().read_document("image", "demo").model.title == "Demo release"

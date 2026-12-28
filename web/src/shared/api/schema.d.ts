@@ -3769,6 +3769,8 @@ export interface components {
              * @default
              */
             pem: string;
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /**
          * CertificateImportRequest
@@ -7219,6 +7221,8 @@ export interface components {
              * @default false
              */
             updated: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /**
          * SystemStatus

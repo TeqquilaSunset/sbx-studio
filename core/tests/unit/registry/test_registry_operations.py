@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1545,12 +1546,14 @@ async def test_publish_record_failure_keeps_files_and_repeat_with_replace(
 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
-    assert final.error.code == "store.transfer_failed"
+    assert final.error.code == "store.record_failed"
     assert final.error.params == {
-        "operation": "record",
-        "stage": "record",
+        "image": "opencode",
+        "version": "0.1.0",
+        "store": "corp",
         "tagSent": True,
     }
+    assert final.error.hints == ["store.hint.record_failed"]
     assert "recording the publication failed" in engine.logs.read_text(operation.id)
     dist = root / ".studio" / "dist"
     tar_path = dist / "opencode-0.1.0.tar"
@@ -1568,6 +1571,67 @@ async def test_publish_record_failure_keeps_files_and_repeat_with_replace(
     records = pubs.list_records(library_id=library.current().id)
     assert len(records) == 1
     assert records[0].digest == client.publish_digest
+
+
+@pytest.mark.parametrize(
+    ("stage", "target_suffix"),
+    [
+        ("tar", ".tar"),
+        ("checksum", ".tar.sha256"),
+        ("passport", ".txt"),
+    ],
+)
+async def test_publish_replace_failure_restores_previous_release(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    target_suffix: str,
+) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_digest = "sha256:" + "d" * 64
+    client.publish_size = 42
+    ops, engine, _library, _pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+    dist = root / ".studio" / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    tar_path = dist / "opencode-0.1.0.tar"
+    checksum_path = dist / "opencode-0.1.0.tar.sha256"
+    passport_path = dist / "opencode-0.1.0.txt"
+    tar_path.write_bytes(b"old-tar")
+    checksum_path.write_text("old-checksum\n", encoding="utf-8")
+    passport_path.write_text('{"old": true}', encoding="utf-8")
+    original_replace = os.replace
+    locked = dist / f"opencode-0.1.0{target_suffix}"
+
+    def failing_replace(source: str | os.PathLike[str], target: str | os.PathLike[str]) -> None:
+        if Path(target) == locked and ".tmp" in Path(source).name:
+            raise OSError("target is locked")
+        original_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", failing_replace)
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.transfer_failed"
+    assert final.error.params == {
+        "operation": "publish",
+        "stage": stage,
+        "tagSent": True,
+    }
+    assert tar_path.read_bytes() == b"old-tar"
+    assert checksum_path.read_text(encoding="utf-8") == "old-checksum\n"
+    assert passport_path.read_text(encoding="utf-8") == '{"old": true}'
+    assert sorted(path.name for path in dist.iterdir()) == sorted(
+        [tar_path.name, checksum_path.name, passport_path.name]
+    )
 
 
 async def test_publish_manifest_sent_failure_commits_local_files(tmp_path: Path) -> None:
