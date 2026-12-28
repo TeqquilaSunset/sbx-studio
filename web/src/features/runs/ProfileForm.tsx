@@ -31,6 +31,7 @@ import {
   folderWarnings,
   parseCpus,
   parsePort,
+  validateSandboxName,
   type FolderWarningKind,
 } from '@/features/sandboxes/model'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
@@ -81,7 +82,11 @@ interface FolderWarningItem {
 
 /** Видимая ошибка формы: куда перейти по клику на счётчик в полосе действий */
 type ErrorTarget =
-  | { key: string; inExtra: false; kind: 'id' | 'image' | 'cpus' | 'memory' }
+  | {
+      key: string
+      inExtra: false
+      kind: 'id' | 'image' | 'sandboxName' | 'cpus' | 'memory'
+    }
   | { key: string; inExtra: false; kind: 'primaryPath' }
   | { key: string; inExtra: false; kind: 'additionalPath'; rowId: number }
   | {
@@ -162,6 +167,7 @@ export function ProfileForm({
   const fields = useTouchedFields()
   const idInputRef = useRef<HTMLInputElement>(null)
   const imageSelectRef = useRef<HTMLSelectElement>(null)
+  const sandboxNameRef = useRef<HTMLInputElement>(null)
   const primaryPathRef = useRef<HTMLInputElement>(null)
   const additionalPathRefs = useRef(new Map<number, HTMLInputElement>())
   const cpusRef = useRef<HTMLInputElement>(null)
@@ -386,6 +392,15 @@ export function ProfileForm({
   // Занятость имени и порта хоста — некритичные подсказки: имя песочницы,
   // которую создаст запуск, и порт хоста может совпадать с чужой песочницей
   const sandboxNameTrimmed = form.sandboxName.trim()
+  const sandboxNameProblem =
+    sandboxNameTrimmed === '' ? null : validateSandboxName(sandboxNameTrimmed)
+  const sandboxNameError =
+    sandboxNameProblem === null
+      ? undefined
+      : t(`form.sandboxName.reason.${sandboxNameProblem}`)
+  const visibleSandboxNameError = fields.showError('sandboxName')
+    ? sandboxNameError
+    : undefined
   const ownSandboxName = initial?.sandbox?.name ?? ''
   const sandboxNameTaken =
     sandboxNameTrimmed !== '' &&
@@ -408,6 +423,13 @@ export function ProfileForm({
   }
   if (visibleImageError !== undefined) {
     errorTargets.push({ key: 'image', inExtra: false, kind: 'image' })
+  }
+  if (visibleSandboxNameError !== undefined) {
+    errorTargets.push({
+      key: 'sandboxName',
+      inExtra: false,
+      kind: 'sandboxName',
+    })
   }
   for (const warning of pendingWarnings) {
     errorTargets.push(
@@ -463,6 +485,9 @@ export function ProfileForm({
         case 'image':
           imageSelectRef.current?.focus()
           break
+        case 'sandboxName':
+          sandboxNameRef.current?.focus()
+          break
         case 'primaryPath':
           primaryPathRef.current?.focus()
           break
@@ -502,6 +527,7 @@ export function ProfileForm({
   const hasErrors =
     idError !== undefined ||
     imageError !== undefined ||
+    sandboxNameError !== undefined ||
     cpusError !== undefined ||
     memoryErrorText !== undefined ||
     envComputed.issues.size > 0 ||
@@ -736,19 +762,25 @@ export function ProfileForm({
                 label={t('form.sandboxName.label')}
                 optional
                 hint={t('form.sandboxName.hint')}
+                error={visibleSandboxNameError}
               >
                 <Input
+                  ref={sandboxNameRef}
                   mono
                   autoComplete="off"
                   spellCheck={false}
                   value={form.sandboxName}
                   disabled={submitting}
-                  onChange={(event) =>
-                    patch({ sandboxName: event.target.value })
+                  aria-invalid={
+                    visibleSandboxNameError === undefined ? undefined : true
                   }
+                  onChange={(event) => {
+                    fields.touch('sandboxName')
+                    patch({ sandboxName: event.target.value })
+                  }}
                 />
               </Field>
-              {sandboxNameTaken ? (
+              {sandboxNameTaken && sandboxNameProblem === null ? (
                 <p role="status" className="m-0 text-sm text-warning">
                   {t('form.sandboxName.taken', { name: sandboxNameTrimmed })}
                 </p>

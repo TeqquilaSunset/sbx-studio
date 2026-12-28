@@ -574,6 +574,45 @@ describe('ProfileForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('проверяет имя песочницы на лету и не даёт сохранить недопустимое', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Мой профиль')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const sandboxName = screen.getByLabelText('Имя песочницы')
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'bad name')
+    expect(
+      await screen.findByText(
+        'В имени допустимы только ASCII-буквы, цифры, дефисы и точки',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'default')
+    expect(
+      await screen.findByText(
+        'Имя зарезервировано (default или имя устройства Windows)',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'my-sandbox')
+    expect(
+      screen.queryByText(
+        'Имя зарезервировано (default или имя устройства Windows)',
+      ),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+  })
+
   it('предупреждает о сетевой и облачной папках и требует продолжения', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')

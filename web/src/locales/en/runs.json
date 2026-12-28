@@ -171,7 +171,13 @@
     "sandboxName": {
       "label": "Sandbox name",
       "hint": "Sandbox name in sbx, 2–63 characters; defaults to the image name.",
-      "taken": "Sandbox “{{name}}” already exists"
+      "taken": "Sandbox “{{name}}” already exists",
+      "reason": {
+        "length": "The name must be 2–63 characters long",
+        "characters": "The name may contain only ASCII letters, digits, hyphens and dots",
+        "part": "Each part between dots must start and end with a letter or digit",
+        "reserved": "The name is reserved (default or a Windows device name)"
+      }
     },
     "mode": {
       "label": "Mode",
