@@ -24,6 +24,12 @@ from pydantic import JsonValue
 from sbx_studio.catalogs.models import AssetArch, Catalog, Release, ToolRecord, VersionKind
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.render.file import (
+    MAX_CONTENT_BYTES,
+    RenderFile,
+    decode_render_file,
+    resolve_kit_file,
+)
 from sbx_studio.render.ports import (
     AssetFetcher,
     AssetRef,
@@ -52,6 +58,7 @@ from sbx_studio.render.versions import (
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
 from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
 #: Такт, с которым журнал операции выгребает строки о прогрессе загрузки.
@@ -99,6 +106,7 @@ class RenderService:
         library_checker: LibraryChecker | None = None,
         arch: AssetArch = AssetArch.X64,
         verify_assets: bool = True,
+        scrubber: SecretScrubber | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -109,6 +117,7 @@ class RenderService:
         self._metadata_fetcher = metadata_fetcher
         self._library_checker = library_checker
         self._arch = arch
+        self._scrubber = scrubber if scrubber is not None else SecretScrubber()
         # В демо-режиме ассеты — имитация загрузки: их байты не совпадают с
         # контрольными суммами каталога, поэтому проверяются только файлы кита.
         self._verify_assets = verify_assets
@@ -331,6 +340,29 @@ class RenderService:
                 )
             ) from error
 
+    def read_file(self, name: str, relative: str) -> RenderFile:
+        """Файл кита для предпросмотра (FR-IMG-07): только из outputs последнего рендера.
+
+        Содержание пропускается через фильтр сокрытия и в журнал ядра не пишется.
+        """
+        self.ensure_image(name)
+        normalized, target = resolve_kit_file(self.kit_dir(name), relative)
+        manifest = self.read_manifest(name)
+        outputs = manifest.get("outputs")
+        if not isinstance(outputs, dict) or normalized not in outputs:
+            raise _file_not_found(normalized)
+        if not target.is_file():
+            raise _file_not_found(normalized)
+        try:
+            with target.open("rb") as handle:
+                data = handle.read(MAX_CONTENT_BYTES + 1)
+        except OSError as error:
+            raise _file_not_found(normalized) from error
+        truncated = len(data) > MAX_CONTENT_BYTES
+        render_file = decode_render_file(normalized, data[:MAX_CONTENT_BYTES], truncated=truncated)
+        # Значения ключей скрываются фильтром ядра, как в отчёте рендера (10.23).
+        return render_file.model_copy(update={"content": self._scrubber.hide(render_file.content)})
+
     def place_asset(self, name: str, target: str) -> Path:
         """Целевой путь ассета в каталоге кита (target — относительный путь ассета)."""
         return self.kit_dir(name) / target
@@ -342,6 +374,16 @@ def _image_not_found(name: str) -> CodeError:
             code="render.image_not_found",
             params={"name": name},
             technical=f"image {name} not found",
+        )
+    )
+
+
+def _file_not_found(path: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.file_not_found",
+            params={"path": path},
+            technical=f"kit file {path!r} is missing or not in the last render outputs",
         )
     )
 
