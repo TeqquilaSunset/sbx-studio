@@ -29,6 +29,8 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { hintText, messageText } from '@/features/shell/message-text'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { formatVolumeSize } from '@/shared/lib/format'
+import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -73,6 +75,16 @@ interface InUseInfo {
 
 function DisplayValue({ value }: { value: string | null | undefined }) {
   return <>{value == null || value === '' ? '—' : value}</>
+}
+
+/** Размер тома: запись sbx («2g») — по языку интерфейса, неразборная — как есть */
+function DisplaySize({ value }: { value: string | null | undefined }) {
+  const lang = useLocale()
+  return (
+    <>
+      {value == null || value === '' ? '—' : formatVolumeSize(value, { lang })}
+    </>
+  )
 }
 
 export function VolumesSection() {
@@ -280,7 +292,7 @@ export function VolumesSection() {
                     {volume.path || '—'}
                   </TableCell>
                   <TableCell>
-                    <DisplayValue value={volume.size} />
+                    <DisplaySize value={volume.size} />
                   </TableCell>
                   <TableCell>
                     <span className="flex flex-wrap items-center gap-2">
@@ -432,7 +444,7 @@ export function VolumesSection() {
             <dd className="sbx-mono m-0 break-all">{cardVolume.path || '—'}</dd>
             <dt className="sbx-muted">{t('card.size')}</dt>
             <dd className="m-0">
-              <DisplayValue value={cardVolume.size} />
+              <DisplaySize value={cardVolume.size} />
             </dd>
             <dt className="sbx-muted">{t('card.mode')}</dt>
             <dd className="sbx-mono m-0">
