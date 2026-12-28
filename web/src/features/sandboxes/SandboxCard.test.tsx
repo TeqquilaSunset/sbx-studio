@@ -270,6 +270,12 @@ describe('SandboxCard — шапка и вкладки', () => {
       await screen.findByRole('heading', { name: 'Песочница: dotnet10' }),
     ).toBeInTheDocument()
     expect(screen.getByText('остановлена')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Запустить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Перезапустить' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('Агент: shell')).toBeInTheDocument()
     expect(screen.getAllByText(/2\s*CPU/).length).toBeGreaterThan(0)
     expect(screen.getByText('Папки: 3')).toBeInTheDocument()
@@ -325,6 +331,12 @@ describe('SandboxCard — шапка и вкладки', () => {
     )
     renderCard()
     await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    expect(
+      screen.getByRole('button', { name: 'Остановить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Перезапустить' }),
+    ).toBeInTheDocument()
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Обзор',
@@ -525,7 +537,13 @@ describe('SandboxCard — порты', () => {
     })
     const published: PortMapping[] = [
       { ...PORT },
-      { ...PORT, hostPort: 14096, sandboxPort: 4096, inactive: false },
+      {
+        ...PORT,
+        hostIp: '127.0.0.2',
+        hostPort: 14096,
+        sandboxPort: 4096,
+        inactive: false,
+      },
     ]
     const publish = vi.spyOn(api, 'publishPort').mockResolvedValue(published)
     const unpublish = vi.spyOn(api, 'unpublishPort').mockResolvedValue([])
@@ -551,6 +569,12 @@ describe('SandboxCard — порты', () => {
     ).toBeInTheDocument()
     expect(check).toHaveBeenCalledWith('dotnet10', 4096)
 
+    expect(
+      within(row()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('href', 'http://127.0.0.1:4096')
+    expect(
+      within(row()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('target', '_blank')
     await user.click(
       within(row()).getByRole('button', { name: 'Копировать адрес' }),
     )
@@ -560,7 +584,6 @@ describe('SandboxCard — порты', () => {
     expect(
       await within(row()).findByText('Адрес скопирован'),
     ).toBeInTheDocument()
-
     // Публикация: пустой порт — ошибка у поля
     await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
     expect(
@@ -580,7 +603,18 @@ describe('SandboxCard — порты', () => {
     expect(
       await screen.findByText('Порт 14096 опубликован на 127.0.0.1'),
     ).toBeInTheDocument()
-    expect(await screen.findByText('127.0.0.1:14096')).toBeInTheDocument()
+    expect(await screen.findByText('127.0.0.2:14096')).toBeInTheDocument()
+    const secondRow = () =>
+      document.querySelector<HTMLElement>('[data-host-port="14096"]')!
+    expect(
+      within(secondRow()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('href', 'http://127.0.0.2:14096')
+    await user.click(
+      within(secondRow()).getByRole('button', { name: 'Копировать адрес' }),
+    )
+    await waitFor(() =>
+      expect(writeText).toHaveBeenLastCalledWith('http://127.0.0.2:14096'),
+    )
 
     // Ошибка проверки доступности
     check.mockRejectedValueOnce(

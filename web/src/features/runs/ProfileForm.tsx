@@ -1376,6 +1376,7 @@ export function ProfileForm({
                                 variant="ghost"
                                 size="sm"
                                 disabled={submitting}
+                                aria-label={t('form.env.remove', { number })}
                                 onClick={() =>
                                   setForm((previous) =>
                                     previous === null
@@ -1404,6 +1405,7 @@ export function ProfileForm({
                   variant="secondary"
                   size="sm"
                   disabled={submitting}
+                  aria-label={t('form.env.add')}
                   onClick={() =>
                     setForm((previous) =>
                       previous === null
@@ -1424,6 +1426,7 @@ export function ProfileForm({
                   variant="secondary"
                   size="sm"
                   disabled={submitting}
+                  aria-label={t('form.env.import')}
                   onClick={() => {
                     setEnvImportOpen(true)
                   }}
@@ -1597,6 +1600,7 @@ export function ProfileForm({
                                 variant="ghost"
                                 size="sm"
                                 disabled={submitting}
+                                aria-label={t('form.ports.remove', { number })}
                                 onClick={() =>
                                   setForm((previous) =>
                                     previous === null
@@ -1625,6 +1629,7 @@ export function ProfileForm({
                   variant="secondary"
                   size="sm"
                   disabled={submitting}
+                  aria-label={t('form.ports.add')}
                   onClick={() =>
                     setForm((previous) =>
                       previous === null
@@ -1746,7 +1751,11 @@ export function ProfileForm({
                   {t('form.server.passwordHint', {
                     store: t(`form.server.store.${passwordStore}`),
                   })}{' '}
-                  <Link to="/settings" className="underline underline-offset-2">
+                  <Link
+                    to="/settings"
+                    aria-label={t('form.server.passwordSettings')}
+                    className="underline underline-offset-2"
+                  >
                     {t('form.server.passwordSettings')}
                   </Link>
                 </p>

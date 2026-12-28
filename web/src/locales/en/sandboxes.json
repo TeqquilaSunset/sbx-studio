@@ -109,7 +109,10 @@
     "confirm": "Delete",
     "progress": "Deleting: {{name}}",
     "done": "Deleted sandboxes: {{count}}",
-    "failedItem": "{{name}}: {{reason}}"
+    "failedItem": "{{name}}: {{reason}}",
+    "skippedRunning": "skipped: already running",
+    "skippedMissing": "skipped: already deleted",
+    "skippedChanged": "skipped: changed"
   },
   "card": {
     "back": "Back to list",
@@ -218,7 +221,8 @@
       "daemon": {
         "title": "Daemon log",
         "empty": "The daemon log has no lines about this sandbox.",
-        "loading": "Reading daemon log…"
+        "loading": "Reading daemon log…",
+        "loadFailed": "Could not read the daemon journal"
       }
     },
     "state": {
@@ -299,7 +303,8 @@
       "stopOwnerConsequence": "Sessions and connections to sandbox {{name}} will be interrupted.",
       "stopOwnerConfirm": "Stop",
       "stopOwnerCancel": "Cancel",
-      "stopOwnerFailed": "Could not stop the sandbox"
+      "stopOwnerFailed": "Could not stop the sandbox",
+      "openInBrowser": "Open in browser"
     }
   }
 }

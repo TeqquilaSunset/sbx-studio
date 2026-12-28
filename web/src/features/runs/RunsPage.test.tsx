@@ -96,10 +96,10 @@ describe('RunsPage', () => {
     expect(
       await screen.findByText('Профилей запуска пока нет'),
     ).toBeInTheDocument()
-    const createButtons = screen.getAllByRole('button', {
+    const createButton = screen.getByRole('button', {
       name: 'Создать профиль',
     })
-    await user.click(createButtons[createButtons.length - 1] as HTMLElement)
+    await user.click(createButton)
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/runs/new'),
     )
@@ -178,6 +178,9 @@ describe('RunsPage', () => {
       name: 'Дублировать',
     })
     expect(confirm).toBeDisabled()
+    expect(
+      within(duplicateDialog).getByText('Укажите идентификатор копии'),
+    ).toBeInTheDocument()
     await user.type(
       within(duplicateDialog).getByLabelText('Новый идентификатор'),
       'copy',

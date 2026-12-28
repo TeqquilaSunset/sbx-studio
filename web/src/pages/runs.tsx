@@ -140,20 +140,7 @@ export function RunsPage() {
         </div>
       ) : rows.length === 0 ? (
         unreadable.length > 0 ? null : (
-          <EmptyState
-            title={t('list.empty')}
-            hint={t('list.emptyHint')}
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  void navigate({ to: '/runs/new' })
-                }}
-              >
-                {t('list.create')}
-              </Button>
-            }
-          />
+          <EmptyState title={t('list.empty')} hint={t('list.emptyHint')} />
         )
       ) : (
         <div className="flex flex-col gap-3" data-testid="profiles-list">

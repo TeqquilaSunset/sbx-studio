@@ -579,9 +579,11 @@ export function ProfileCard({ view }: { view: ProfileView }) {
             label={t('duplicate.idLabel')}
             hint={t('duplicate.idHint')}
             error={
-              duplicateId.trim() === '' || duplicateIdProblem === null
-                ? undefined
-                : t('form.id.invalid')
+              duplicateId.trim() === ''
+                ? t('duplicate.idRequired')
+                : duplicateIdProblem === null
+                  ? undefined
+                  : t('form.id.invalid')
             }
           >
             <Input

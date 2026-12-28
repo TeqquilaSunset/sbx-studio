@@ -45,6 +45,10 @@ type RowCheck =
   | { status: 'done'; result: PortCheck }
   | { status: 'error'; error: ErrorBody }
 
+function portUrl(port: PortMapping): string {
+  return `http://${port.hostIp || '127.0.0.1'}:${port.hostPort}`
+}
+
 function addressText(port: PortMapping): string {
   return `${port.hostIp || '127.0.0.1'}:${port.hostPort}`
 }
@@ -71,7 +75,7 @@ export function SandboxPortsTab({
     port: number
   } | null>(null)
   const [checks, setChecks] = useState<Record<number, RowCheck>>({})
-  const [copiedPort, setCopiedPort] = useState<number | null>(null)
+  const [copiedAddress, setCopiedAddress] = useState<string | null>(null)
   const [pendingPublish, setPendingPublish] =
     useState<SandboxPortRequest | null>(null)
   const [stopOwnerOpen, setStopOwnerOpen] = useState(false)
@@ -189,15 +193,16 @@ export function SandboxPortsTab({
     }
   }
 
-  const copyAddress = async (host: number) => {
-    const ok = await copyText(`http://127.0.0.1:${host}`)
+  const copyAddress = async (port: PortMapping) => {
+    const url = portUrl(port)
+    const ok = await copyText(url)
     if (!ok) return
-    setCopiedPort(host)
+    setCopiedAddress(url)
     if (copiedTimer.current !== null) {
       window.clearTimeout(copiedTimer.current)
     }
     copiedTimer.current = window.setTimeout(() => {
-      setCopiedPort(null)
+      setCopiedAddress(null)
     }, 2000)
   }
 
@@ -354,7 +359,7 @@ export function SandboxPortsTab({
             <TableBody>
               {rows.map((port) => {
                 const check = checks[port.hostPort]
-                const copied = copiedPort === port.hostPort
+                const copied = copiedAddress === portUrl(port)
                 return (
                   <TableRow
                     key={`${port.hostIp}:${port.hostPort}/${port.protocol}`}
@@ -376,6 +381,17 @@ export function SandboxPortsTab({
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={portUrl(port)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={buttonVariants({
+                            variant: 'secondary',
+                            size: 'sm',
+                          })}
+                        >
+                          {t('card.ports.openInBrowser')}
+                        </a>
                         <Button
                           variant="secondary"
                           size="sm"
@@ -386,7 +402,7 @@ export function SandboxPortsTab({
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => void copyAddress(port.hostPort)}
+                          onClick={() => void copyAddress(port)}
                         >
                           {t('card.ports.copyAddress')}
                         </Button>
