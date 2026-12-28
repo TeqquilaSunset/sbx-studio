@@ -674,6 +674,11 @@ async function openLaunchProgressWindow(
       if (progressWindow === window) {
         progressWindow = null;
       }
+      // Без трея закрытое окно прогресса не должно оставлять приложение без
+      // видимого окна (как раньше — главное окно после запуска).
+      if (!quitting && tray === null) {
+        showMainWindow();
+      }
     });
     denyExternalNavigation(window);
     progressWindow = window;
@@ -1155,8 +1160,14 @@ function launchCore(): void {
     const showOnReady = !startHidden;
     startHidden = false;
     // Окно всегда получает свежий билет после готовности ядра (T-3.13.84):
-    // перезагрузка адреса с новым билетом без ручного действия.
-    void createMainWindowWithCore('', showOnReady);
+    // перезагрузка адреса с новым билетом без ручного действия. Скрытое в
+    // трее окно остаётся скрытым — видимость при перезапуске не меняется.
+    const current = currentWindow();
+    if (current === null) {
+      void createMainWindowWithCore('', showOnReady);
+    } else {
+      void loadCorePageInto(current, '');
+    }
     startShellWatchers();
     void drainLaunchQueue();
     // Автозапуск с --hidden без трея: окно показывается, чтобы приложение было доступно.
