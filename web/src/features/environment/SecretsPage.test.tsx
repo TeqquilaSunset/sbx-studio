@@ -214,6 +214,12 @@ describe('SecretsPage', () => {
       await screen.findByRole('heading', { name: 'Ключи', level: 1 }),
     ).toBeInTheDocument()
     expect(await screen.findByText('sbxstudio-probe-ch03')).toBeInTheDocument()
+    const serviceTable = screen.getByRole('table', {
+      name: 'Сервисные и реестровые',
+    })
+    expect(within(serviceTable).getByText('сервисный')).toBeInTheDocument()
+    expect(within(serviceTable).getByText('записан')).toBeInTheDocument()
+    expect(within(serviceTable).queryByText('(stored)')).not.toBeInTheDocument()
     expect(screen.getByText('API_KEY')).toBeInTheDocument()
     expect(screen.getByText('api.example.com')).toBeInTheDocument()
     expect(screen.getByText('X-Api-Key')).toBeInTheDocument()

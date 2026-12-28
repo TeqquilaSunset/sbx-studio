@@ -266,6 +266,9 @@ describe('TlsCheckPanel', () => {
         name: 'Проверка TLS: провайдер corp · ai.example.local:443 · песочница demo',
       }),
     ).toBeInTheDocument()
+    expect(screen.getByTestId('tls-check-panel')).toHaveAccessibleName(
+      'Проверка TLS: провайдер corp · ai.example.local:443 · песочница demo',
+    )
     const select = screen.getByLabelText('Провайдер')
     expect(select).toHaveValue('corp')
     // Провайдер без адреса в выборе отсутствует

@@ -93,9 +93,21 @@ function firstCert(cert: CertificateView): CertInfo | null {
   return cert.chain?.[0] ?? null
 }
 
+/** Порог длительного срока (около 100 лет) и шаг округления — десять лет */
+const LONG_TERM_MIN_DAYS = 90 * 365.25
+const DAYS_PER_DECADE = 10 * 365.25
+
+/** Длительный срок в годах (кратно десяти); null — обычный срок */
+function longTermYears(days: number | null | undefined): number | null {
+  if (days === null || days === undefined) return null
+  if (days < LONG_TERM_MIN_DAYS) return null
+  return Math.max(10, Math.round(days / DAYS_PER_DECADE) * 10)
+}
+
 function expiryText(
   cert: CertificateView,
   t: (key: string, options?: Record<string, unknown>) => string,
+  lang: string,
 ): string {
   // t вызывается только с объектом параметров — сигнатура упрощена для обёртки
   const days = cert.daysLeft
@@ -107,7 +119,27 @@ function expiryText(
     return t('expiry.today')
   }
   if (days === 0) return t('expiry.today')
+  const longYears = longTermYears(days)
+  if (longYears !== null) {
+    return t('expiry.longTerm', {
+      years: formatNumber(longYears, { lang }),
+    })
+  }
   return t('expiry.daysLeft', { count: days })
+}
+
+function detailDaysLeft(
+  days: number | null | undefined,
+  lang: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  const longYears = longTermYears(days)
+  if (longYears !== null) {
+    return t('detail.longTerm', {
+      years: formatNumber(longYears, { lang }),
+    })
+  }
+  return formatNumber(days ?? 0, { lang })
 }
 
 function safeDate(stamp: string | null | undefined, lang: string): string {
@@ -202,7 +234,9 @@ function CertificateDetailCard({
                 </dd>
                 <dt className="sbx-muted">{t('detail.daysLeft')}</dt>
                 <dd className="sbx-mono m-0">
-                  {formatNumber(cert.daysLeft, { lang })}
+                  {detailDaysLeft(cert.daysLeft, lang, (key, options) =>
+                    options === undefined ? t(key) : t(key, options),
+                  )}
                 </dd>
                 <dt className="sbx-muted">{t('detail.fingerprint')}</dt>
                 <dd className="sbx-mono m-0 break-all">{cert.fingerprint}</dd>
@@ -556,8 +590,11 @@ export function CertificatesPage() {
               {rows.map((cert) => {
                 const status = certStatus(cert)
                 const first = firstCert(cert)
-                const days = expiryText(cert, (key, options) =>
-                  options === undefined ? t(key) : t(key, options),
+                const days = expiryText(
+                  cert,
+                  (key, options) =>
+                    options === undefined ? t(key) : t(key, options),
+                  lang,
                 )
                 return (
                   <TableRow

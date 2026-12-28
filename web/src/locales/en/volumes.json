@@ -54,6 +54,9 @@
   },
   "inUse": {
     "title": "The volume cannot be removed while its sandbox exists",
+    "titleNoSandbox": "The volume cannot be removed right now",
+    "noSandbox": "Volume “{{name}}” is not linked to a sandbox and cannot be removed right now",
+    "hintNoSandbox": "Try again later or refresh the volume list",
     "openSandbox": "Open sandbox “{{sandbox}}”"
   },
   "sandbox": {

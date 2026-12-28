@@ -38,7 +38,8 @@
     "daysAgo_few": "истёк {{count}} дня назад",
     "daysAgo_many": "истёк {{count}} дней назад",
     "daysAgo_other": "истёк {{count}} дней назад",
-    "today": "истекает сегодня"
+    "today": "истекает сегодня",
+    "longTerm": "действителен более {{years}} лет"
   },
   "usedBy": {
     "none": "—",
@@ -91,6 +92,7 @@
     "notBefore": "Действителен с",
     "notAfter": "Действителен до",
     "daysLeft": "Осталось дней",
+    "longTerm": "более {{years}} лет",
     "fingerprint": "Отпечаток",
     "serial": "Серийный номер",
     "pemTitle": "PEM",

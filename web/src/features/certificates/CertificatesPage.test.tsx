@@ -247,6 +247,29 @@ describe('CertificatesPage', () => {
     expect(await screen.findByText('corp-ca')).toBeInTheDocument()
   })
 
+  it('у сертификата с вековым сроком показывает длительный срок, а не дни', async () => {
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([
+      certificate('century-ca', {
+        chain: [
+          info({
+            daysLeft: 36487,
+            notAfter: '2126-11-21T00:00:00.000Z',
+          }),
+        ],
+        daysLeft: 36487,
+      }),
+    ])
+    renderPage()
+
+    const table = await screen.findByRole('table', {
+      name: 'Сертификаты библиотеки',
+    })
+    expect(
+      within(table).getByText('действителен более 100 лет'),
+    ).toBeInTheDocument()
+    expect(within(table).queryByText(/36487/)).not.toBeInTheDocument()
+  })
+
   it('импортирует бинарный DER-файл строкой Latin-1 без потери байтов', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listCertificates').mockResolvedValue([])

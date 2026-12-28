@@ -261,10 +261,12 @@ export function VolumesSection() {
   }
 
   const inUseExplained = inUse
-    ? messageText(i18n, {
-        code: 'volume.in_use',
-        params: { name: inUse.name, sandbox: inUse.sandbox },
-      })
+    ? inUse.sandbox === ''
+      ? t('inUse.noSandbox', { name: inUse.name })
+      : messageText(i18n, {
+          code: 'volume.in_use',
+          params: { name: inUse.name, sandbox: inUse.sandbox },
+        })
     : ''
 
   return (
@@ -373,7 +375,9 @@ export function VolumesSection() {
       <Dialog
         open={inUse !== null}
         onClose={() => setInUse(null)}
-        title={t('inUse.title')}
+        title={
+          inUse?.sandbox === '' ? t('inUse.titleNoSandbox') : t('inUse.title')
+        }
         footer={
           <Button variant="secondary" onClick={() => setInUse(null)}>
             {t('common:actions.close')}
@@ -383,9 +387,15 @@ export function VolumesSection() {
         {inUse ? (
           <div className="flex flex-col gap-3">
             <p className="m-0 text-md">{inUseExplained}</p>
-            <p className="sbx-muted m-0 text-sm">
-              {hintText(i18n, 'volume.hint.remove_sandbox')}
-            </p>
+            {inUse.sandbox === '' ? (
+              <p className="sbx-muted m-0 text-sm">
+                {t('inUse.hintNoSandbox')}
+              </p>
+            ) : (
+              <p className="sbx-muted m-0 text-sm">
+                {hintText(i18n, 'volume.hint.remove_sandbox')}
+              </p>
+            )}
             {inUse.sandbox !== '' && inUse.sandboxExists ? (
               <Link
                 to="/sandboxes/$name"

@@ -368,6 +368,10 @@ export function SecretsPage() {
   const view = secrets.data
   const scopeText = (scopeValue: string): string =>
     isGlobalScope(scopeValue) ? t('keys.scopeGlobal') : scopeValue
+  const typeText = (typeValue: string): string =>
+    t(`keys.types.${typeValue}`, { defaultValue: typeValue })
+  const valueText = (value: string): string =>
+    value === '(stored)' ? t('keys.storedValue') : value
 
   const sectionContent = () => {
     if (secrets.isPending) {
@@ -457,10 +461,10 @@ export function SecretsPage() {
                       key={`${item.scope}:${item.type}:${item.name}:${index}`}
                     >
                       <TableCell>{scopeText(item.scope)}</TableCell>
-                      <TableCell>{item.type}</TableCell>
+                      <TableCell>{typeText(item.type)}</TableCell>
                       <TableCell className="sbx-mono">{item.name}</TableCell>
                       <TableCell className="sbx-mono">
-                        {item.maskedValue}
+                        {valueText(item.maskedValue)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -501,7 +505,7 @@ export function SecretsPage() {
                         {item.headerBinding ?? t('keys.headerAuto')}
                       </TableCell>
                       <TableCell className="sbx-mono">
-                        {item.maskedValue}
+                        {valueText(item.maskedValue)}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

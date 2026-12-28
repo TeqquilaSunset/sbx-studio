@@ -34,7 +34,8 @@
     "daysLeft_other": "{{count}} days left",
     "daysAgo_one": "expired {{count}} day ago",
     "daysAgo_other": "expired {{count}} days ago",
-    "today": "expires today"
+    "today": "expires today",
+    "longTerm": "valid for more than {{years}} years"
   },
   "usedBy": {
     "none": "—",
@@ -87,6 +88,7 @@
     "notBefore": "Valid from",
     "notAfter": "Valid until",
     "daysLeft": "Days left",
+    "longTerm": "more than {{years}} years",
     "fingerprint": "Fingerprint",
     "serial": "Serial number",
     "pemTitle": "PEM",

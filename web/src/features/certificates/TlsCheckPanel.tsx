@@ -406,7 +406,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
 
   return (
     <section
-      aria-label={t('tls.titleNoProvider', { sandbox })}
+      aria-label={heading}
       className="flex flex-col gap-3 rounded-sm border border-border p-3"
       data-testid="tls-check-panel"
     >

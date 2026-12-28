@@ -115,6 +115,11 @@
     "columnActions": "Actions",
     "scopeGlobal": "all sandboxes",
     "headerAuto": "auto",
+    "types": {
+      "service": "service",
+      "registry": "registry"
+    },
+    "storedValue": "stored",
     "shadowedTitle": "Shadowed service secrets",
     "shadowedHint": "These service secrets are overridden by custom secrets or variables.",
     "envOnly": "Variables set at creation: {{count}}. They are not secrets — values are set in the sandbox environment.",
