@@ -42,6 +42,7 @@ import {
 
 import { CopyTarDialog } from './CopyTarDialog'
 import { distributionErrorBody, unknownOperationError } from './error-body'
+import { OperationCancelButton } from './OperationCancelButton'
 import { OperationProgressView } from './OperationProgressView'
 import { PublishDialog, type PublishDraft } from './PublishDialog'
 import {
@@ -360,6 +361,7 @@ export function OrphanTarsSection() {
                 : t('tars.publishing', { name: active.name })}
             </Link>
             <StatusChip status={current.status} />
+            <OperationCancelButton operation={current} />
           </div>
           {current.progress ? (
             <OperationProgressView progress={current.progress} />

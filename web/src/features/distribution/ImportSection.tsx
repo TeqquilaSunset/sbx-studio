@@ -15,6 +15,7 @@ import { StatusChip } from '@/features/operations/status'
 import { Button } from '@/shared/ui/button'
 
 import { ImportDialog } from './ImportDialog'
+import { OperationCancelButton } from './OperationCancelButton'
 import { OperationProgressView } from './OperationProgressView'
 import { unknownOperationError } from './error-body'
 import { useDistributionOperation } from './use-distribution'
@@ -76,6 +77,7 @@ export function ImportSection({
               {t('tars.importing', { name: active.name })}
             </Link>
             <StatusChip status={current.status} />
+            <OperationCancelButton operation={current} />
           </div>
           {current.progress ? (
             <OperationProgressView progress={current.progress} />

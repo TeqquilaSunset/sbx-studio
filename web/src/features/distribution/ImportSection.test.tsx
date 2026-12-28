@@ -226,6 +226,63 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
     ).toBeInTheDocument()
   })
 
+  it('идущий импорт можно отменить на месте', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/tars',
+      parent: 'C:/',
+      entries: [],
+    })
+    const running: Operation = {
+      ...operation('op-load-cancel', 'template.load', 'running'),
+      cancellable: true,
+    }
+    const cancelling: Operation = {
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    }
+    vi.spyOn(api, 'importTemplate').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancelOperation = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(cancelling)
+    renderSection()
+
+    await screen.findByRole('heading', { name: 'Импорт тара', level: 2 })
+    await user.click(screen.getByRole('button', { name: 'Импортировать тар' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Импорт тара' })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Выбрать папку' }),
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Выбор папки' })
+    await user.click(
+      await within(picker).findByRole('button', { name: 'Выбрать эту папку' }),
+    )
+    const reopened = await screen.findByRole('dialog', { name: 'Импорт тара' })
+    await user.type(
+      within(reopened).getByLabelText('Имя файла'),
+      'dotnet10-1.0.0.tar',
+    )
+    await user.click(
+      within(reopened).getByRole('button', { name: 'Импортировать' }),
+    )
+
+    const panel = await screen.findByTestId('import-operation-status')
+    await user.click(within(panel).getByRole('button', { name: 'Отменить' }))
+    await waitFor(() =>
+      expect(cancelOperation).toHaveBeenCalledWith('op-load-cancel'),
+    )
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'Отменить' }),
+      ).toBeNull(),
+    )
+    expect(within(panel).getByText('прерывается')).toBeInTheDocument()
+  })
+
   it('якорь import=1 открывает диалог сразу', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([])

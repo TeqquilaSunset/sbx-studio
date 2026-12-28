@@ -335,6 +335,57 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
       }),
     ).toHaveAttribute('href', '/operations/op-orphan-ok')
   })
+
+  it('идущую публикацию можно отменить на месте; кнопка скрыта во время отмены', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION])
+    vi.spyOn(api, 'releaseStatus').mockResolvedValue({
+      available: true,
+      loggedIn: true,
+      account: 'octocat',
+    })
+    const running: Operation = {
+      ...operation('op-cancel', 'running'),
+      cancellable: true,
+    }
+    const cancelling: Operation = {
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    }
+    vi.spyOn(api, 'publishTars').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancelOperation = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(cancelling)
+    renderSection()
+
+    const section = await screen.findByTestId('orphan-tars')
+    await user.click(
+      within(section).getByRole('button', { name: 'Опубликовать на GitHub…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Публикация релиза на GitHub',
+    })
+    await within(dialog).findByText('Вход выполнен: octocat')
+    await user.type(within(dialog).getByLabelText('Репозиторий'), 'owner/repo')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать' }),
+    )
+
+    const panel = await screen.findByTestId('orphan-tar-operation')
+    await user.click(within(panel).getByRole('button', { name: 'Отменить' }))
+    await waitFor(() =>
+      expect(cancelOperation).toHaveBeenCalledWith('op-cancel'),
+    )
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'Отменить' }),
+      ).toBeNull(),
+    )
+    expect(within(panel).getByText('прерывается')).toBeInTheDocument()
+  })
 })
 
 describe('OrphanTarsSection — удаление таров (T-3.12.14)', () => {
