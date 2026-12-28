@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -15,6 +16,18 @@ from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs, OperationLogWriter
 from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
+from sbx_studio.pipeline.runtime import call_cli
+from sbx_studio.platform.processes import (
+    CommandScope,
+    ProcessHandle,
+    ProcessResult,
+    ProcessRunner,
+    command_scope,
+    current_scope,
+    register_in_scope,
+)
+from sbx_studio.sbx.client import SbxClient
+from sbx_studio.sbx.models import KitValidateResult
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
@@ -562,3 +575,130 @@ async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Pat
     final = OperationHistory(tmp_path).read_all()
     by_id = {record.id: record for record in final}
     assert by_id[op.id].status is OperationStatus.SUCCEEDED
+
+
+class _FakeHandle:
+    """Процесс-заглушка: ждёт отмены или явного завершения."""
+
+    def __init__(self, command: str) -> None:
+        self.command = command
+        self.cancel_calls = 0
+        self._cancelled = threading.Event()
+        self._done = threading.Event()
+        self._finished = False
+
+    @property
+    def finished(self) -> bool:
+        return self._finished
+
+    def cancel(self) -> None:
+        self.cancel_calls += 1
+        self._cancelled.set()
+        self._done.set()
+
+    def finish(self) -> None:
+        self._done.set()
+
+    def wait(self, timeout: float | None = None) -> ProcessResult:
+        del timeout
+        if not self._done.wait(timeout=10.0):
+            raise AssertionError(f"fake command {self.command} was not released")
+        self._finished = True
+        if self._cancelled.is_set():
+            return ProcessResult(
+                exit_code=None, stdout="", stderr="", duration_ms=1, cancelled=True
+            )
+        return ProcessResult(exit_code=0, stdout="ok", stderr="", duration_ms=1)
+
+
+class _ScopedRunner:
+    """Подделка ProcessRunner: регистрирует процессы в текущей области команд."""
+
+    def __init__(self) -> None:
+        self._handles: dict[str, _FakeHandle] = {}
+        self._lock = threading.Lock()
+
+    def start(self, args: Sequence[str], **kwargs: Any) -> _FakeHandle:
+        del kwargs
+        command = "kit" if "kit" in args else "version"
+        handle = _FakeHandle(command)
+        register_in_scope(cast(ProcessHandle, handle))
+        with self._lock:
+            self._handles[command] = handle
+        return handle
+
+    def handle(self, command: str) -> _FakeHandle | None:
+        with self._lock:
+            return self._handles.get(command)
+
+
+async def test_cancel_operation_stops_only_its_own_command(tmp_path: Path) -> None:
+    """Отмена операции A не задевает команду идущей параллельно операции B (10.6.6)."""
+    runner = _ScopedRunner()
+    client = SbxClient(runner=cast(ProcessRunner, runner), executable="sbx")
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=0.5,
+    )
+    outcomes: list[KitValidateResult] = []
+
+    async def handler_a(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+        await call_cli(ctx, client, client.version)
+
+    async def handler_b(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+        outcomes.append(await call_cli(ctx, client, client.kit_validate, "./kit"))
+
+    op_a = engine.submit(handler_a, type="image.validate", title=RENDER_TITLE)
+    op_b = engine.submit(handler_b, type="image.validate", title=RENDER_TITLE)
+    await _wait_for(
+        lambda: runner.handle("version") is not None and runner.handle("kit") is not None
+    )
+
+    assert engine.cancel(op_a.id) is not None
+    done_a = await engine.wait_terminal(op_a.id, timeout=5.0)
+    handle_a = runner.handle("version")
+    handle_b = runner.handle("kit")
+    assert handle_a is not None and handle_b is not None
+    assert done_a.status is OperationStatus.INTERRUPTED
+    assert handle_a.cancel_calls >= 1
+    assert handle_b.cancel_calls == 0
+
+    handle_b.finish()
+    done_b = await engine.wait_terminal(op_b.id, timeout=5.0)
+    assert done_b.status is OperationStatus.SUCCEEDED
+    assert len(outcomes) == 1
+    assert outcomes[0].cancelled is False
+    assert outcomes[0].passed is True
+
+
+async def test_operation_command_scope_does_not_leak_to_caller(tmp_path: Path) -> None:
+    """Область команд операции живёт только в её задаче; у вызывающей стороны — прежняя."""
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=0.5,
+    )
+    seen: list[CommandScope | None] = []
+
+    async def handler(ctx: OperationContext) -> None:
+        seen.append(current_scope())
+
+    assert current_scope() is None
+    op = engine.submit(handler, type="image.validate", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+    assert seen and seen[0] is not None
+    assert current_scope() is None
+
+    with command_scope() as outer:
+        second = engine.submit(handler, type="image.validate", title=RENDER_TITLE)
+        await engine.wait_terminal(second.id)
+        assert current_scope() is outer
+    assert len(seen) == 2
+    assert seen[1] is not None and seen[1] is not outer

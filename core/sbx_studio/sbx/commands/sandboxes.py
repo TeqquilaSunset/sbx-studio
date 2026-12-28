@@ -30,7 +30,12 @@ from sbx_studio.sbx.parsers import SbxError, parse_ports
 if TYPE_CHECKING:
     import threading
 
-    from sbx_studio.platform.processes import ProcessHandle, ProcessResult, ProcessRunner
+    from sbx_studio.platform.processes import (
+        CommandScope,
+        ProcessHandle,
+        ProcessResult,
+        ProcessRunner,
+    )
 
 #: Минимально и максимально допустимая длина имени песочницы.
 SANDBOX_NAME_MIN = 2
@@ -698,7 +703,7 @@ class SandboxesCommands:
 
         _env_extra: dict[str, str] | None
 
-        _active: set[ProcessHandle]
+        _active: dict[ProcessHandle, CommandScope | None]
 
         _runner: ProcessRunner
 

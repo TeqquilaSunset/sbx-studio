@@ -22,6 +22,7 @@ from pydantic import JsonValue
 from sbx_studio.platform.processes import (
     TIMEOUT_NORMAL_S,
     OutputCallback,
+    current_scope,
 )
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.models import TemplateImage, TolerantModel
@@ -34,7 +35,12 @@ from sbx_studio.sbx.parsers import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from sbx_studio.platform.processes import ProcessHandle, ProcessResult, ProcessRunner
+    from sbx_studio.platform.processes import (
+        CommandScope,
+        ProcessHandle,
+        ProcessResult,
+        ProcessRunner,
+    )
     from sbx_studio.sbx.fixtures import RecordStore
 
 #: Такт проверки события отмены у долгой сборки.
@@ -240,7 +246,7 @@ class BuildCommands:
 
         _env_extra: dict[str, str] | None
 
-        _active: set[ProcessHandle]
+        _active: dict[ProcessHandle, CommandScope | None]
 
         _runner: ProcessRunner
 
@@ -286,7 +292,7 @@ class BuildCommands:
                 f"build kit failed to start: {exc}",
             ) from exc
         with self._active_lock:
-            self._active.add(handle)
+            self._active[handle] = current_scope()
         try:
             while True:
                 if cancel is not None and cancel.is_set():
@@ -298,7 +304,7 @@ class BuildCommands:
                 break
         finally:
             with self._active_lock:
-                self._active.discard(handle)
+                self._active.pop(handle, None)
         if result.cancelled:
             raise SbxError(
                 "sbx.cancelled",
@@ -402,12 +408,12 @@ class BuildCommands:
                 f"create from template failed to start: {exc}",
             ) from exc
         with self._active_lock:
-            self._active.add(handle)
+            self._active[handle] = current_scope()
         try:
             result = handle.wait()
         finally:
             with self._active_lock:
-                self._active.discard(handle)
+                self._active.pop(handle, None)
         ensure_ok(result, args, "create from template")
 
     def template_remove(self, reference: str, *, on_output: OutputCallback | None = None) -> None:

@@ -35,6 +35,7 @@ from sbx_studio.ops.models import (
     new_operation_id,
 )
 from sbx_studio.ops.types import OperationTypeRegistry, default_registry
+from sbx_studio.platform.processes import command_scope
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
@@ -409,9 +410,12 @@ class OperationEngine:
             self._finalize_state(runtime, status, error)
 
     async def _execute(self, runtime: _Runtime) -> tuple[OperationStatus, ErrorBody | None]:
-        """Запускает обработчик и классифицирует исход — без финализации."""
+        """Запускает обработчик в области команд операции и классифицирует исход."""
         try:
-            await runtime.handler(OperationContext(self, runtime))
+            # Область команд операции: отмена операции (cancel_active) гасит только
+            # процессы, запущенные на пути «обработчик → поток» (10.6.6).
+            with command_scope():
+                await runtime.handler(OperationContext(self, runtime))
         except asyncio.CancelledError:
             raise
         except CodeError as error:
