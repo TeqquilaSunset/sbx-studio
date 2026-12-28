@@ -5,7 +5,7 @@
 // проверка всех файлов библиотеки (FR-LIB-05). Источники читаются независимо:
 // недоступный раздел показывает ошибку только у себя.
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   CircleAlert,
@@ -19,7 +19,10 @@ import { useTranslation } from 'react-i18next'
 import { api } from '@/shared/api'
 import type { Issue } from '@/shared/api/contracts'
 import { useLibraries } from '@/shared/api/queries'
-import { loadImageListInfo } from '@/features/images/image-list-info'
+import {
+  lastValidateResult,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import { loadGroupListInfo } from '@/features/network/api'
 import { issueText } from '@/features/network/issue-text'
 import { useProviderCards } from '@/features/providers/use-providers'
@@ -54,6 +57,7 @@ type SectionId = (typeof SECTIONS)[number]
 export function LibraryPage() {
   const { t, i18n } = useTranslation('library')
   const lang = i18n.language
+  const queryClient = useQueryClient()
   const library = useQuery({
     queryKey: currentLibraryKey,
     queryFn: () => api.currentLibrary(),
@@ -207,50 +211,63 @@ export function LibraryPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(images.data ?? []).map((image) => (
-                <TableRow key={image.id}>
-                  <TableCell>
-                    <Link
-                      to="/images"
-                      search={{ image: image.id }}
-                      className="underline underline-offset-2"
-                    >
-                      {image.title}
-                    </Link>
-                    <span className="sbx-mono sbx-muted block text-xs">
-                      {t('images.nameVersion', {
-                        id: image.id,
-                        version: image.version,
-                      })}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {!image.templateKnown ? (
-                      <StatusBadge tone="neutral">{t('unknown')}</StatusBadge>
-                    ) : image.template !== null ? (
-                      <StatusBadge tone="success">
-                        {t('images.template.present')}
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge tone="neutral">
-                        {t('images.template.missing')}
-                      </StatusBadge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {image.checks === null
-                      ? t('images.checks.never')
-                      : t('images.checks.summary', {
+              {(images.data ?? []).map((image) => {
+                const validation = lastValidateResult(queryClient, image.id)
+                const checksFailed =
+                  validation !== null
+                    ? !validation.ok
+                    : (image.checks?.failed ?? 0) > 0
+                return (
+                  <TableRow key={image.id}>
+                    <TableCell>
+                      <Link
+                        to="/images"
+                        search={{ image: image.id }}
+                        className="underline underline-offset-2"
+                      >
+                        {image.title}
+                      </Link>
+                      <span className="sbx-mono sbx-muted block text-xs">
+                        {t('images.nameVersion', {
+                          id: image.id,
+                          version: image.version,
+                        })}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {!image.templateKnown ? (
+                        <StatusBadge tone="neutral">{t('unknown')}</StatusBadge>
+                      ) : image.template !== null ? (
+                        <StatusBadge tone="success">
+                          {t('images.template.present')}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">
+                          {t('images.template.missing')}
+                        </StatusBadge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {checksFailed ? (
+                        <StatusBadge tone="danger">
+                          {t('images.checks.failed')}
+                        </StatusBadge>
+                      ) : image.checks === null ? (
+                        t('images.checks.never')
+                      ) : (
+                        t('images.checks.summary', {
                           passed: number(image.checks.passed),
                           failed: number(image.checks.failed),
                           skipped: number(image.checks.skipped),
-                        })}
-                  </TableCell>
-                  <TableCell>
-                    {formatDate(new Date(image.modifiedAt), { lang })}
-                  </TableCell>
-                </TableRow>
-              ))}
+                        })
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {formatDate(new Date(image.modifiedAt), { lang })}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </Section>

@@ -37,6 +37,7 @@
     "distributionLink": "Шаблон и тар",
     "checksNever": "не проверялись",
     "checksSummary": "Проверки: {{passed}} из {{total}}",
+    "validationFailed": "Ошибка проверки",
     "toolsCount": "Инструментов: {{count}}",
     "sandboxesCount_one": "Песочница: {{count}}",
     "sandboxesCount_few": "Песочницы: {{count}}",

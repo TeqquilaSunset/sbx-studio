@@ -9,7 +9,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
@@ -34,6 +34,7 @@ import {
 } from './ImageActions'
 import {
   imageListInfoKey,
+  lastValidateResult,
   loadImageListInfo,
   type ImageListInfo,
 } from './image-list-info'
@@ -74,6 +75,7 @@ export interface ImageListProps {
 
 export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const { t, i18n } = useTranslation('images')
+  const queryClient = useQueryClient()
   const environment = useEnvironment()
   const list = useQuery({
     queryKey: imageListInfoKey,
@@ -255,6 +257,8 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                 const tarPresent = row.tarKnown && row.tar !== null
                 const hasSandboxes = sandboxesKnown(row)
                 const stores = row.publication?.stores.join(', ') ?? ''
+                const validation = lastValidateResult(queryClient, row.id)
+                const validationFailed = validation !== null && !validation.ok
                 const actionItems: ActionMenuItem[] = [
                   {
                     id: 'duplicate',
@@ -426,6 +430,14 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           stateBadge
                         )}
                         <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                          {validationFailed ? (
+                            <>
+                              <span className="font-medium text-danger">
+                                {t('list.validationFailed')}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          ) : null}
                           {row.checksKnown ? (
                             row.checks === null ? (
                               <span>{t('list.checksNever')}</span>

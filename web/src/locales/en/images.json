@@ -37,6 +37,7 @@
     "distributionLink": "Template and tar",
     "checksNever": "not checked",
     "checksSummary": "Checks: {{passed}} of {{total}}",
+    "validationFailed": "Check failed",
     "toolsCount": "Tools: {{count}}",
     "sandboxesCount_one": "{{count}} sandbox",
     "sandboxesCount_other": "{{count}} sandboxes",

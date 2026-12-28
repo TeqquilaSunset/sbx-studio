@@ -38,7 +38,8 @@
     },
     "checks": {
       "never": "Не собирали",
-      "summary": "Пройдено {{passed}}, не прошло {{failed}}, пропущено {{skipped}}"
+      "summary": "Пройдено {{passed}}, не прошло {{failed}}, пропущено {{skipped}}",
+      "failed": "Ошибка проверки"
     }
   },
   "groups": {

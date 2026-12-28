@@ -3,7 +3,13 @@
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n-namespaces'
@@ -12,6 +18,8 @@ import { createAppRouter } from '@/app/router'
 import { ApiError, api } from '@/shared/api'
 import type { ValidateOut } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+import { LibraryPage } from './LibraryPage'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -150,6 +158,54 @@ describe('LibraryPage', () => {
     await user.click(link)
 
     await waitFor(() => expect(validate).toHaveBeenCalledOnce())
+  })
+
+  it('колонка «Проверки» показывает «Ошибка проверки» при проваленной сборке', async () => {
+    const base = await api.imageReport('dotnet10')
+    expect(base).not.toBeNull()
+    vi.spyOn(api, 'imageReport').mockImplementation(async (id) =>
+      id === 'dotnet10' && base !== null ? { ...base, failed: 1 } : null,
+    )
+
+    renderAt('/library')
+
+    const region = await screen.findByRole('region', { name: /^Образы/ })
+    const table = await within(region).findByRole('table')
+    expect(
+      await within(table).findByText('Ошибка проверки'),
+    ).toBeInTheDocument()
+  })
+
+  it('кеш сеанса проверок даёт «Ошибку проверки» в «Библиотеке»', async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    client.setQueryData(['library', 'images', 'legacy', 'validate'], {
+      ok: false,
+      issues: [{ code: 'schema.field_invalid', params: {} }],
+    })
+    const rootRoute = createRootRoute({
+      component: () => (
+        <QueryClientProvider client={client}>
+          <LibraryPage />
+        </QueryClientProvider>
+      ),
+    })
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/library'] }),
+    })
+    const view = render(<RouterProvider router={router} />)
+
+    const region = await screen.findByRole('region', { name: /^Образы/ })
+    const table = await within(region).findByRole('table')
+    expect(
+      await within(table).findByText('Ошибка проверки'),
+    ).toBeInTheDocument()
+    view.unmount()
   })
 
   it('проверка библиотеки показывает итог: ошибки списком с файлом, затем — „Ошибок нет“', async () => {

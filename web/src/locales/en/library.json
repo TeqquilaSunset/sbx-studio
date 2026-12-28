@@ -36,7 +36,8 @@
     },
     "checks": {
       "never": "Never built",
-      "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped"
+      "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped",
+      "failed": "Check failed"
     }
   },
   "groups": {

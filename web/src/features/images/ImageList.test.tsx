@@ -806,4 +806,26 @@ describe('ImageList — состояние образа, ссылки и дей�
       'bg-surface',
     )
   })
+
+  it('вторая строка состояния показывает «Ошибка проверки» после проваленной проверки', async () => {
+    mockRows()
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    client.setQueryData(['library', 'images', 'legacy', 'validate'], {
+      ok: false,
+      issues: [{ code: 'schema.field_invalid', params: {} }],
+    })
+    renderList({ client })
+    await screen.findByText('.NET 10 SDK')
+
+    const failure = within(row('legacy')).getByText('Ошибка проверки')
+    expect(failure).toHaveClass('text-danger')
+    expect(
+      within(row('dotnet10')).queryByText('Ошибка проверки'),
+    ).not.toBeInTheDocument()
+  })
 })
