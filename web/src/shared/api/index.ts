@@ -117,9 +117,11 @@ export type {
   Params,
   ReleaseEntry,
   ReleaseStatus,
+  RenderFile,
   RenderManifest,
   RenderManifestAsset,
   RenderManifestInputs,
+  RenderRevision,
   PortCheck,
   PortMapping,
   PreflightReport,
@@ -271,11 +273,15 @@ export type { PtyApi } from './domains/pty'
 export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {
+  isTerminalOperationStatus,
   mergeOperation,
   mergeOperationLists,
   shareOperation,
   shareOperations,
+  waitForOperation,
+  type WaitForOperationOptions,
 } from './operations'
+export { toErrorBody, unknownOperationError } from './error-body'
 export {
   restoreSessionFromHash,
   restoreSessionOnce,

@@ -2,12 +2,9 @@
 // проверка полей до подачи операции (те же коды, что у ядра), разбор
 // аргументов и областей, подбор подписей и тонов для меток.
 
-import { ApiError } from '@/shared/api'
-import type {
-  ErrorBody,
-  McpServerBody,
-  McpServerView,
-} from '@/shared/api/contracts'
+import type { McpServerBody, McpServerView } from '@/shared/api/contracts'
+
+export { toErrorBody } from '@/shared/api'
 
 export type McpTone = 'success' | 'warning' | 'danger' | 'neutral'
 
@@ -54,19 +51,6 @@ export const INITIAL_MCP_ADD_FORM: McpAddFormState = {
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const RESERVED_NAME = 'none'
-
-/** Текст ошибки API или нейтральное тело для карточки ошибки */
-export function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Области доступа: через запятую или пробел */
 export function parseScopes(text: string): string[] {

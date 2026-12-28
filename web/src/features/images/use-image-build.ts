@@ -14,7 +14,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody, unknownOperationError } from '@/shared/api'
 import type { BuildRequest, ErrorBody, Operation } from '@/shared/api/contracts'
 import { PreflightDialog } from '@/features/image-build/PreflightDialog'
 import {
@@ -44,18 +44,6 @@ export interface ImageBuild {
   preflight: ReactNode
 }
 
-function errorBodyOf(error: unknown): ErrorBody {
-  return error instanceof ApiError
-    ? error.body
-    : {
-        code: 'api.unknown',
-        technical: String(error),
-        details: [],
-        hints: [],
-        output: '',
-      }
-}
-
 export function useImageBuild(
   imageId: string,
   { onOpenBuild }: ImageBuildOptions = {},
@@ -80,7 +68,7 @@ export function useImageBuild(
       setRenderOpId(operation.id)
     },
     onError: (error) => {
-      setRenderSubmitError(errorBodyOf(error))
+      setRenderSubmitError(toErrorBody(error))
     },
   })
 
@@ -101,13 +89,8 @@ export function useImageBuild(
   const renderError =
     renderSubmitError ??
     (renderOp.data?.status === 'failed'
-      ? (renderOp.data.error ?? {
-          code: 'api.unknown',
-          technical: 'render operation failed',
-          details: [],
-          hints: [],
-          output: '',
-        })
+      ? (renderOp.data.error ??
+        unknownOperationError('render operation failed'))
       : null)
 
   useEffect(() => {
@@ -143,7 +126,7 @@ export function useImageBuild(
             onOpenBuild?.(imageId, operation.id)
           },
           onError: (error) => {
-            setBuildError(errorBodyOf(error))
+            setBuildError(toErrorBody(error))
           },
         },
       )

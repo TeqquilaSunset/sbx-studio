@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type { SbxSetting } from '@/shared/api/domains/sbx-settings'
 import { useSbxSettingsTable, useSystemStatus } from '@/shared/api/queries'
@@ -35,18 +35,6 @@ import {
   useSettingOperation,
   useUnsetSetting,
 } from './use-sbx-settings'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Заголовок и описание карточки по идентификатору; неизвестный — запасные */
 function cardTexts(

@@ -8,10 +8,9 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, unknownOperationError } from '@/shared/api'
 import type {
   BuildReport3,
-  ErrorBody,
   Operation,
   OperationProgress,
 } from '@/shared/api/contracts'
@@ -57,17 +56,6 @@ import {
 
 const isLiveStatus = (status: Operation['status'] | undefined): boolean =>
   status === 'queued' || status === 'running' || status === 'cancelling'
-
-function unknownErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    technical: String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function isMissingOperation(error: unknown): boolean {
   return (
@@ -395,7 +383,7 @@ function OperationBuildView({
 
       {isOtherError ? (
         <ErrorCard
-          error={operation.error ?? unknownErrorBody('build failed')}
+          error={operation.error ?? unknownOperationError('build failed')}
           logLink={{ href: '#build-log' }}
         />
       ) : null}

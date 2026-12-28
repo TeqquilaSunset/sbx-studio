@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
 
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, toErrorBody } from '@/shared/api'
 import type {
   CertInfo,
   CertificateDetail,
@@ -38,18 +38,6 @@ import { TextArea } from '@/features/images/TextArea'
 
 const CERT_NAME_RE = /^[a-zA-Z0-9-]{2,41}$/
 const ISSUE_NAMESPACES = ['certificates', 'common']
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /**
  * Содержимое файла сертификата: корректный UTF-8 — текстом как есть, иначе

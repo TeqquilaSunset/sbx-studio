@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ErrorDetail, Issue } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { listNetworkGroups } from '@/features/network/api'
@@ -67,18 +67,6 @@ import {
 } from './use-providers'
 
 const ISSUE_NAMESPACES = ['providers', 'network', 'common']
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Следующий свободный ключ строки модели — с учётом восстановленного черновика */
 function nextModelKey(rows: ProviderModelRow[]): number {

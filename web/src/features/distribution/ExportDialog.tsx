@@ -12,7 +12,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
-import { api } from '@/shared/api'
+import { api, isTerminalOperationStatus } from '@/shared/api'
 import type {
   ErrorBody,
   KitPublishBody,
@@ -40,7 +40,6 @@ import { cn } from '@/shared/lib/cn'
 import { distributionErrorBody, unknownOperationError } from './error-body'
 import { OperationProgressView } from './OperationProgressView'
 import {
-  isTerminalOperationStatus,
   useDistributionOperation,
   useExportImage,
   usePublishKit,

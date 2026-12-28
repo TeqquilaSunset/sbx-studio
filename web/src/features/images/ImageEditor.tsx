@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type {
   DocumentEnvelope,
   ErrorBody,
@@ -744,17 +744,6 @@ function ImageForm({
     setFocusTick((tick) => tick + 1)
   }
 
-  const sourceErrorBody = (error: unknown): ErrorBody =>
-    error instanceof ApiError
-      ? error.body
-      : {
-          code: 'api.unknown',
-          technical: String(error),
-          details: [],
-          hints: [],
-          output: '',
-        }
-
   const saveSourceDraft = async (): Promise<boolean> => {
     try {
       const saved = await saveFileSource({
@@ -767,7 +756,7 @@ function ImageForm({
     } catch (error) {
       setSavedNow(false)
       setSourceEditing(true)
-      setSourceSaveError(sourceErrorBody(error))
+      setSourceSaveError(toErrorBody(error))
       if (tab !== 'source') setTab('source')
       return false
     }
@@ -825,7 +814,7 @@ function ImageForm({
           setSaveError(error.body)
         }
       } else {
-        setSaveError(sourceErrorBody(error))
+        setSaveError(toErrorBody(error))
       }
       return false
     }

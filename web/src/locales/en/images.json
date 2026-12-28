@@ -107,7 +107,8 @@
     "publishTar": "Publish to GitHub…",
     "tarRemove": "Delete",
     "demoHint": "Demo mode: template removal and tarball actions are unavailable.",
-    "tarRemoveTitle": "Delete tar \"{{name}}\"?"
+    "tarRemoveTitle": "Delete tar \"{{name}}\"?",
+    "operationInterrupted": "Operation interrupted"
   },
   "source": {
     "title": "Source",
@@ -261,7 +262,13 @@
     "interrupted": "The render was interrupted — run it again.",
     "showAll": "Show all",
     "collapse": "Collapse",
-    "contentUnavailable": "File content is not included in the render report — only the hash is available.",
+    "fileLoading": "Loading the file…",
+    "fileFailed": "The file could not be read",
+    "binaryFile": "Binary file — content is not shown",
+    "truncatedFile": "Showing the first 256 KiB of the file",
+    "noPrevious": "No previous render — differences will appear after the next render",
+    "diffBinary": "Binary file — differences are not built",
+    "diffTruncated": "The file is truncated to 256 KiB — differences are not built",
     "fileNew": "new",
     "fileChanged": "changed",
     "changesTitle": "Changes since the previous render",

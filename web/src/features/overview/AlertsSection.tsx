@@ -9,7 +9,7 @@ import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import { useUpdateSettings } from '@/shared/api/queries'
 import type { Alert, AlertAction } from '@/shared/api/domains/alerts'
 import { messageText } from '@/features/shell/message-text'
@@ -21,18 +21,6 @@ import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { ErrorCard } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { useAlerts } from './use-alerts'
-
-function errorBodyOf(error: unknown) {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'internal.error',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function paramText(action: AlertAction, key: string): string {
   const value = action.params[key]
@@ -167,7 +155,7 @@ export function AlertsSection() {
           {t('alerts.title')}
         </h2>
         <p className="m-0 text-md font-medium">{t('alerts.error')}</p>
-        <ErrorCard error={errorBodyOf(alerts.error)} />
+        <ErrorCard error={toErrorBody(alerts.error, 'internal.error')} />
         <div>
           <Button
             variant="secondary"

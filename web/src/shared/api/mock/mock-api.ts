@@ -1764,8 +1764,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockSubmitRender(id)
     },
 
-    async readImageRender(id: string) {
-      return (await world()).mockReadRender(id)
+    async readImageRenderManifest(id, revision) {
+      return (await world()).mockReadRenderManifest(id, revision)
+    },
+
+    async readImageRenderFile(id, path, revision) {
+      return (await world()).mockReadRenderFile(id, path, revision)
     },
 
     async listImageStates(): Promise<ImageState[]> {

@@ -9,6 +9,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { waitForOperation } from '@/shared/api'
 import type { ErrorBody, Operation, TemplateView } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -41,7 +42,6 @@ import {
   useDistributionOperation,
   useRemoveTemplate,
   useTemplates,
-  waitForOperation,
 } from './use-distribution'
 
 interface ActiveRemove {

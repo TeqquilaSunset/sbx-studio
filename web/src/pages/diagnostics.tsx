@@ -52,8 +52,7 @@ import type {
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
-import { ApiError } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import { toErrorBody } from '@/shared/api'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
@@ -71,19 +70,6 @@ function uniqueKeys<T extends { id: string }>(
     seen.set(item.id, count)
     return { item, key: `${item.id}#${count}` }
   })
-}
-
-/** Тело ошибки действия: конверт ядра или запасная ошибка API */
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
 }
 
 /** Значок и тон строки проверки */

@@ -17,7 +17,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { ApiError, api } from '@/shared/api'
-import type { SystemStatus, VolumeView } from '@/shared/api/contracts'
+import type {
+  ErrorBody,
+  Operation,
+  SystemStatus,
+  VolumeView,
+} from '@/shared/api/contracts'
 import type {
   EnvironmentHealth,
   HealthCheck,
@@ -91,6 +96,35 @@ const V2: VolumeView = {
   sandboxExists: false,
 }
 
+function removeOperation(
+  statusValue: Operation['status'],
+  overrides: Partial<Operation> = {},
+): Operation {
+  return {
+    id: 'op-vol-remove-1',
+    type: 'system.volume_remove',
+    status: statusValue,
+    title: { code: 'op.volume.remove', params: { name: 'v-free' } },
+    object: 'v-free',
+    queueClass: 'volume:v-free',
+    createdAt: '2026-12-17T10:00:00.000Z',
+    startedAt: '2026-12-17T10:00:00.000Z',
+    finishedAt:
+      statusValue === 'succeeded' ||
+      statusValue === 'failed' ||
+      statusValue === 'interrupted'
+        ? '2026-12-17T10:00:01.000Z'
+        : null,
+    steps: [],
+    progress: null,
+    cancellable: statusValue === 'running',
+    logSize: 0,
+    logLines: 0,
+    error: null,
+    ...overrides,
+  }
+}
+
 function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -114,6 +148,27 @@ function renderPage() {
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
+}
+
+async function startRemove(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  const row = (await screen.findByText(name)).closest('tr')
+  expect(row).not.toBeNull()
+  await user.click(
+    within(row as HTMLElement).getByRole('button', { name: 'Удалить' }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: `Удалить том ${name}?`,
+  })
+  await user.type(
+    within(dialog).getByLabelText('Введите имя тома для подтверждения'),
+    name,
+  )
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Удалить безвозвратно' }),
+  )
 }
 
 function mockBase() {
@@ -205,40 +260,115 @@ describe('VolumesSection', () => {
       .spyOn(api, 'listVolumes')
       .mockResolvedValueOnce([V1, V2])
       .mockResolvedValue([V1])
-    const remove = vi.spyOn(api, 'deleteVolume').mockResolvedValue(undefined)
+    const removed = removeOperation('succeeded')
+    const remove = vi.spyOn(api, 'deleteVolume').mockResolvedValue(removed)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(removed)
     renderPage()
 
-    const row = (await screen.findByText('v-free')).closest('tr')
-    expect(row).not.toBeNull()
-    await user.click(
-      within(row as HTMLElement).getByRole('button', { name: 'Удалить' }),
-    )
-
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Удалить том v-free?',
-    })
-    expect(
-      within(dialog).getByText(
-        'Все данные тома будут потеряны безвозвратно — восстановить их нельзя',
-      ),
-    ).toBeInTheDocument()
-    const confirm = within(dialog).getByRole('button', {
-      name: 'Удалить безвозвратно',
-    })
-    expect(confirm).toBeDisabled()
-    await user.type(
-      within(dialog).getByLabelText('Введите имя тома для подтверждения'),
-      'v-free',
-    )
-    expect(confirm).toBeEnabled()
-    await user.click(confirm)
-
+    await startRemove(user, 'v-free')
     await waitFor(() => expect(remove).toHaveBeenCalledWith('v-free'))
     expect(await screen.findByText('Том «v-free» удалён')).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.queryByText('v-free')).not.toBeInTheDocument(),
     )
     expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('считает удаление завершённым по терминальному статусу операции', async () => {
+    const user = userEvent.setup()
+    const running = removeOperation('running', {
+      progress: { done: 1, total: 3, unit: 'steps', rate: null },
+    })
+    const done = removeOperation('succeeded')
+    vi.spyOn(api, 'listVolumes')
+      .mockResolvedValueOnce([V1, V2])
+      .mockResolvedValue([V1])
+    vi.spyOn(api, 'deleteVolume').mockResolvedValue(running)
+    let resolveGet!: (operation: Operation) => void
+    const pending = new Promise<Operation>((resolve) => {
+      resolveGet = resolve
+    })
+    const getOperation = vi.spyOn(api, 'getOperation').mockReturnValue(pending)
+    renderPage()
+
+    await startRemove(user, 'v-free')
+    await waitFor(() => expect(getOperation).toHaveBeenCalledWith(running.id))
+    const row = (await screen.findByText('v-free')).closest('tr')
+    expect(
+      within(row as HTMLElement).getByText('выполняется'),
+    ).toBeInTheDocument()
+    expect(
+      within(row as HTMLElement).getByText('1 из 3 steps'),
+    ).toBeInTheDocument()
+    expect(
+      within(row as HTMLElement).getByRole('button', { name: 'Отменить' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Том «v-free» удалён')).not.toBeInTheDocument()
+
+    resolveGet(done)
+    expect(await screen.findByText('Том «v-free» удалён')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText('v-free')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('сбой операции удаления показывает карточку ошибки', async () => {
+    const user = userEvent.setup()
+    const running = removeOperation('running')
+    const error: ErrorBody = {
+      code: 'volume.remove_failed',
+      params: { name: 'v-free' },
+      technical: 'still listed',
+      details: [],
+      hints: [],
+      output: '',
+    }
+    const failed = removeOperation('failed', { error })
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1, V2])
+    vi.spyOn(api, 'deleteVolume').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(failed)
+    renderPage()
+
+    await startRemove(user, 'v-free')
+    expect(
+      await screen.findByText('Удалить том не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Том «v-free» остался в списке после удаления — повторите попытку',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Том «v-free» удалён')).not.toBeInTheDocument()
+    expect(screen.getByText('v-free')).toBeInTheDocument()
+  })
+
+  it('отменяет идущую операцию удаления', async () => {
+    const user = userEvent.setup()
+    const running = removeOperation('running')
+    const interrupted = removeOperation('interrupted', { cancellable: false })
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1, V2])
+    vi.spyOn(api, 'deleteVolume').mockResolvedValue(running)
+    let resolveGet!: (operation: Operation) => void
+    const pending = new Promise<Operation>((resolve) => {
+      resolveGet = resolve
+    })
+    vi.spyOn(api, 'getOperation').mockReturnValue(pending)
+    const cancel = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(interrupted)
+    renderPage()
+
+    await startRemove(user, 'v-free')
+    const cancelButton = await screen.findByRole('button', {
+      name: 'Отменить',
+    })
+    await user.click(cancelButton)
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith(running.id))
+    resolveGet(interrupted)
+    expect(
+      await screen.findByText('Удалить том не удалось'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Том «v-free» удалён')).not.toBeInTheDocument()
   })
 
   it('при volume.in_use показывает карточку с пояснением и ссылкой на песочницу', async () => {

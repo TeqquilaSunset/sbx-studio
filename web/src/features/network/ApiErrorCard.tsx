@@ -8,7 +8,6 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
 
-import { ApiError } from '@/shared/api'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 
@@ -27,17 +26,7 @@ export interface ApiErrorCardProps {
 }
 
 /** Тело ошибки из исключения; неожиданный сбой — нейтральное api.unknown */
-export function errorBodyOf(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
+export { toErrorBody as errorBodyOf } from '@/shared/api'
 
 export function ApiErrorCard({
   title,

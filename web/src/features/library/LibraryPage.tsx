@@ -16,8 +16,8 @@ import {
 import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
-import type { ErrorBody, Issue } from '@/shared/api/contracts'
+import { api, toErrorBody } from '@/shared/api'
+import type { Issue } from '@/shared/api/contracts'
 import { useLibraries } from '@/shared/api/queries'
 import {
   lastValidateResult,
@@ -62,19 +62,6 @@ const ISSUE_NAMESPACES = [
   'onboarding',
 ]
 
-function errorBodyOf(error: unknown): ErrorBody {
-  return error instanceof ApiError
-    ? error.body
-    : {
-        code: 'api.unknown',
-        params: {},
-        technical: String(error),
-        details: [],
-        hints: [],
-        output: '',
-      }
-}
-
 export function LibraryPage() {
   const { t, i18n } = useTranslation(['library', 'common'])
   const lang = i18n.language
@@ -110,7 +97,7 @@ export function LibraryPage() {
   const result = validation.data
   const brokenCount = library.data?.brokenCount ?? 0
   const validationError = validation.isError
-    ? errorBodyOf(validation.error)
+    ? toErrorBody(validation.error)
     : null
   const number = (value: number) => formatNumber(value, { lang })
   // Переход к разделу внутри экрана: прокручивается содержание, адрес не меняется
