@@ -439,21 +439,30 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
         }
         case 'op.log': {
           if (typeof event.op === 'string') {
-            // Ядро шлёт строку без `ts` (время есть в конверте события):
-            // без подстановки журнал не форматирует отметку времени
-            const payload = event.data as Partial<LogLine> | null
-            if (payload && typeof payload === 'object') {
+            // Ядро шлёт пакет строк в `data.lines` без `ts` (время есть в
+            // конверте события): без подстановки журнал не форматирует отметку
+            const payload = event.data as { lines?: unknown } | null
+            if (
+              payload &&
+              typeof payload === 'object' &&
+              Array.isArray(payload.lines)
+            ) {
               const fallbackTs =
                 typeof event.ts === 'string' && event.ts !== ''
                   ? event.ts
                   : new Date().toISOString()
-              logBus.publishLog(event.op, {
-                ...(payload as LogLine),
-                ts:
-                  typeof payload.ts === 'string' && payload.ts !== ''
-                    ? payload.ts
-                    : fallbackTs,
-              })
+              for (const item of payload.lines) {
+                if (item && typeof item === 'object') {
+                  const line = item as Partial<LogLine>
+                  logBus.publishLog(event.op, {
+                    ...(line as LogLine),
+                    ts:
+                      typeof line.ts === 'string' && line.ts !== ''
+                        ? line.ts
+                        : fallbackTs,
+                  })
+                }
+              }
             }
           }
           break
