@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import shutil
@@ -105,9 +106,19 @@ def _snapshot_previous(kit_dir: Path) -> None:
 
     Состояние кита до последнего рендера: прежний render.json и файлы из его
     outputs, существующие на диске. Ассеты не копируются; в отчёт об
-    изменениях кита архив не входит.
+    изменениях кита архив не входит. Архив нужен только предпросмотру, поэтому
+    ошибка чтения по пути к нему рендер не срывает: архива не будет, а
+    недочитанный файл просто в него не попадёт.
     """
     archive = previous_kit_dir(kit_dir)
+    try:
+        _write_previous(kit_dir, archive)
+    except OSError:
+        with contextlib.suppress(OSError):
+            _remove_path(archive)
+
+
+def _write_previous(kit_dir: Path, archive: Path) -> None:
     manifest_path = kit_dir / RENDER_MANIFEST_NAME
     if not manifest_path.is_file():
         _remove_path(archive)
@@ -118,10 +129,14 @@ def _snapshot_previous(kit_dir: Path) -> None:
     (archive / RENDER_MANIFEST_NAME).write_bytes(manifest_payload)
     for relative in _manifest_outputs(manifest_payload):
         source = kit_dir / relative
-        if source.is_file():
+        if not source.is_file():
+            continue
+        try:
             destination = archive / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+        except OSError:
+            continue
 
 
 def _manifest_outputs(payload: bytes) -> list[str]:
