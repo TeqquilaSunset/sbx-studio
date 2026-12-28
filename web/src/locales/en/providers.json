@@ -32,7 +32,7 @@
     "notFound": "Provider not found",
     "notFoundHint": "Provider “{{name}}” is not in the library.",
     "toList": "Back to providers",
-    "back": "Back to providers",
+    "back": "Back",
     "backAria": "Back to providers",
     "newTitle": "New provider",
     "editTitle": "Provider: {{title}}",

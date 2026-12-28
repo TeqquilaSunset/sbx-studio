@@ -123,7 +123,7 @@ test.describe('Провайдеры — заглушка', () => {
     await expect(page.getByText('Провайдер сохранён')).toBeVisible({
       timeout: 10_000,
     })
-    await page.getByRole('link', { name: 'К списку провайдеров' }).click()
+    await page.getByRole('link', { name: 'Назад' }).click()
     await expect(page).toHaveURL(/\/environment\/providers$/)
     await expect(page.locator('[data-provider="e2e-provider"]')).toContainText(
       'E2E Провайдер 2',
