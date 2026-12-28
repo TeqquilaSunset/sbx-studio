@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -664,6 +665,25 @@ async def test_catalog_demo_and_errors(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as missing:
         await ops.catalog("ghost")
     assert missing.value.body.code == "store.not_found"
+
+
+async def test_catalog_invalid_store_config_becomes_coded_error(tmp_path: Path) -> None:
+    ops, _engine, _library, _pubs, root = _setup(tmp_path)
+    bad_document = {
+        "schema": 1,
+        "title": "Bad registry",
+        "kind": "oci",
+        "endpoint": "http://user:pass@registry.example.test",
+        "namespace": "sbx",
+        "auth": {"method": "anonymous"},
+    }
+    (root / "stores" / "bad.yaml").write_text(json.dumps(bad_document), encoding="utf-8")
+
+    error = await _caught_async(lambda: ops.catalog("bad"))
+
+    assert error.body.code == "store.config_invalid"
+    assert error.body.params == {"store": "bad", "reason": "ValueError"}
+    assert "ValueError" in error.body.technical
 
 
 # --- публикация ---------------------------------------------------------------

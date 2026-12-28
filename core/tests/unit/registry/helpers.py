@@ -219,6 +219,8 @@ class FakeRegistry:
         self.allow_v2_without_auth = False
         self.last_token_query: dict[str, list[str]] | None = None
         self.anonymous_catalog = anonymous_catalog
+        self.patch_rejection: int | None = None
+        self.monolithic_rejection: int | None = None
 
     # --- наполнение ---------------------------------------------------------
 
@@ -448,6 +450,23 @@ class FakeRegistry:
         tail: str,
     ) -> httpx.Response:
         if request.method == "POST":
+            query = parse_qs(urlsplit(str(request.url)).query)
+            digest = (query.get("digest") or [""])[0]
+            if digest:
+                if self.monolithic_rejection is not None:
+                    return httpx.Response(self.monolithic_rejection)
+                body = request.content
+                actual = digest_bytes(body)
+                if digest != actual:
+                    return httpx.Response(400, json={"errors": [{"code": "DIGEST_INVALID"}]})
+                self.blobs[actual] = body
+                return httpx.Response(
+                    201,
+                    headers={
+                        "Location": f"/v2/{repo}/blobs/{actual}",
+                        "Docker-Content-Digest": actual,
+                    },
+                )
             upload_id = uuid.uuid4().hex[:8]
             self.uploads[upload_id] = bytearray()
             return httpx.Response(
@@ -459,6 +478,11 @@ class FakeRegistry:
             return httpx.Response(404, json={"errors": [{"code": "BLOB_UPLOAD_UNKNOWN"}]})
         buffer = self.uploads[upload_id]
         if request.method == "PATCH":
+            if self.patch_rejection is not None:
+                return httpx.Response(
+                    self.patch_rejection,
+                    json={"errors": [{"code": "UNSUPPORTED"}]},
+                )
             content_range = request.headers.get("Content-Range")
             if content_range is None:
                 return httpx.Response(400, json={"errors": [{"code": "RANGE_INVALID"}]})

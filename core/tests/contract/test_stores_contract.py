@@ -728,6 +728,32 @@ def test_check_catalog_preview_and_publications_routes(
         assert views[0]["stale"] is False
 
 
+def test_catalog_invalid_store_config_is_coded_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = Harness(tmp_path)
+
+    def broken(store: Any, **kwargs: Any) -> Any:
+        del store, kwargs
+        raise ValueError("invalid registry endpoint")
+
+    monkeypatch.setattr(operations_module, "build_store_client", broken)
+    with h:
+        created = h.http.put(
+            f"{PREFIX}/stores/corp",
+            json={"document": _oci_document(auth={"method": "anonymous"})},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert created.status_code == 200
+
+        response = h.http.get(f"{PREFIX}/stores/corp/catalog")
+
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "store.config_invalid"
+        assert error["params"] == {"store": "corp", "reason": "ValueError"}
+
+
 def test_publish_and_fetch_routes_run_operations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

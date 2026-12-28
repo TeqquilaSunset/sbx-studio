@@ -490,7 +490,7 @@ class RegistryOperations:
         model = self._read_store(bound, store_id)
         password = self._password_for(store_id, model)
         ca_file = store_ca_file(bound, model)
-        async with self._opened(model, password, ca_file) as client:
+        async with self._opened(model, password, ca_file, store_id=store_id) as client:
             releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
         templates = await self._local_templates()
         records = await asyncio.to_thread(self._publications.list_records, None, store_id, bound.id)
@@ -622,14 +622,17 @@ class RegistryOperations:
 
     @asynccontextmanager
     async def _opened(
-        self, store: Store, password: str | None, ca_file: Path | None
+        self, store: Store, password: str | None, ca_file: Path | None, *, store_id: str
     ) -> AsyncIterator[Any]:
         """Клиент на время запроса вне операции: пароль в фильтре и закрытие."""
         registered = bool(password and self._scrubber.register(password))
         client: Any = None
         try:
             try:
-                client = self._make_client(store, password, ca_file)
+                try:
+                    client = self._make_client(store, password, ca_file)
+                except ValueError as error:
+                    raise _config_invalid(store_id, error) from error
                 yield client
             except CodeError as error:
                 raise scrub_error(error, self._scrubber) from error
@@ -650,7 +653,10 @@ class RegistryOperations:
         ca_file = store_ca_file(bound, store)
         client: Any = None
         try:
-            client = self._make_client(store, password, ca_file)
+            try:
+                client = self._make_client(store, password, ca_file)
+            except ValueError as error:
+                raise _config_invalid(store_id, error) from error
             yield client
         finally:
             if client is not None:
@@ -672,7 +678,7 @@ class RegistryOperations:
     ) -> bool:
         password = self._password_for(store_id, store)
         ca_file = store_ca_file(bound, store)
-        async with self._opened(store, password, ca_file) as client:
+        async with self._opened(store, password, ca_file, store_id=store_id) as client:
             return await self._release_exists(client, store, image, version)
 
     def _fetch_dir(self, op_id: str) -> Path:
@@ -1774,6 +1780,18 @@ def _layout_error(error: OciLayoutError) -> CodeError:
     if error.actual is not None:
         params["actual"] = error.actual
     return CodeError(ErrorBody(code=error.code, params=params, technical=error.reason))
+
+
+def _config_invalid(store_id: str, error: BaseException) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.config_invalid",
+            params={"store": store_id, "reason": type(error).__name__},
+            technical=(
+                f"store {store_id} configuration is invalid: {type(error).__name__}: {error}"
+            ),
+        )
+    )
 
 
 def _credential_failed(target: str, error: BaseException | None) -> CodeError:

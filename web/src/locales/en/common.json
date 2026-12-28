@@ -133,6 +133,7 @@
   "store.hint.credential_failed": "Check the sbx sign-in (sbx login) and the OS credential store availability, then repeat the action",
   "store.ca_missing": "The store certificate “{{name}}” is not found in the library certs/",
   "store.ca_invalid": "The store certificate from certs/ cannot be read as a certificate authority",
+  "store.config_invalid": "The connection settings of store “{{store}}” cannot be parsed: check the address and sign-in method ({{reason}})",
   "store.version_invalid": "The release version is invalid: “{{version}}” — MAJOR.MINOR.PATCH is required",
   "store.replace_unconfirmed": "Tag overwrite is not confirmed — type the release version",
   "store.hint.replace_unconfirmed": "Type the release version in the confirmation field and repeat publishing",
