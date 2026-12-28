@@ -17,7 +17,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
-import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
+import type {
+  DocumentEnvelope,
+  ImageState,
+  Operation,
+  PreflightReport,
+} from '@/shared/api/contracts'
 import { resetMockLibrary } from '@/shared/api/mock/world'
 import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
@@ -362,5 +367,80 @@ describe('ImageEditor — полоса действий, баннер сборк
       await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
     ).toBeInTheDocument()
     expect(saveImage).not.toHaveBeenCalled()
+  })
+
+  it('«Рендер» в предпроверке запускает image.render и перепроверяет образ', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const unrendered: PreflightReport = {
+      image: 'dotnet10',
+      version: '1.0.0',
+      rendered: false,
+      checksScript: false,
+      assets: [],
+      downloadCount: 0,
+      downloadBytes: null,
+      problems: [{ code: 'render.not_rendered', params: { name: 'dotnet10' } }],
+      ready: false,
+    }
+    const rendered: PreflightReport = {
+      ...unrendered,
+      rendered: true,
+      checksScript: true,
+      downloadBytes: 0,
+      problems: [],
+      ready: true,
+    }
+    const preflight = vi
+      .spyOn(api, 'preflightImage')
+      .mockResolvedValueOnce(unrendered)
+      .mockResolvedValue(rendered)
+    const now = '2026-12-16T10:00:00.000Z'
+    const renderOp: Operation = {
+      id: 'op-render-1',
+      type: 'image.render',
+      status: 'succeeded',
+      title: { code: 'op.image.render', params: { name: 'dotnet10' } },
+      object: 'dotnet10',
+      queueClass: 'render',
+      createdAt: now,
+      startedAt: now,
+      finishedAt: now,
+      steps: [],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    const render = vi
+      .spyOn(api, 'submitImageRender')
+      .mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Собрать' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Проверка перед сборкой',
+    })
+    expect(
+      await within(dialog).findByText('Сначала нужен рендер'),
+    ).toBeInTheDocument()
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Рендер' }),
+    )
+
+    await waitFor(() => expect(render).toHaveBeenCalledWith('dotnet10'))
+    await waitFor(() => expect(preflight).toHaveBeenCalledTimes(2))
+    expect(
+      await within(dialog).findByRole('checkbox', { name: 'Создать шаблон' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Собрать' }),
+      ).toBeEnabled(),
+    )
   })
 })

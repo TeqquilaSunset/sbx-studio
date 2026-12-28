@@ -11,8 +11,11 @@ import { api } from '@/shared/api'
 import type {
   BuildAsset,
   BuildRequest,
+  ErrorBody,
+  Operation,
   PreflightReport,
 } from '@/shared/api/contracts'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { LoadingState, ErrorState } from '@/features/shell/states'
@@ -47,6 +50,10 @@ export interface PreflightDialogProps {
   /** Рендер из редактора (та же операция, что «Предпросмотр рендера») */
   onRender?: () => void
   renderRunning?: boolean
+  /** Статус операции рендера, запущенной из диалога */
+  renderStatus?: Operation['status'] | null
+  /** Ошибка рендера, запущенной из диалога */
+  renderError?: ErrorBody | null
 }
 
 function notReadyReason(
@@ -79,6 +86,8 @@ export function PreflightDialog({
   onBuild,
   onRender,
   renderRunning = false,
+  renderStatus = null,
+  renderError = null,
 }: PreflightDialogProps) {
   const { t, i18n } = useTranslation('build')
   const locale = useLocale()
@@ -98,6 +107,18 @@ export function PreflightDialog({
     if (!open) return
     runPreflight()
   }, [open, imageId, runPreflight])
+
+  // Рендер, запущенный из диалога, завершился: при успехе перепроверяем
+  // образ, при сбое возвращаем кнопку для повтора
+  useEffect(() => {
+    if (!open || !renderRequested) return
+    if (renderStatus === 'succeeded') {
+      setRenderRequested(false)
+      runPreflight()
+    } else if (renderStatus === 'failed' || renderStatus === 'interrupted') {
+      setRenderRequested(false)
+    }
+  }, [open, renderRequested, renderStatus, runPreflight])
 
   // Инструменты образа с выпусками в каталоге: для них доступна подмена версии
   const overrideTools = (() => {
@@ -192,21 +213,32 @@ export function PreflightDialog({
               <p className="m-0 font-medium">{t('preflight.renderRequired')}</p>
               {renderRunning ? (
                 <p className="sbx-muted m-0">{t('preflight.renderRunning')}</p>
-              ) : renderRequested ? (
-                <p className="sbx-muted m-0">{t('preflight.renderDone')}</p>
-              ) : onRender ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setRenderRequested(true)
-                    onRender()
-                  }}
-                >
-                  {t('preflight.renderAction')}
-                </Button>
               ) : (
-                <p className="sbx-muted m-0">{t('preflight.renderHint')}</p>
+                <>
+                  {renderError ? (
+                    <ApiErrorCard
+                      title={t('preflight.renderFailed')}
+                      error={renderError}
+                      namespaces={['images', 'network']}
+                    />
+                  ) : null}
+                  {renderRequested && renderError === null ? (
+                    <p className="sbx-muted m-0">{t('preflight.renderDone')}</p>
+                  ) : onRender ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setRenderRequested(true)
+                        onRender()
+                      }}
+                    >
+                      {t('preflight.renderAction')}
+                    </Button>
+                  ) : (
+                    <p className="sbx-muted m-0">{t('preflight.renderHint')}</p>
+                  )}
+                </>
               )}
             </div>
           ) : null}
