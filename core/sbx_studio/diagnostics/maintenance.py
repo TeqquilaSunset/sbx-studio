@@ -380,18 +380,22 @@ async def _run_reset(
             timeout_sec=service._stop_verify_sec,
             slice_sec=service._wait_slice_sec,
         )
+        verify_error: CodeError | None = None
         if not stopped.ready:
             ctx.step("verify", _step("step.reset.verify"), OpStepStatus.FAILED)
             await ctx.log("daemon is still running after reset", LogLevel.ERROR)
-            raise _not_ready(
+            verify_error = _not_ready(
                 service._stop_verify_sec,
                 technical=(
                     f"daemon did not stop within {service._stop_verify_sec:.0f} s after reset"
                 ),
             )
-        ctx.step("verify", _step("step.reset.verify"), OpStepStatus.SUCCEEDED)
-        await ctx.log("daemon is stopped")
+        else:
+            ctx.step("verify", _step("step.reset.verify"), OpStepStatus.SUCCEEDED)
+            await ctx.log("daemon is stopped")
 
+        # Сброс уже уничтожил состояние sbx: refresh приложения выполняется всегда,
+        # успешна верификация или нет; иначе приложение считало бы окружение настроенным.
         await checkpoint(ctx)
         ctx.step("refresh", _step("step.reset.refresh"), OpStepStatus.RUNNING)
         steps_reset = await asyncio.to_thread(service.reset_app_state)
@@ -417,6 +421,8 @@ async def _run_reset(
             f"application state refreshed: steps reset [{', '.join(steps_reset) or 'none'}]; "
             f"daemon start submitted: {daemon_started}"
         )
+        if verify_error is not None:
+            raise verify_error
     finally:
         service.invalidate_health()
 

@@ -491,17 +491,31 @@ async def test_reset_verify_timeout_gives_not_ready(tmp_path: Path) -> None:
         return "Reset complete"
 
     stub.reset = reset_leaves_daemon_up  # type: ignore[method-assign]
-    h = _Harness(tmp_path, stub)
+    h = _Harness(tmp_path, stub, capabilities=_StubCapabilities())
+    h.mark_steps("login", "policy", "telemetry", "ssh")
+    h.settings.update(lambda s: setattr(s, "daemon_auto_start", False))
 
     done = await h.done(h.service.submit_reset(preserve_secrets=False))
 
     assert done.status.value == "failed"
     assert done.error is not None
     assert done.error.code == "daemon.not_ready"
-    assert [step.id for step in done.steps] == ["command", "verify"]
-    # Приложение не «обновляется», пока сброс не подтверждён.
-    assert h.published == []
-    assert parse_state(h.settings.data.onboarding).steps["login"].status == "pending"
+    assert [step.id for step in done.steps] == ["command", "verify", "refresh"]
+    assert done.steps[1].status.value == "failed"
+    # Сброс уже уничтожил состояние sbx: приложение обновлено при любом итоге verify.
+    assert done.steps[2].status.value == "succeeded"
+    state = parse_state(h.settings.data.onboarding)
+    assert all(
+        state.steps[step].status == "pending" for step in ("login", "policy", "telemetry", "ssh")
+    )
+    assert [topic for topic, _data in h.published] == [
+        "sandboxes.changed",
+        "templates.changed",
+        "secrets.changed",
+    ]
+    assert h.login_reset_calls == 1
+    assert cast(_StubCapabilities, h.capabilities).forced == 1
+    assert h.health.invalidated >= 1
 
 
 async def test_reset_demo_completes_without_cli(tmp_path: Path) -> None:
