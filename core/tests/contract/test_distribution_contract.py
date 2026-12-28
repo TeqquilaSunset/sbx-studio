@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -201,6 +202,73 @@ def test_remove_export_import_routes_return_202(tmp_path: Path) -> None:
             "params": {"name": "demo-1.0.0.tar"},
         }
         assert loaded["queueClass"] == "template"
+
+
+def test_import_route_creates_image_from_passport(tmp_path: Path) -> None:
+    client = StubClient()
+    with Harness(tmp_path, client=client.as_api()) as h:
+        tar = tmp_path / "restored-2.1.0.tar"
+        tar.write_bytes(b"tar-data")
+        passport = {
+            "schema": 1,
+            "image": "restored",
+            "version": "2.1.0",
+            "title": "Restored",
+            "agentKind": "shell",
+            "agentRelease": None,
+            "serverPort": 8080,
+            "networkAllow": ["*.example.test:443"],
+            "env": [],
+            "provider": None,
+            "certificates": [],
+            "sbxVersion": "v0.56.0",
+            "librarySchema": 1,
+            "createdAt": "2026-12-16T10:00:00.000Z",
+            "size": 8,
+            "sha256": "0" * 64,
+            "template": "docker.io/library/restored:2.1.0",
+            "tar": tar.name,
+        }
+        (tmp_path / "restored-2.1.0.txt").write_text(json.dumps(passport), encoding="utf-8")
+        client.load_adds_template = template(
+            "docker.io/library/restored", "2.1.0", "sha256:restored"
+        )
+
+        imported = h.http.post(
+            f"{PREFIX}/templates/import",
+            json={"path": str(tar)},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert imported.status_code == 202
+        done = wait_operation(h, imported.json()["id"])
+        assert done.status.value == "succeeded"
+        assert [step.id for step in done.steps] == ["check", "load", "verify", "image"]
+        image = h.library.current().read_document("image", "restored").model
+        assert image.title == "Restored"
+        assert image.version == "2.1.0"
+        assert image.agent.kind == "shell"
+        assert image.server.port == 8080
+        assert image.network.allow == ["*.example.test:443"]
+
+        again = h.http.post(
+            f"{PREFIX}/templates/import",
+            json={"path": str(tar)},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert again.status_code == 202
+        failed = wait_operation(h, again.json()["id"])
+        assert failed.status.value == "failed"
+        assert failed.error is not None
+        assert failed.error.code == "image.already_exists"
+        assert failed.error.params == {"name": "restored"}
+
+        replaced = h.http.post(
+            f"{PREFIX}/templates/import",
+            json={"path": str(tar), "replace": True},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert replaced.status_code == 202
+        assert wait_operation(h, replaced.json()["id"]).status.value == "succeeded"
 
 
 def test_export_unknown_image_is_404(tmp_path: Path) -> None:
