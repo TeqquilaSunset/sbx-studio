@@ -68,7 +68,7 @@ import {
   SHOW_MAIN_WINDOW_CHANNEL,
 } from './shell-channels';
 
-import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
+import { launchErrorDetail, resolveShellLanguage, t, type ShellLanguage } from './i18n';
 import {
   defaultShellSettings,
   normalizeWindowBounds,
@@ -1007,12 +1007,12 @@ function startShellWatchers(): void {
   }, PROFILES_POLL_MS);
 }
 
-function showLaunchErrorDialog(profile: string, code: string): void {
+function showLaunchErrorDialog(profile: string, code: string | null): void {
   const options = {
     type: 'error' as const,
     title: t(shellLanguage, 'launchError.title'),
     message: t(shellLanguage, 'launchError.message', { profile }),
-    detail: t(shellLanguage, 'launchError.detail', { code }),
+    detail: launchErrorDetail(shellLanguage, code),
   };
   const parent = currentWindow();
   if (parent !== null) {
@@ -1070,7 +1070,8 @@ async function waitForOperation(
 
 // Запуск профиля как из ярлыка: успех — окно остаётся скрытым (клиент открыло
 // ядро), без трея — показывается; неудача или отмена — окно открывает
-// страницу операции; ошибка запроса — окно и сообщение с кодом ошибки.
+// страницу операции; ошибка запроса — окно и сообщение о причине
+// (подробности — в журнале оболочки).
 async function runLaunchProfile(current: CoreSession, profileId: string): Promise<void> {
   let progress: BrowserWindow | null = null;
   try {
@@ -1102,13 +1103,11 @@ async function runLaunchProfile(current: CoreSession, profileId: string): Promis
       progress.close();
     }
     showMainWindow();
-    const code =
-      error instanceof CoreRequestError
-        ? error.code
-        : error instanceof Error
-          ? error.message
-          : String(error);
-    console.error(`profile launch failed: ${profileId}: ${code}`);
+    const code = error instanceof CoreRequestError ? error.code : null;
+    const technical = error instanceof Error ? error.message : String(error);
+    console.error(
+      `profile launch failed: ${profileId}: ${code === null ? technical : `${code} (${technical})`}`,
+    );
     const profileName = await profileDisplayName(current, profileId);
     showLaunchErrorDialog(profileName, code);
   }
