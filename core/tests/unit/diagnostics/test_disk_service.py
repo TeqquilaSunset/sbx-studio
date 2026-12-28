@@ -294,6 +294,21 @@ async def test_cleanup_succeeds_with_preview_command_verify(tmp_path: Path) -> N
     assert published == [("sandboxes.changed", {"reason": "disk_cleanup"})]
 
 
+async def test_cleanup_partial_confirmation_does_not_run_prune(tmp_path: Path) -> None:
+    """prune удаляет всех остановленных разом: подтверждение части перечня не запускает команду."""
+    stub = _StubClient(dry_run_names=["dotnet10", "sbx-kit-builder", "sbxstudio-build-1"])
+    service, engine = _service(tmp_path, stub)
+
+    done = await _terminal(engine, service.submit_cleanup(["dotnet10"]))
+
+    assert done.status.value == "failed"
+    assert done.error is not None
+    assert done.error.code == "cleanup.preview_changed"
+    assert done.error.params == {"added": 2, "removed": 0}
+    assert ["prune", "--force"] not in stub.calls
+    assert [step.id for step in done.steps] == ["preview"]
+
+
 async def test_cleanup_preview_changed_aborts(tmp_path: Path) -> None:
     """Перечень изменился после просмотра: ничего не удаляется."""
     stub = _StubClient(dry_run_names=["dotnet10", "new-one"])
