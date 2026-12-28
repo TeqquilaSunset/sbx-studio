@@ -149,6 +149,12 @@
     "reasonLabel": "Reason",
     "createdAtLabel": "Requested at",
     "detailUnavailable": "Request details are unavailable — you can still answer with the options from the list.",
+    "reason": {
+      "noAllowRule": "No allow rule matches this host",
+      "http": "The HTTP request requires approval",
+      "policy": "Approval required by policy “{{policy}}”",
+      "required": "Approval is required"
+    },
     "optionAllow": "Allow",
     "optionDismiss": "Dismiss",
     "respondDone": "The answer is sent, the request is no longer pending.",

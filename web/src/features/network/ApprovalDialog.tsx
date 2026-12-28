@@ -19,6 +19,7 @@ import { OperationSummary } from '@/features/operations/OperationSummary'
 import { formatDateTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
+import { ApprovalReason } from '@/features/network/ApprovalReason'
 import {
   useApprovalDetail,
   useApprovalOperation,
@@ -158,7 +159,9 @@ export function ApprovalDialog({
           </p>
           <p className="sbx-mono m-0 text-md">{approval.title}</p>
           {approval.detail !== '' ? (
-            <p className="sbx-muted m-0 text-md">{approval.detail}</p>
+            <p className="sbx-muted m-0 text-md">
+              <ApprovalReason text={approval.detail} />
+            </p>
           ) : null}
         </div>
 
@@ -204,7 +207,9 @@ export function ApprovalDialog({
             {detail.data.reason ? (
               <div className="flex gap-2">
                 <dt className="text-fg-muted">{t('approvals.reasonLabel')}</dt>
-                <dd className="m-0">{detail.data.reason}</dd>
+                <dd className="m-0">
+                  <ApprovalReason text={detail.data.reason} />
+                </dd>
               </div>
             ) : null}
             {detail.data.createdAt ? (

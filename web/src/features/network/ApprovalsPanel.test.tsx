@@ -2,7 +2,7 @@
 // и пустое состояние, карточка с ответом (успех, истёкший запрос, ошибка),
 // демо-режим (ответ скрыт с пояснением), ошибка чтения списка.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -132,8 +132,11 @@ describe('ApprovalsPanel — список', () => {
     expect(await screen.findByText('demo-tls')).toBeInTheDocument()
     expect(screen.getByText('api.example.com:443')).toBeInTheDocument()
     expect(
-      screen.getByText('No matching allow rule (default deny)'),
+      screen.getByText('Нет разрешающего правила для этого хоста'),
     ).toBeInTheDocument()
+    expect(
+      screen.queryByText('No matching allow rule (default deny)'),
+    ).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Открыть' })).toBeInTheDocument()
     // Подписи колонок на месте
     for (const column of ['Песочница', 'Запрос', 'Причина', 'Действия']) {
@@ -141,6 +144,36 @@ describe('ApprovalsPanel — список', () => {
         screen.getByRole('columnheader', { name: column }),
       ).toBeInTheDocument()
     }
+  })
+
+  it('переводит известные причины, незнакомый шаблон прячет под раскрытием', async () => {
+    mockBase([
+      {
+        ...VIEW,
+        id: 'network:demo-2',
+        detail: 'HTTP request requires approval',
+      },
+      {
+        ...VIEW,
+        id: 'network:demo-3',
+        detail: 'approval required by policy "corp-baseline"',
+      },
+      { ...VIEW, id: 'network:demo-4', detail: 'custom deny reason' },
+    ])
+    renderPanel()
+
+    expect(
+      await screen.findByText('HTTP-запрос требует подтверждения'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Требуется подтверждение по политике «corp-baseline»'),
+    ).toBeInTheDocument()
+    const summary = screen.getByText('Нет разрешающего правила для этого хоста')
+    const disclosure = summary.closest('details')
+    expect(disclosure).not.toBeNull()
+    expect(
+      within(disclosure as HTMLElement).getByText('custom deny reason'),
+    ).toBeInTheDocument()
   })
 
   it('пустой список — пустое состояние с кнопкой обновления', async () => {
@@ -210,6 +243,14 @@ describe('ApprovalsPanel — карточка и ответ', () => {
       await within(dialog).findByText('Песочница demo-tls просит доступ'),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('tcp')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Нет разрешающего правила для этого хоста'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Требуется подтверждение по политике «default deny»',
+      ),
+    ).toBeInTheDocument()
     expect(
       within(dialog).getByRole('button', { name: 'Разрешить' }),
     ).toBeInTheDocument()
@@ -291,9 +332,55 @@ describe('ApprovalsPanel — карточка и ответ', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
-    expect(
-      await screen.findByText('Ответ отправлен, запрос снят с ожидания.'),
-    ).toBeInTheDocument()
+    const done = await screen.findByText(
+      'Ответ отправлен, запрос снят с ожидания.',
+    )
+    // Уведомление закрывается вручную
+    const notice = done.closest('[role="status"]')
+    expect(notice).not.toBeNull()
+    await user.click(
+      within(notice as HTMLElement).getByRole('button', { name: 'Закрыть' }),
+    )
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Ответ отправлен, запрос снят с ожидания.'),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('уведомление об ответе закрывается само через 8 секунд', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+      shouldAdvanceTime: true,
+    })
+    try {
+      const user = userEvent.setup({
+        advanceTimers: vi.advanceTimersByTime,
+      })
+      mockBase([VIEW])
+      vi.spyOn(api, 'respondApproval').mockResolvedValue(approvalOperation())
+      renderPanel()
+
+      await screen.findByText('demo-tls')
+      await user.click(screen.getByRole('button', { name: 'Открыть' }))
+      await user.click(
+        await within(screen.getByRole('dialog')).findByRole('button', {
+          name: 'Разрешить',
+        }),
+      )
+      expect(
+        await screen.findByText('Ответ отправлен, запрос снят с ожидания.'),
+      ).toBeInTheDocument()
+
+      act(() => {
+        vi.advanceTimersByTime(8_000)
+      })
+      expect(
+        screen.queryByText('Ответ отправлен, запрос снят с ожидания.'),
+      ).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('истёкший запрос (409 approval_expired) — карточка с предложением перечитать', async () => {

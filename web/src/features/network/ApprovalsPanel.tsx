@@ -7,7 +7,7 @@
 // недоступен; в ограниченном режиме раздел объясняет недоступность.
 
 import { RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ApprovalView } from '@/shared/api/domains/network-approvals'
@@ -15,6 +15,7 @@ import { useSystemStatus } from '@/shared/api/queries'
 import { queryKeys } from '@/shared/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApprovalDialog } from '@/features/network/ApprovalDialog'
+import { ApprovalReason } from '@/features/network/ApprovalReason'
 import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
 import { ApprovalNotificationsToggle } from '@/features/network/ApprovalNotificationsToggle'
 import { useApprovals } from '@/features/network/use-approvals'
@@ -22,6 +23,7 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { EmptyState, LoadingState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { Button } from '@/shared/ui/button'
+import { Notification } from '@/shared/ui/notification'
 import {
   Table,
   TableBody,
@@ -30,6 +32,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
+
+/** Уведомление об отправленном ответе закрывается само через 8 секунд */
+const ANSWERED_NOTICE_MS = 8_000
 
 export function ApprovalsPanel() {
   const { t } = useTranslation('network')
@@ -41,7 +46,13 @@ export function ApprovalsPanel() {
   // Выбранный запрос хранится целиком: после ответа он исчезает из списка,
   // а карточка должна дожить до конца операции с панелью шагов
   const [open, setOpen] = useState<ApprovalView | null>(null)
-  const [answered, setAnswered] = useState(false)
+  const [answered, setAnswered] = useState(0)
+
+  useEffect(() => {
+    if (answered === 0) return
+    const timer = window.setTimeout(() => setAnswered(0), ANSWERED_NOTICE_MS)
+    return () => window.clearTimeout(timer)
+  }, [answered])
 
   if (environment.kind === 'loading') {
     return <LoadingState label={t('approvals.loading')} />
@@ -57,7 +68,7 @@ export function ApprovalsPanel() {
   }
 
   const openDialog = (approval: ApprovalView) => {
-    setAnswered(false)
+    setAnswered(0)
     setOpen(approval)
   }
 
@@ -68,10 +79,12 @@ export function ApprovalsPanel() {
           {t('approvals.demoReadOnly')}
         </p>
       ) : null}
-      {answered ? (
-        <p role="status" className="m-0 text-md text-success">
-          {t('approvals.respondDone')}
-        </p>
+      {answered > 0 ? (
+        <Notification
+          tone="success"
+          title={t('approvals.respondDone')}
+          onDismiss={() => setAnswered(0)}
+        />
       ) : null}
 
       <ApprovalNotificationsToggle />
@@ -125,8 +138,8 @@ export function ApprovalsPanel() {
               >
                 <TableCell className="font-mono">{approval.sandbox}</TableCell>
                 <TableCell className="font-mono">{approval.title}</TableCell>
-                <TableCell className="max-w-[24rem] truncate">
-                  {approval.detail}
+                <TableCell className="max-w-[24rem]">
+                  <ApprovalReason text={approval.detail} />
                 </TableCell>
                 <TableCell>
                   <Button
@@ -149,7 +162,7 @@ export function ApprovalsPanel() {
           approval={open}
           demo={demo}
           onClose={() => setOpen(null)}
-          onResponded={() => setAnswered(true)}
+          onResponded={() => setAnswered((count) => count + 1)}
           onRefresh={refresh}
         />
       ) : null}
