@@ -28,6 +28,7 @@
     "confirm": "Repeat removal",
     "removeTitle": "Repeat removal of sandbox “{{name}}”?",
     "removeText": "A new sandbox removal operation for “{{name}}” will be created. Enter the sandbox name to confirm.",
+    "removeConsequence": "Sandbox “{{name}}”: installed packages, settings and session history",
     "confirmNameLabel": "Enter the sandbox name to confirm"
   },
   "list": {

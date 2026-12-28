@@ -368,6 +368,11 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     expect(
       within(dialog).getByText('Сбросить настройку daemon.metrics?'),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Переопределение настройки daemon.metrics в конфигурации sbx',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Сбросить' }))
 
     await waitFor(() => {

@@ -243,6 +243,9 @@ describe('TemplatesSection — удаление', () => {
         'Шаблон удалится из хранилища sbx; тар в папке раздачи останется.',
       ),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(`шаблон ${REF_DOTNET} в хранилище sbx`),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith(REF_DOTNET))

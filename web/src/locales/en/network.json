@@ -392,6 +392,7 @@
     "confirm": "Change the mode",
     "refreshTitle": "Apply the rules now?",
     "refreshDescription": "The daemon will fetch and apply the remote management rules immediately; no daemon restart — new connections only.",
+    "refreshConsequence": "Remote management rules will apply to new connections without restarting the daemon or stopping sandboxes.",
     "refreshConfirm": "Apply",
     "started": "Operation started — follow it in the operations panel.",
     "failed": "The action failed"

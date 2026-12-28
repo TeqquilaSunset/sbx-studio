@@ -360,6 +360,11 @@ describe('McpSection (SC-27)', () => {
         'Удаляется регистрация и сохранённая авторизация; секреты заголовков остаются; сервер остаётся подключённым к песочницам, где он загружен.',
       ),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Регистрация MCP-сервера «demo-remote» и сохранённая авторизация',
+      ),
+    ).toBeInTheDocument()
     const confirm = within(dialog).getByRole('button', { name: 'Удалить' })
     expect(confirm).toBeDisabled()
     expect(remove).not.toHaveBeenCalled()

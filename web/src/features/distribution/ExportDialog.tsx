@@ -680,6 +680,12 @@ export function ExportDialog({
           image: selected ?? '',
           store: selectedStore?.title || selectedStore?.id || '',
         })}
+        consequences={[
+          t('tars.kitPublishConfirmConsequence', {
+            image: selected ?? '',
+            store: selectedStore?.title || selectedStore?.id || '',
+          }),
+        ]}
         confirmLabel={t('tars.kitPublishConfirm')}
       />
     </>

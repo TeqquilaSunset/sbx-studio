@@ -283,6 +283,11 @@ export function SbxSettingsSection() {
             : ''
         }
         description={t('sbxSettings.resetDialog.description')}
+        consequences={[
+          t('sbxSettings.resetDialog.consequence', {
+            key: resetTarget?.key ?? '',
+          }),
+        ]}
         confirmLabel={t('sbxSettings.resetDialog.confirm')}
       />
 

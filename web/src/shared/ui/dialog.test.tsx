@@ -13,7 +13,11 @@ import { Dialog } from '@/shared/ui/dialog'
 function DialogHarness({
   onClose,
   onConfirm,
-  ...props
+  destructive = false,
+  requireName,
+  confirmDisabled,
+  consequences,
+  keeps,
 }: {
   onClose?: () => void
   onConfirm?: () => void
@@ -24,20 +28,29 @@ function DialogHarness({
   keeps?: string[]
 }) {
   const [open, setOpen] = useState(true)
-  return (
+  const common = {
+    open,
+    onClose: () => {
+      setOpen(false)
+      onClose?.()
+    },
+    onConfirm: () => {
+      onConfirm?.()
+    },
+    title: ruUi.dialog.confirmTitle,
+    description: ruUi.dialog.confirmText,
+    requireName,
+    confirmDisabled,
+    keeps,
+  }
+  return destructive ? (
     <ConfirmDialog
-      open={open}
-      onClose={() => {
-        setOpen(false)
-        onClose?.()
-      }}
-      onConfirm={() => {
-        onConfirm?.()
-      }}
-      title={ruUi.dialog.confirmTitle}
-      description={ruUi.dialog.confirmText}
-      {...props}
+      {...common}
+      destructive
+      consequences={consequences ?? [ruUi.dialog.consequence1]}
     />
+  ) : (
+    <ConfirmDialog {...common} consequences={consequences} />
   )
 }
 
@@ -286,8 +299,9 @@ describe('ConfirmDialog', () => {
       onClose: () => {},
       onConfirm,
       title: ruUi.dialog.confirmTitle,
-      destructive: true,
+      destructive: true as const,
       requireName: 'corp-oc 1.0.0',
+      consequences: [ruUi.dialog.consequence1],
     }
     const { rerender } = render(<ConfirmDialog open {...props} />)
     await user.type(

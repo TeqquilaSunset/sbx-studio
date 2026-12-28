@@ -271,6 +271,11 @@ export function ImportSection({
         description={t('tars.replaceImageDescription', {
           name: replaceTarget?.name ?? '',
         })}
+        consequences={[
+          t('tars.replaceImageConsequence', {
+            name: replaceTarget?.name ?? '',
+          }),
+        ]}
         confirmLabel={t('tars.replaceImageConfirm')}
       />
     </section>

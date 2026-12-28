@@ -447,6 +447,9 @@ export function McpSection() {
         destructive
         title={t('removeDialog.title', { name: removeTarget ?? '' })}
         description={t('removeDialog.description')}
+        consequences={[
+          t('removeDialog.consequence', { name: removeTarget ?? '' }),
+        ]}
         requireName={removeTarget ?? undefined}
         nameLabel={t('removeDialog.nameLabel')}
         confirmLabel={t('removeDialog.confirm')}

@@ -343,6 +343,11 @@ describe('История сборок (SC-30, T-3.5.5)', () => {
     const confirm = await screen.findByRole('dialog', {
       name: 'Удаление записи сборки build-dotnet10',
     })
+    expect(
+      within(confirm).getByText(
+        'запись сборки build-dotnet10 и её журнал на сборщике',
+      ),
+    ).toBeInTheDocument()
     expect(deleteBuildRecord).not.toHaveBeenCalled()
     await user.click(
       within(confirm).getByRole('button', { name: 'Удалить запись' }),

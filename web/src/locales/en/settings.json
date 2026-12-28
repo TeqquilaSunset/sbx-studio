@@ -270,6 +270,7 @@
     "resetDialog": {
       "title": "Reset setting {{key}}?",
       "description": "The setting returns to its default value; the override is removed.",
+      "consequence": "The override of setting {{key}} in the sbx configuration",
       "confirm": "Reset"
     },
     "operation": {

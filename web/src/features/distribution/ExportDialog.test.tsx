@@ -375,6 +375,11 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
         /Кит образа «dotnet10» будет собран через Docker Buildx и отправлен в хранилище «Корпоративный Nexus»/,
       ),
     ).toBeInTheDocument()
+    expect(
+      within(confirm).getByText(
+        'Новый OCI-образ кита dotnet10-kit в хранилище «Корпоративный Nexus»',
+      ),
+    ).toBeInTheDocument()
     await confirmPublish(user)
 
     await waitFor(() =>

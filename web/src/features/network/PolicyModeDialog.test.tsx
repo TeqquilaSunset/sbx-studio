@@ -283,6 +283,11 @@ describe('PolicyModeActions — режимы показа', () => {
     const dialog = screen.getByRole('dialog', {
       name: 'Применить правила сейчас?',
     })
+    expect(
+      within(dialog).getByText(
+        'Правила удалённого управления применятся к новым соединениям без перезапуска демона и остановки песочниц.',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
