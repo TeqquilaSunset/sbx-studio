@@ -214,6 +214,34 @@ describe('AppShell (каркас)', () => {
     )
   })
 
+  it('палитра команд: «Создать образ» ведёт в мастер, «Собрать образ» — в список образов', async () => {
+    const user = userEvent.setup()
+    const router = renderShell('/')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const first = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(first).getByRole('combobox'), {
+      target: { value: 'Создать образ' },
+    })
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/images/new'),
+    )
+
+    await user.keyboard('{Control>}k')
+    const second = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(second).getByRole('combobox'), {
+      target: { value: 'Собрать образ' },
+    })
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/images'))
+  }, 20_000)
+
   it('раздел «Хранилища» показывает готовый экран вместо заглушки', async () => {
     renderShell('/distribution/stores')
     expect(

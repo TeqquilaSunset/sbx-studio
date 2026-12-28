@@ -187,7 +187,7 @@ export function AppShell() {
           groupKey: 'shell:commands.groupActions',
           label: t('commands.createImage'),
           run: () => {
-            void navigate({ to: '/images' })
+            void navigate({ to: '/images/new' })
           },
         },
         {
