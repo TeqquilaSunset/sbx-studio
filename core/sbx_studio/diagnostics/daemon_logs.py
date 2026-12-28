@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.scrubber import SecretScrubber
 
 if TYPE_CHECKING:
     from sbx_studio.sbx.client import SbxApi
@@ -80,13 +81,30 @@ def numbered_tail(lines: list[str], first_line: int, limit: int) -> DaemonLogTai
     )
 
 
-def daemon_log_tail(client: SbxApi, max_lines: int) -> DaemonLogTail:
-    """Хвост журнала с номерами от 1.
+def scrub_daemon_log_line(line: str, scrubber: SecretScrubber | None) -> str:
+    """Строка журнала демона после фильтра сокрытия — общая точка для потребителей."""
+    if scrubber is None:
+        return line
+    return scrubber.hide(line)
 
-    Срез до ``max_lines`` страхует подделку демо-режима: её запись хвоста
+
+def read_daemon_log_tail(
+    client: SbxApi, limit: int, scrubber: SecretScrubber | None = None
+) -> list[str]:
+    """Хвост журнала: до ``limit`` строк, каждая проходит фильтр сокрытия.
+
+    Срез до ``limit`` страхует подделку демо-режима: её запись хвоста
     рассчитана на один N.
     """
-    lines = client.daemon_logs(max_lines)[:max_lines]
+    lines = client.daemon_logs(limit)[:limit]
+    return [scrub_daemon_log_line(line, scrubber) for line in lines]
+
+
+def daemon_log_tail(
+    client: SbxApi, max_lines: int, *, scrubber: SecretScrubber | None = None
+) -> DaemonLogTail:
+    """Хвост журнала с номерами от 1; строки скрыты переданным фильтром."""
+    lines = read_daemon_log_tail(client, max_lines, scrubber)
     return numbered_tail(lines, 1, max_lines)
 
 
@@ -114,10 +132,12 @@ class DaemonLogWatcher:
         *,
         subscriber_count: Callable[[str], int],
         publish: Callable[[str, Params], object],
+        scrubber: SecretScrubber | None = None,
     ) -> None:
         self._client = client
         self._subscriber_count = subscriber_count
         self._publish = publish
+        self._scrubber = scrubber
         self._task: asyncio.Task[None] | None = None
         self._counter = 0
         self._counter_lock = threading.Lock()
@@ -201,4 +221,5 @@ class DaemonLogWatcher:
         with self._counter_lock:
             self._counter += 1
             number = self._counter
-        self._publish(TOPIC_DAEMON_LOG, {"lines": [{"n": number, "text": line}]})
+        text = scrub_daemon_log_line(line, self._scrubber)
+        self._publish(TOPIC_DAEMON_LOG, {"lines": [{"n": number, "text": text}]})

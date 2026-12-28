@@ -6,6 +6,7 @@ import asyncio
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -20,16 +21,18 @@ from sbx_studio.diagnostics.health import (
     _Compute,
 )
 from sbx_studio.library.service import LibraryService
+from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.scrubber import MASK, SecretScrubber
 from sbx_studio.shared.text import Localized
 from sbx_studio.store.settings import SettingsStore
 
 FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
 
 
-def _deps(tmp_path: Path, *, client: FakeSbx | None = None) -> HealthDeps:
+def _deps(tmp_path: Path, *, client: SbxApi | None = None) -> HealthDeps:
     settings = SettingsStore(tmp_path / "settings.json")
     library = LibraryService(settings)
     if not (tmp_path / "lib" / "library.yaml").exists():
@@ -258,6 +261,25 @@ def test_daemon_tail_limits_and_availability(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as exc:
         empty.daemon_log_tail(10)
     assert exc.value.body.code == "daemon_logs.unavailable"
+
+
+def test_daemon_log_tail_hides_basic_authorization(tmp_path: Path) -> None:
+    class _SecretLogs:
+        def daemon_logs(self, limit: int = 100, *, on_output: Any = None) -> list[str]:
+            del limit, on_output
+            return ["Authorization: Basic dXNlcjpwYXNz", "plain line"]
+
+    service = HealthService(
+        _deps(tmp_path, client=cast(SbxApi, _SecretLogs())),
+        scrubber=SecretScrubber(),
+    )
+    tail = service.daemon_log_tail(10)
+
+    assert [line.text for line in tail.lines] == [
+        f"Authorization: Basic {MASK}",
+        "plain line",
+    ]
+    assert "dXNlcjpwYXNz" not in tail.model_dump_json(by_alias=True)
 
 
 # --- проба пути к реестру (пакет 3.6, FR-SET-04) ---------------------------------

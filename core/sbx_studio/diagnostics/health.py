@@ -43,6 +43,7 @@ from sbx_studio.diagnostics.daemon_logs import (
     clamp_tail_lines,
     daemon_tail_unavailable,
     numbered_tail,
+    read_daemon_log_tail,
 )
 from sbx_studio.diagnostics.log_level import (
     GENERAL_CATEGORY,
@@ -68,6 +69,7 @@ from sbx_studio.sbx.models import (
 )
 from sbx_studio.shared.models import CamelModel, UtcDateTime, utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
 
 _logger = logging.getLogger("sbx_studio.diagnostics.health")
@@ -992,6 +994,7 @@ class HealthService:
         ttl_sec: float = HEALTH_TTL_SEC,
         clock: Callable[[], float] = time.monotonic,
         tail_counter: Callable[[int], int] | None = None,
+        scrubber: SecretScrubber | None = None,
     ) -> None:
         self._deps = deps
         self._providers = providers if providers is not None else build_providers()
@@ -999,6 +1002,8 @@ class HealthService:
         self._clock = clock
         # Счётчик слежения за журналом: хвост оконечен им (``DaemonLogWatcher.align_tail``).
         self._tail_counter = tail_counter
+        # Фильтр сокрытия строк журнала демона; ``None`` — только в тестах без секретов.
+        self._scrubber = scrubber
         self._lock = asyncio.Lock()
         self._cache: tuple[float, EnvironmentHealth] | None = None
         self._diagnose_lock = threading.Lock()
@@ -1186,7 +1191,7 @@ class HealthService:
         if self._deps.client is None:
             raise daemon_tail_unavailable("daemon log tail requires the sbx client")
         limit = clamp_tail_lines(max_lines)
-        lines = self._deps.client.daemon_logs(limit)[:limit]
+        lines = read_daemon_log_tail(self._deps.client, limit, self._scrubber)
         first_line = self._tail_counter(len(lines)) if self._tail_counter else 1
         return numbered_tail(lines, first_line, limit)
 
