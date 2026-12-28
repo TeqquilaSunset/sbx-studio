@@ -278,6 +278,7 @@
     "title": "Access check (“what if”)",
     "subtitle": "How the policy would decide access to an address: the same daemon authorizer that applies the rules — no request is sent.",
     "targetLabel": "Address",
+    "targetPlaceholder": "api.example.com:443 or https://api.example.com/v1/models",
     "targetHint": "Host name, host:port, address or URL — a URL is checked as an HTTP request.",
     "targetRequired": "Enter an address to check",
     "sandboxLabel": "Sandbox",

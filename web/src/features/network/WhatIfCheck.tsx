@@ -91,7 +91,7 @@ export function WhatIfCheck() {
           <Input
             mono
             value={target}
-            placeholder="api.example.com:443 или https://api.example.com/v1/models"
+            placeholder={t('check.targetPlaceholder')}
             onChange={(event) => setTarget(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {

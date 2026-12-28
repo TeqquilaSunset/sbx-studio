@@ -197,7 +197,7 @@ export function NetworkPage() {
   )
 
   const groupsTab = (
-    <>
+    <div className="flex flex-col gap-8">
       {groupsSection}
       <section
         aria-labelledby="policy-profiles-heading"
@@ -206,16 +206,13 @@ export function NetworkPage() {
         <h2 id="policy-profiles-heading" className="m-0 text-lg font-medium">
           {t('profiles.title')}
         </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('profiles.subtitle')}
-        </p>
         <PolicyProfilesSection />
       </section>
-    </>
+    </div>
   )
 
   const accessTab = (
-    <>
+    <div className="flex flex-col gap-8">
       {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
           требуют ответа; раздел обновляется событием approval.updated */}
       <section
@@ -243,7 +240,7 @@ export function NetworkPage() {
         </p>
         <WhatIfCheck />
       </section>
-    </>
+    </div>
   )
 
   const logTab = (

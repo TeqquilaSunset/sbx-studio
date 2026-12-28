@@ -86,6 +86,11 @@ describe('PolicyProfilesSection', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('запрещено')).toBeInTheDocument()
     expect(screen.getByText('(registry · org)')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Профили удалённого управления политикой: откуда пришёл профиль и какие политики в него входят.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('без удалённого управления — пустое состояние', async () => {
@@ -102,6 +107,12 @@ describe('PolicyProfilesSection', () => {
         'Когда sbx подключится к профилям управления, они появятся здесь — с пометкой источника.',
       ),
     ).toBeInTheDocument()
+    // Описание раздела не дублирует пустое состояние
+    expect(
+      screen.queryByText(
+        'Профили удалённого управления политикой: откуда пришёл профиль и какие политики в него входят.',
+      ),
+    ).not.toBeInTheDocument()
   })
 
   it('ошибка чтения — состояние с повтором', async () => {

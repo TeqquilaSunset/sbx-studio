@@ -278,6 +278,7 @@
     "title": "Проверка доступа («что если»)",
     "subtitle": "Как политика решит доступ к адресу: тот же авторизатор демона, что применяет правила, — сам запрос не выполняется.",
     "targetLabel": "Адрес",
+    "targetPlaceholder": "api.example.com:443 или https://api.example.com/v1/models",
     "targetHint": "Имя хоста, host:порт, адрес или URL — по URL проверится HTTP-запрос.",
     "targetRequired": "Укажите адрес для проверки",
     "sandboxLabel": "Песочница",

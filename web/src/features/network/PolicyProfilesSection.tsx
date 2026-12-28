@@ -110,6 +110,9 @@ export function PolicyProfilesSection() {
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="sbx-muted m-0 max-w-[70ch] text-md">
+        {t('profiles.subtitle')}
+      </p>
       {profiles.data.rulesUnavailable ? (
         <p role="status" className="sbx-muted m-0 text-md">
           {t('profiles.rulesUnavailable')}
