@@ -145,9 +145,9 @@ function allOutJs() {
   const pageMethods = [...pageBlock.matchAll(/^\s*(\w+)(\??)\s*(\([^)]*\))?:\s*([^;]+);/gm)].map(
     (m) => m[1],
   );
-  const pageBridgeOk = pageMethods.join(',') === 'getState,onState';
+  const pageBridgeOk = pageMethods.join(',') === 'getState,onState,perform';
   const invokes = countMatches(preload, /ipcRenderer\.invoke\(/g) === 2;
-  const sends = countMatches(preload, /ipcRenderer\.send\(/g) === 2;
+  const sends = countMatches(preload, /ipcRenderer\.send\(/g) === 3;
   const subscriptions =
     countMatches(preload, /ipcRenderer\.on\(/g) === 1 &&
     countMatches(preload, /ipcRenderer\.removeListener\(/g) === 1;
@@ -157,11 +157,11 @@ function allOutJs() {
   const builtMain = readOut('main.js');
   const callsBuilt =
     countMatches(builtPreload, /\.invoke\(/g) === 2 &&
-    countMatches(builtPreload, /\.send\(/g) === 2 &&
+    countMatches(builtPreload, /\.send\(/g) === 3 &&
     countMatches(builtPreload, /\.exposeInMainWorld\(/g) === 2;
   const handlersBuilt =
     countMatches(builtMain, /ipcMain\.handle\(/g) === 2 &&
-    countMatches(builtMain, /ipcMain\.on\(/g) === 2;
+    countMatches(builtMain, /ipcMain\.on\(/g) === 3;
   const channels =
     countMatches(preload, /SELECT_DIRECTORY_CHANNEL/g) === 2 &&
     countMatches(read('dialog-channel.ts'), /'dialog:select-directory'/g) === 1 &&
@@ -169,14 +169,17 @@ function allOutJs() {
     countMatches(preload, /OPEN_OPERATION_LOG_CHANNEL/g) === 2 &&
     countMatches(preload, /SHELL_PAGE_STATE_CHANNEL/g) === 2 &&
     countMatches(preload, /SHELL_PAGE_UPDATED_CHANNEL/g) === 3 &&
+    countMatches(preload, /SHELL_PAGE_ACTION_CHANNEL/g) === 2 &&
     countMatches(read('shell-channels.ts'), /'shell:show-main-window'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell:open-operation-log'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell-page:state'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell-page:updated'/g) === 1 &&
+    countMatches(read('shell-channels.ts'), /'shell-page:action'/g) === 1 &&
     countMatches(main, /SHOW_MAIN_WINDOW_CHANNEL/g) === 2 &&
     countMatches(main, /OPEN_OPERATION_LOG_CHANNEL/g) === 2 &&
     countMatches(main, /SHELL_PAGE_STATE_CHANNEL/g) === 2 &&
-    countMatches(main, /SHELL_PAGE_UPDATED_CHANNEL/g) === 2;
+    countMatches(main, /SHELL_PAGE_UPDATED_CHANNEL/g) === 2 &&
+    countMatches(main, /SHELL_PAGE_ACTION_CHANNEL/g) === 2;
   const dangerous = /ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow|ipcRenderer\.(sendSync|postMessage)|\bwindow\.open\(/.test(
     preload,
   );
@@ -190,9 +193,11 @@ function allOutJs() {
     /ipcMain\.on\(\s*SHOW_MAIN_WINDOW_CHANNEL/.test(main) &&
     /ipcMain\.on\(\s*OPEN_OPERATION_LOG_CHANNEL/.test(main) &&
     /ipcMain\.handle\(\s*SHELL_PAGE_STATE_CHANNEL/.test(main) &&
+    /ipcMain\.on\(\s*SHELL_PAGE_ACTION_CHANNEL/.test(main) &&
     /isShellPageSenderAllowed\(/.test(main) &&
     countMatches(main, /isWindowCommandSenderAllowed\(/g) >= 2 &&
-    /parseOperationId\(/.test(main);
+    /parseOperationId\(/.test(main) &&
+    /parseShellPageAction\(/.test(main);
   const ok =
     onlyAllowed &&
     methodsCount === 3 &&

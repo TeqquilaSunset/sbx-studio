@@ -80,16 +80,68 @@ test('shell-page: текст состояния по языку и фрагме�
     kind: 'starting',
     lang: 'ru',
     message: 'Запуск sbx-studio…',
+    reasonLabel: null,
+    reason: null,
+    buttons: [],
   });
   assert.equal(shellPage.buildShellPageState('en', 'restart').message, 'The core is restarting');
-  assert.equal(shellPage.buildShellPageState('ru', 'stopped').message, 'Ядро остановлено');
-  assert.equal(
-    shellPage.buildShellPageState('ru', 'blocked').message,
-    'Переход на чужой адрес заблокирован.',
+  const stopped = shellPage.buildShellPageState('ru', 'stopped', 'line 1');
+  assert.equal(stopped.message, 'Ядро остановлено');
+  assert.equal(stopped.reasonLabel, 'Последние строки вывода ядра:');
+  assert.equal(stopped.reason, 'line 1');
+  assert.deepEqual(
+    stopped.buttons.map((button) => [button.label, button.action, button.primary]),
+    [
+      ['Повторить', 'retry', true],
+      ['Закрыть', 'close', false],
+    ],
+  );
+  const blocked = shellPage.buildShellPageState('en', 'blocked');
+  assert.equal(blocked.message, 'Navigation to a foreign address was blocked.');
+  assert.deepEqual(
+    blocked.buttons.map((button) => [button.label, button.action]),
+    [['Open the application', 'open-app']],
   );
   assert.equal(shellPage.parseShellPageKind('restart'), 'restart');
   assert.equal(shellPage.parseShellPageKind('blocked'), 'blocked');
   assert.equal(shellPage.parseShellPageKind('other'), null);
+});
+
+test('shell-page: действие кнопки — только известные три', () => {
+  assert.equal(shellPage.parseShellPageAction('retry'), 'retry');
+  assert.equal(shellPage.parseShellPageAction('close'), 'close');
+  assert.equal(shellPage.parseShellPageAction('open-app'), 'open-app');
+  assert.equal(shellPage.parseShellPageAction('quit'), null);
+  assert.equal(shellPage.parseShellPageAction(42), null);
+});
+
+test('shell-page: причина останова без билетов и cookie, с кодом выхода и таймаутом', () => {
+  const lines = [
+    'boot line',
+    'line with #t=secret-ticket&x=1',
+    'cookie sbx_studio_session=abc123; Path=/',
+    '  ',
+    'env SBX_STUDIO_BOOTSTRAP=secret-value',
+  ];
+  const clean = shellPage.sanitizeCoreStderrTail(lines);
+  assert.deepEqual(clean, [
+    'boot line',
+    'line with #t=***',
+    'cookie sbx_studio_session=***; Path=/',
+    'env SBX_STUDIO_BOOTSTRAP=***',
+  ]);
+  assert.equal(
+    shellPage.composeStoppedReason('ru', [], { timedOut: true, timeoutSeconds: 30 }),
+    'Ядро не сообщило о готовности за 30 с.',
+  );
+  assert.equal(
+    shellPage.composeStoppedReason('en', ['oops'], { exitCode: 7 }),
+    'Core exit code: 7\noops',
+  );
+  assert.equal(shellPage.composeStoppedReason('ru', [], {}), null);
+  const many = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`);
+  assert.equal(shellPage.sanitizeCoreStderrTail(many).length, 8);
+  assert.equal(shellPage.sanitizeCoreStderrTail(many)[0], 'line 5');
 });
 
 test('shell-page: мост доступен только главному фрейму страницы оболочки', () => {
@@ -112,6 +164,8 @@ test('restarting.html без пользовательских текстов в 
   );
   assert.equal(/[А-Яа-яЁё]/.test(html), false);
   assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /id="reason"/);
+  assert.match(html, /id="actions"/);
 });
 
 test('shell-settings: каталог данных повторяет правило ядра', () => {

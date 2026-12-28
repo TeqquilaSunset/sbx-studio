@@ -59,6 +59,7 @@ import {
 
 import {
   OPEN_OPERATION_LOG_CHANNEL,
+  SHELL_PAGE_ACTION_CHANNEL,
   SHELL_PAGE_STATE_CHANNEL,
   SHELL_PAGE_UPDATED_CHANNEL,
   SHOW_MAIN_WINDOW_CHANNEL,
@@ -73,7 +74,12 @@ import {
   writeShellSettings,
   type ShellSettings,
 } from './shell-settings';
-import { buildShellPageState, parseShellPageKind } from './shell-page';
+import {
+  buildShellPageState,
+  composeStoppedReason,
+  parseShellPageAction,
+  parseShellPageKind,
+} from './shell-page';
 import {
   changeZoomLevel,
   zoomActionFromInput,
@@ -106,6 +112,8 @@ type CoreState = 'starting' | 'ready' | 'restarting' | 'stopped';
 
 let core: CoreHandle | null = null;
 let coreState: CoreState = 'starting';
+// Причина останова ядра для страницы `#stopped` (последние строки вывода).
+let stoppedReason: string | null = null;
 let coreReady: CoreReady | null = null;
 let coreSession: CoreSession | null = null;
 let coreToken = '';
@@ -148,10 +156,6 @@ function isAllowedUrl(url: string): boolean {
 
 function coreOrigin(): string | null {
   return coreReady === null ? null : `http://127.0.0.1:${coreReady.port}/`;
-}
-
-function coreUrl(): string {
-  return `${coreOrigin()}#t=${coreReady?.ticket ?? ''}`;
 }
 
 // Адрес вне источника ядра и вне страниц оболочки: окно остаётся на
@@ -325,7 +329,7 @@ function shellWindowById(id: number): BrowserWindow | null {
 
 function shellPageStateFor(id: number): ShellPageState {
   const kind = shellPageKinds.get(id) ?? 'starting';
-  return buildShellPageState(shellLanguage, kind);
+  return buildShellPageState(shellLanguage, kind, kind === 'stopped' ? stoppedReason : null);
 }
 
 // Рассылка состояния страницам состояния ядра: смена языка, вида состояния.
@@ -363,6 +367,52 @@ async function freshCoreUrlFor(pagePath: string): Promise<string | null> {
   return `http://127.0.0.1:${ready.port}/${pagePath}#t=${ticket}`;
 }
 
+// Загрузка страницы ядра окну со свежим одноразовым билетом (T-3.13.84):
+// окно всегда получает новый билет после перезапуска ядра, без ручного
+// действия пользователя.
+async function loadCorePageInto(window: BrowserWindow, pagePath = ''): Promise<void> {
+  const url = await freshCoreUrlFor(pagePath);
+  if (url === null || window.isDestroyed()) {
+    return;
+  }
+  shellPageKinds.delete(window.webContents.id);
+  void window.loadURL(url);
+}
+
+// Главное окно со страницей ядра: создаёт окно, если его нет, и загружает
+// свежий билет; уже открытое окно переводит на страницу ядра.
+async function createMainWindowWithCore(pagePath = '', show = true): Promise<void> {
+  const existing = currentWindow();
+  if (existing !== null) {
+    await loadCorePageInto(existing, pagePath);
+    if (show) {
+      if (existing.isMinimized()) {
+        existing.restore();
+      }
+      existing.show();
+      existing.focus();
+    }
+    return;
+  }
+  const url = await freshCoreUrlFor(pagePath);
+  if (url === null) {
+    showMainWindow();
+    return;
+  }
+  const again = currentWindow();
+  if (again !== null) {
+    shellPageKinds.delete(again.webContents.id);
+    void again.loadURL(url);
+    if (show) {
+      again.show();
+      again.focus();
+    }
+    return;
+  }
+  mainWindow = createWindow(url, show);
+  shellPageKinds.delete(mainWindow.webContents.id);
+}
+
 function showPage(page: string): void {
   const target = shellPageUrl(page, __dirname);
   const kind = parseShellPageKind(page.split('#')[1] ?? '') ?? 'starting';
@@ -392,7 +442,7 @@ function showMainWindow(): void {
   const current = currentWindow();
   if (current === null) {
     if (coreReady !== null) {
-      mainWindow = createWindow(coreUrl());
+      void createMainWindowWithCore('', true);
       return;
     }
     showPage(`restarting.html#${shellKindForState(coreState)}`);
@@ -407,15 +457,14 @@ function showMainWindow(): void {
 
 // Показывает окно и открывает страницу операции (неудача или отмена запуска из ярлыка).
 function showOperationPage(operationId: string): void {
-  const origin = coreOrigin();
-  if (origin === null) {
+  if (coreReady === null) {
     showMainWindow();
     return;
   }
-  const target = `${origin}operations/${encodeURIComponent(operationId)}`;
+  const pagePath = `operations/${encodeURIComponent(operationId)}`;
   const current = currentWindow();
   if (current === null) {
-    mainWindow = createWindow(target);
+    void createMainWindowWithCore(pagePath, true);
     return;
   }
   shellPageKinds.delete(current.webContents.id);
@@ -424,7 +473,63 @@ function showOperationPage(operationId: string): void {
   }
   current.show();
   current.focus();
-  void current.loadURL(target);
+  void loadCorePageInto(current, pagePath);
+}
+
+// Возврат из страницы состояния (`#blocked` и др.): окно получает свежую
+// страницу ядра, а если ядро ещё не готово — текущее состояние ядра.
+function openAppFromShellPage(window: BrowserWindow | null): void {
+  if (window === null || window !== currentWindow()) {
+    showMainWindow();
+    return;
+  }
+  if (coreReady !== null) {
+    void loadCorePageInto(window, '');
+    return;
+  }
+  showPage(`restarting.html#${shellKindForState(coreState)}`);
+}
+
+// Повторный запуск ядра со страницы останова (P2-72): прежний процесс
+// гасится без сирот, затем ядро запускается заново как при первом старте.
+function retryCore(): void {
+  if (quitting) {
+    return;
+  }
+  clearReadyTimer();
+  stopShellWatchers();
+  coreReady = null;
+  coreSession = null;
+  const previous = core;
+  // Старое ядро больше не влияет на состояние (его события игнорируются).
+  core = null;
+  coreState = 'starting';
+  stoppedReason = null;
+  showPage('restarting.html#starting');
+  const startFresh = (): void => {
+    if (quitting) {
+      return;
+    }
+    restarted = false;
+    launchCore();
+  };
+  if (previous === null) {
+    startFresh();
+    return;
+  }
+  void (async () => {
+    try {
+      const exited = await previous.stop(CORE_EXIT_TIMEOUT_MS);
+      if (!exited) {
+        await previous.forceKillTree();
+      }
+    } catch (error) {
+      console.error(
+        `core stop before retry failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    startFresh();
+  })();
 }
 
 // Окно прогресса запуска профиля (FR-PRF-09, T-3.13.79): отдельное небольшое
@@ -552,6 +657,31 @@ function installDialogBridge(): void {
       return buildShellPageState(shellLanguage, 'starting');
     }
     return shellPageStateFor(event.sender.id);
+  });
+  ipcMain.on(SHELL_PAGE_ACTION_CHANNEL, (event, value: unknown) => {
+    if (
+      !isShellPageSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        shellDir: __dirname,
+      })
+    ) {
+      console.error('shell page action rejected: sender is not a shell page of a shell window');
+      return;
+    }
+    const action = parseShellPageAction(value);
+    if (action === null) {
+      console.error('shell page action rejected: unknown action');
+      return;
+    }
+    if (action === 'retry') {
+      retryCore();
+      return;
+    }
+    if (action === 'close') {
+      app.quit();
+      return;
+    }
+    openAppFromShellPage(shellWindowById(event.sender.id));
   });
 }
 
@@ -876,20 +1006,20 @@ function launchCore(): void {
   });
 
   coreInstance.onReady((ready) => {
+    if (core !== coreInstance) {
+      return;
+    }
     clearReadyTimer();
     coreReady = ready;
     coreState = 'ready';
+    stoppedReason = null;
     coreSession = createCoreSession({ port: ready.port, bootstrapToken: coreToken });
     console.log(`core ready: port=${ready.port} pid=${ready.pid} version=${ready.version}`);
     const showOnReady = !startHidden;
     startHidden = false;
-    const current = currentWindow();
-    if (current === null) {
-      mainWindow = createWindow(coreUrl(), showOnReady);
-    } else {
-      shellPageKinds.delete(current.webContents.id);
-      void current.loadURL(coreUrl());
-    }
+    // Окно всегда получает свежий билет после готовности ядра (T-3.13.84):
+    // перезагрузка адреса с новым билетом без ручного действия.
+    void createMainWindowWithCore('', showOnReady);
     startShellWatchers();
     void drainLaunchQueue();
     // Автозапуск с --hidden без трея: окно показывается, чтобы приложение было доступно.
@@ -899,6 +1029,9 @@ function launchCore(): void {
   });
 
   coreInstance.onExit((code) => {
+    if (core !== coreInstance) {
+      return;
+    }
     clearReadyTimer();
     coreReady = null;
     coreSession = null;
@@ -908,12 +1041,14 @@ function launchCore(): void {
     }
     // Падение ядра: перезапуск один раз и сообщение (NFR-REL-06).
     console.error(`core exited unexpectedly: code=${code}`);
-    if (coreInstance.stderrTail().length > 0) {
-      console.error('core stderr tail:', coreInstance.stderrTail().join('\n'));
+    const tail = coreInstance.stderrTail();
+    if (tail.length > 0) {
+      console.error('core stderr tail:', tail.join('\n'));
     }
     if (!restarted) {
       restarted = true;
       coreState = 'restarting';
+      stoppedReason = null;
       try {
         showPage('restarting.html#restart');
       } finally {
@@ -923,14 +1058,19 @@ function launchCore(): void {
       }
     } else {
       coreState = 'stopped';
+      stoppedReason = composeStoppedReason(shellLanguage, tail, { exitCode: code });
       showPage('restarting.html#stopped');
     }
   });
 
   readyTimer = setTimeout(() => {
-    if (coreReady === null) {
+    if (coreReady === null && core === coreInstance) {
       console.error('core did not report ready in time');
       coreState = 'stopped';
+      stoppedReason = composeStoppedReason(shellLanguage, coreInstance.stderrTail(), {
+        timedOut: true,
+        timeoutSeconds: Math.round(CORE_READY_TIMEOUT_MS / 1000),
+      });
       showPage('restarting.html#stopped');
     }
   }, CORE_READY_TIMEOUT_MS);

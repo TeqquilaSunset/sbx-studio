@@ -1,11 +1,23 @@
 // Общий файл типов моста preload; его повторяет интерфейс (web/src/shared/desktop.ts).
 export type ShellPageKind = 'starting' | 'restart' | 'stopped' | 'blocked';
 
+/** Действие кнопки страницы состояния ядра. */
+export type ShellPageAction = 'retry' | 'close' | 'open-app';
+
+export interface ShellPageButton {
+  label: string;
+  action: ShellPageAction;
+  primary: boolean;
+}
+
 /** Состояние страницы состояния ядра (restarting.html). */
 export interface ShellPageState {
   kind: ShellPageKind;
   lang: 'ru' | 'en';
   message: string;
+  reasonLabel: string | null;
+  reason: string | null;
+  buttons: ShellPageButton[];
 }
 
 export interface SbxDesktopApi {
@@ -26,10 +38,14 @@ export interface SbxDesktopApi {
   openOperationLog(operationId: string): void;
 }
 
-/** Мост страницы состояния ядра (restarting.html): состояние и его обновления. */
+/** Слушатель обновлений состояния страницы состояния ядра. */
+export type ShellPageListener = (state: ShellPageState) => void;
+
+/** Мост страницы состояния ядра (restarting.html): состояние и действия. */
 export interface SbxShellPageApi {
   getState(): Promise<ShellPageState>;
-  onState(listener: (state: ShellPageState) => void): () => void;
+  onState(listener: ShellPageListener): () => void;
+  perform(action: ShellPageAction): void;
 }
 
 declare global {
