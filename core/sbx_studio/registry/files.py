@@ -15,8 +15,10 @@
 - `<base>/<namespace>/index.json` — каталог выпусков:
   `{"schema": 1, "releases": [{"image", "version", "size", "sha256", "createdAt",
   "title?", "digest?"}]}`. Отсутствующий индекс — пустой каталог; публикация
-  обновляет запись по `image+version` чтением→изменением→записью (`PUT`).
-  Запись каталога при публикации идёт после тара, паспорта и суммы;
+  обновляет запись по `image+version` чтением→изменением→записью (`PUT`), при
+  наличии `ETag` у индекса — с `If-Match`, повтор чтения и записи до трёх раз
+  при `412`, затем `store.index_conflict`. Запись каталога при публикации идёт
+  после тара, паспорта и суммы;
   перезапись существующего выпуска в `nexus-raw`/`s3`/`webdav`/`http` —
   естественная перезапись `PUT` (проверка наличия и подтверждение — у
   вызывающего).
@@ -99,6 +101,7 @@ MAX_TECHNICAL_LENGTH = 300
 _REPLACE_ATTEMPTS = 5
 _REPLACE_DELAY = 0.2
 _RESTART_LIMIT = 3
+_INDEX_WRITE_ATTEMPTS = 3
 _ZERO_BYTES = 0
 
 #: Коды ошибок (переводы — `web/src/locales/{ru,en}/common.json`).
@@ -112,6 +115,7 @@ NOT_FOUND_CODE = "store.release_not_found"
 TAG_EXISTS_CODE = "store.tag_exists"
 CHECKSUM_MISSING_CODE = "store.checksum_missing"
 MANIFEST_INVALID_CODE = "store.manifest_invalid"
+INDEX_CONFLICT_CODE = "store.index_conflict"
 
 type FileStoreType = Literal["nexus-raw", "s3", "webdav", "http", "github-release"]
 
@@ -888,15 +892,20 @@ class FileStoreClient:
 
     # ——— индекс и служебные запросы ——————————————————————————————————
 
-    async def _read_index(self) -> list[FileStoreRelease]:
+    async def _read_index_response(self) -> tuple[list[FileStoreRelease], str | None]:
         url = self._index_url
         response = await self._request("GET", url)
         status = response.status_code
         if status == 404:
-            return []
+            return [], None
         if not 200 <= status < 300:
             self._raise_status("GET", url, response, CATALOG_FAILED_CODE)
-        return self._parse_index_response(response)
+        etag = response.headers.get("etag")
+        return self._parse_index_response(response), etag if etag else None
+
+    async def _read_index(self) -> list[FileStoreRelease]:
+        entries, _etag = await self._read_index_response()
+        return entries
 
     def _parse_index_response(self, response: httpx.Response) -> list[FileStoreRelease]:
         try:
@@ -1205,6 +1214,52 @@ class FileStoreClient:
         if not 200 <= response.status_code < 300:
             self._raise_status("PUT", url, response, error_code)
 
+    async def _update_index(self, entry: FileStoreRelease) -> None:
+        """Обновляет запись каталога; при `ETag` шлёт `If-Match` и повторяет при `412`."""
+        for attempt in range(_INDEX_WRITE_ATTEMPTS):
+            entries, etag = await self._read_index_response()
+            updated = [
+                item
+                for item in entries
+                if not (item.image == entry.image and item.version == entry.version)
+            ]
+            updated.append(entry)
+            updated.sort(key=lambda item: (item.image, item.version))
+            index_doc = _IndexFile(schema_version=INDEX_SCHEMA, releases=updated)
+            payload = json.dumps(
+                index_doc.model_dump(mode="json", by_alias=True, exclude_none=True),
+                ensure_ascii=False,
+                indent=2,
+            ).encode("utf-8")
+            response = await self._put_index(payload, etag)
+            if response.status_code == 412 and etag is not None:
+                if attempt < _INDEX_WRITE_ATTEMPTS - 1:
+                    continue
+                raise self._fail(
+                    INDEX_CONFLICT_CODE,
+                    f"index.json changed by another client after {attempt + 1} attempts",
+                    params={"attempts": attempt + 1},
+                )
+            if not 200 <= response.status_code < 300:
+                self._raise_status("PUT", self._index_url, response, CATALOG_FAILED_CODE)
+            return
+
+    async def _put_index(self, payload: bytes, etag: str | None) -> httpx.Response:
+        payload_sha = hashlib.sha256(payload).hexdigest() if self._file_type == "s3" else None
+        headers = {
+            "Content-Type": "application/json",
+            "Content-Length": str(len(payload)),
+        }
+        if etag is not None:
+            headers["If-Match"] = etag
+        return await self._request(
+            "PUT",
+            self._index_url,
+            headers=headers,
+            content=payload,
+            payload_sha256=payload_sha,
+        )
+
     async def _upload_file(
         self,
         method: str,
@@ -1314,7 +1369,6 @@ class FileStoreClient:
         )
 
         _raise_if_cancelled(is_cancelled)
-        entries = await self._read_index()
         entry = FileStoreRelease(
             image=image,
             version=version,
@@ -1324,23 +1378,7 @@ class FileStoreClient:
             title=title,
             digest=digest,
         )
-        updated = [
-            item for item in entries if not (item.image == image and item.version == version)
-        ]
-        updated.append(entry)
-        updated.sort(key=lambda item: (item.image, item.version))
-        index_doc = _IndexFile(schema_version=INDEX_SCHEMA, releases=updated)
-        payload = json.dumps(
-            index_doc.model_dump(mode="json", by_alias=True, exclude_none=True),
-            ensure_ascii=False,
-            indent=2,
-        ).encode("utf-8")
-        await self._put_bytes(
-            self._index_url,
-            payload,
-            content_type="application/json",
-            error_code=CATALOG_FAILED_CODE,
-        )
+        await self._update_index(entry)
         return FileStorePublishResult(
             image=image,
             version=version,
