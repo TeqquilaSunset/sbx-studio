@@ -70,7 +70,8 @@
     "empty": "Операций пока нет",
     "emptyHint": "Сборки, запуски и загрузки появятся здесь",
     "loading": "Читаю операции…",
-    "loadError": "Не могу прочитать операции"
+    "loadError": "Не могу прочитать операции",
+    "allOperations": "Все операции"
   },
   "sidebar": {
     "collapse": "Свернуть меню",
@@ -105,7 +106,8 @@
     "createImage": "Создать образ",
     "buildImage": "Собрать образ",
     "addKey": "Добавить ключ",
-    "deleteSandbox": "Удалить песочницу"
+    "deleteSandbox": "Удалить песочницу",
+    "operationsLog": "Журнал операций"
   },
   "versionFeatures": {
     "kitBuildV3": "сборка китов v3",

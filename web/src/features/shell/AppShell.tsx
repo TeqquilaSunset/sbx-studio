@@ -214,6 +214,14 @@ export function AppShell() {
             void navigate({ to: '/sandboxes' })
           },
         },
+        {
+          id: 'action:operations-log',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.operationsLog'),
+          run: () => {
+            void navigate({ to: '/operations' })
+          },
+        },
       ]
       return simple
         ? flows.filter((command) => SIMPLE_MODE_ACTIONS.has(command.id))

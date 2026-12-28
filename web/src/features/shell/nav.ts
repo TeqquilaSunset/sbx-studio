@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Library,
+  ListChecks,
   Network,
   Play,
   Plug,
@@ -124,6 +125,13 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.diagnosticsDoctor',
         path: '/diagnostics',
         icon: HeartPulse,
+      },
+      // Журнал операций — самостоятельный раздел (FR-OPS-01, T-3.13.12)
+      {
+        id: 'diagnostics-operations',
+        labelKey: 'nav.operations',
+        path: '/operations',
+        icon: ListChecks,
       },
       {
         id: 'diagnostics-logs',
@@ -340,6 +348,5 @@ export function activeNavId(
   pathname: string,
   items: readonly NavItem[] = navItems,
 ): string | null {
-  if (pathname.startsWith('/operations')) return null
   return longestPrefixLeaf(pathname, items)?.id ?? null
 }

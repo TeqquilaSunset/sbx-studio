@@ -193,6 +193,27 @@ describe('AppShell (каркас)', () => {
     ).toBeInTheDocument()
   })
 
+  it('палитра команд: «Журнал операций» ведёт на /operations', async () => {
+    const user = userEvent.setup()
+    const router = renderShell('/')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Журнал операций' },
+    })
+    expect(
+      within(palette).getByRole('option', { name: 'Журнал операций' }),
+    ).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/operations'),
+    )
+  })
+
   it('раздел «Хранилища» показывает готовый экран вместо заглушки', async () => {
     renderShell('/distribution/stores')
     expect(

@@ -69,8 +69,9 @@ describe('SidebarNav: одно выделение', () => {
     expect(await highlighted('/diagnostics#disk')).toEqual(['Доктор'])
   })
 
-  it('экран журнала операций не подсвечивает ничего', () => {
-    expect(activeNavId('/operations/abc')).toBeNull()
+  it('журнал операций — отдельный пункт меню, подсвечен на своём экране', () => {
+    expect(activeNavId('/operations')).toBe('diagnostics-operations')
+    expect(activeNavId('/operations/abc')).toBe('diagnostics-operations')
   })
 })
 
@@ -108,8 +109,13 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
       'Песочницы',
       'Хранилища',
       'Доктор',
+      'Операции',
       'Журнал демона',
     ])
+    expect(within(nav).getByRole('link', { name: 'Операции' })).toHaveAttribute(
+      'href',
+      '/operations',
+    )
     await user.click(within(nav).getByRole('button', { name: 'Настройки' }))
     expect(labels()).toEqual([
       'Обзор',
@@ -117,6 +123,7 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
       'Песочницы',
       'Хранилища',
       'Доктор',
+      'Операции',
       'Журнал демона',
       'Настройки приложения',
       'Настройки sbx',
@@ -182,6 +189,25 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     expect(
       within(nav).getByRole('button', { name: 'Окружение' }),
     ).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('«Операции» — пункт «Диагностики» между «Доктором» и «Журналом демона»', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderAt('/')
+    await user.click(within(nav).getByRole('button', { name: 'Диагностика' }))
+    const links = within(nav)
+      .getAllByRole('link')
+      .filter((link) =>
+        ['Доктор', 'Операции', 'Журнал демона'].includes(
+          (link.textContent ?? '').trim(),
+        ),
+      )
+    expect(links.map((link) => (link.textContent ?? '').trim())).toEqual([
+      'Доктор',
+      'Операции',
+      'Журнал демона',
+    ])
+    expect(links[1]).toHaveAttribute('href', '/operations')
   })
 
   it('«Тома» лежат в «Интеграции»: в «Окружении» их нет', async () => {
