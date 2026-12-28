@@ -6,6 +6,7 @@ import type {
   Catalog,
   DocumentEnvelope,
   DocumentSummary,
+  ImageDeleteOptions,
   ImageDuplicateBody,
   ImageRenameBody,
   ImageState,
@@ -97,9 +98,14 @@ export function renameImage(
   return api.renameImage(id, body)
 }
 
-/** Удалить образ; при ссылках — 409 image.in_use */
-export function deleteImage(id: string): Promise<void> {
-  return api.deleteImage(id)
+/** Удалить образ; при ссылках — 409 image.in_use, подтверждение — confirmReferences */
+export function deleteImage(
+  id: string,
+  options?: ImageDeleteOptions,
+): Promise<void> {
+  return options === undefined
+    ? api.deleteImage(id)
+    : api.deleteImage(id, options)
 }
 
 /** 404 от точек рендера — «недоступно в этой сборке», не сбой */

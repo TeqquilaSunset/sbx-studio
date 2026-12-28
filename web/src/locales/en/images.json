@@ -294,7 +294,12 @@
       "referencesProfiles": "Profiles: {{items}}",
       "referencesSandboxes": "Sandboxes: {{items}}",
       "referencesTars": "Tarballs: {{items}}",
-      "referencesTemplates": "Templates: {{items}}"
+      "referencesTemplates": "Templates: {{items}}",
+      "inUseDescription": "Image {{id}} is used by launch profiles or sandboxes. Delete it together with the references?",
+      "inUseConsequence": "Profiles will stop launching until they select another image.",
+      "sandboxReferencesTitle": "Sandboxes:",
+      "sandboxReference": "{{name}} — {{status}}",
+      "sandboxStatusUnknown": "status unknown"
     }
   },
   "dialog": {

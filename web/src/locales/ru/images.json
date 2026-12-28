@@ -296,7 +296,12 @@
       "referencesProfiles": "Профили: {{items}}",
       "referencesSandboxes": "Песочницы: {{items}}",
       "referencesTars": "Тары: {{items}}",
-      "referencesTemplates": "Шаблоны: {{items}}"
+      "referencesTemplates": "Шаблоны: {{items}}",
+      "inUseDescription": "Образ {{id}} используется профилями запуска или песочницами. Удалить его вместе со ссылками?",
+      "inUseConsequence": "Профили перестанут запускаться, пока не выберут другой образ.",
+      "sandboxReferencesTitle": "Песочницы:",
+      "sandboxReference": "{{name}} — {{status}}",
+      "sandboxStatusUnknown": "статус неизвестен"
     }
   },
   "dialog": {
