@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from pathlib import Path
 from typing import Any, cast
 
@@ -50,15 +52,21 @@ class _StubClient:
         *,
         daemon_state: str = "running",
         authenticated: bool = True,
+        auth_check_present: bool = True,
         logout_error: SbxError | None = None,
         update_error: SbxError | None = None,
         reset_error: SbxError | None = None,
+        diagnose_gate: threading.Event | None = None,
+        daemon_status_gate: threading.Event | None = None,
     ) -> None:
         self.daemon_state = daemon_state
         self.authenticated = authenticated
+        self.auth_check_present = auth_check_present
         self.logout_error = logout_error
         self.update_error = update_error
         self.reset_error = reset_error
+        self.diagnose_gate = diagnose_gate
+        self.daemon_status_gate = daemon_status_gate
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -68,9 +76,15 @@ class _StubClient:
         )
 
     def daemon_status(self, *, on_output: Any = None) -> DaemonStatus:
+        if self.daemon_status_gate is not None:
+            self.daemon_status_gate.wait(timeout=5)
         return DaemonStatus(raw=f"Status:  ● {self.daemon_state}", state=self.daemon_state)
 
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
+        if self.diagnose_gate is not None:
+            self.diagnose_gate.wait(timeout=5)
+        if not self.auth_check_present:
+            return DiagnoseReport(checks=[])
         check = DiagnoseCheck(
             id="authentication",
             status="pass" if self.authenticated else "fail",
@@ -226,6 +240,14 @@ class _Harness:
     async def done(self, operation: Any) -> Any:
         return await self.engine.wait_terminal(operation.id, timeout=10.0)
 
+    async def wait_uncancellable(self, operation: Any) -> None:
+        """Ждёт точку невозврата: операция идёт, но уже не отменяется."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        while operation.cancellable and loop.time() < deadline:
+            await asyncio.sleep(0.01)
+        assert operation.cancellable is False
+
 
 # --- выход из Docker ----------------------------------------------------------
 
@@ -282,6 +304,41 @@ async def test_logout_verify_fails_when_still_authenticated(tmp_path: Path) -> N
     assert [step.id for step in done.steps] == ["command", "verify"]
     assert done.steps[1].status.value == "failed"
     assert h.login_reset_calls == 0
+
+
+async def test_logout_without_auth_check_treated_as_done(tmp_path: Path) -> None:
+    """Проверки authentication нет в diagnose — выход считается выполненным."""
+    stub = _StubClient(auth_check_present=False)
+    h = _Harness(tmp_path, stub)
+
+    done = await h.done(h.service.submit_logout())
+
+    assert done.status.value == "succeeded"
+    assert [step.id for step in done.steps] == ["command", "verify"]
+    assert done.steps[1].status.value == "succeeded"
+    assert done.steps[1].detail == {"signedOut": True}
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "authorization check is absent in diagnose; logout treated as done" in logs
+    assert h.login_reset_calls == 1
+    assert ("sandboxes.changed", {"reason": "system.logout"}) in h.published
+
+
+async def test_logout_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После logout отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(diagnose_gate=gate)
+    h = _Harness(tmp_path, stub)
+
+    operation = h.service.submit_logout()
+    await h.wait_uncancellable(operation)
+    assert h.engine.cancel(operation.id) is None
+    gate.set()
+    done = await h.done(operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "logout is done; the operation continues without cancellation" in logs
 
 
 async def test_logout_demo_completes_without_cli(tmp_path: Path) -> None:
@@ -408,6 +465,24 @@ async def test_update_without_client_gives_no_sbx(tmp_path: Path) -> None:
     assert exc.value.body.code == "system.no_sbx"
 
 
+async def test_update_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После update отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(daemon_status_gate=gate)
+    h = _Harness(tmp_path, stub)
+
+    operation = await h.service.submit_update()
+    await h.wait_uncancellable(operation)
+    assert h.engine.cancel(operation.id) is None
+    gate.set()
+    done = await h.done(operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "update is done; the operation continues without cancellation" in logs
+
+
 # --- сброс --------------------------------------------------------------------
 
 
@@ -491,17 +566,31 @@ async def test_reset_verify_timeout_gives_not_ready(tmp_path: Path) -> None:
         return "Reset complete"
 
     stub.reset = reset_leaves_daemon_up  # type: ignore[method-assign]
-    h = _Harness(tmp_path, stub)
+    h = _Harness(tmp_path, stub, capabilities=_StubCapabilities())
+    h.mark_steps("login", "policy", "telemetry", "ssh")
+    h.settings.update(lambda s: setattr(s, "daemon_auto_start", False))
 
     done = await h.done(h.service.submit_reset(preserve_secrets=False))
 
     assert done.status.value == "failed"
     assert done.error is not None
     assert done.error.code == "daemon.not_ready"
-    assert [step.id for step in done.steps] == ["command", "verify"]
-    # Приложение не «обновляется», пока сброс не подтверждён.
-    assert h.published == []
-    assert parse_state(h.settings.data.onboarding).steps["login"].status == "pending"
+    assert [step.id for step in done.steps] == ["command", "verify", "refresh"]
+    assert done.steps[1].status.value == "failed"
+    # Сброс уже уничтожил состояние sbx: приложение обновлено при любом итоге verify.
+    assert done.steps[2].status.value == "succeeded"
+    state = parse_state(h.settings.data.onboarding)
+    assert all(
+        state.steps[step].status == "pending" for step in ("login", "policy", "telemetry", "ssh")
+    )
+    assert [topic for topic, _data in h.published] == [
+        "sandboxes.changed",
+        "templates.changed",
+        "secrets.changed",
+    ]
+    assert h.login_reset_calls == 1
+    assert cast(_StubCapabilities, h.capabilities).forced == 1
+    assert h.health.invalidated >= 1
 
 
 async def test_reset_demo_completes_without_cli(tmp_path: Path) -> None:
