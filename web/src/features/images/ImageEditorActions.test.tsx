@@ -313,6 +313,42 @@ describe('ImageEditor — полоса действий, баннер сборк
     ).toBeInTheDocument()
   })
 
+  it('повторный переход с ?build=1 снова открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const router = renderEditor({}, '/images?image=dotnet10')
+    await screen.findByLabelText(/^Название/)
+
+    await router.navigate({
+      to: '/images',
+      search: { image: 'dotnet10', build: '1' },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ image: 'dotnet10' }),
+    )
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Проверка перед сборкой' }),
+      ).not.toBeInTheDocument(),
+    )
+
+    await router.navigate({
+      to: '/images',
+      search: { image: 'dotnet10', build: '1' },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ image: 'dotnet10' }),
+    )
+  })
+
   it('«Сохранить» в полосе: выключена без изменений, включается после правки, после сохранения — «Сохранено»', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])

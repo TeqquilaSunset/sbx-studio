@@ -359,7 +359,6 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           <Link
                             to="/images"
                             search={{ image: row.id, tab: 'templateTar' }}
-                            onClick={() => onOpen(row.id)}
                             className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
                             {t('list.distributionLink')}
@@ -384,7 +383,6 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           <Link
                             to="/images"
                             search={{ image: row.id, tab: 'templateTar' }}
-                            onClick={() => onOpen(row.id)}
                             className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
                             {t('list.distributionLink')}
@@ -490,7 +488,6 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                             <Link
                               to="/images"
                               search={{ image: row.id, build: '1' }}
-                              onClick={() => onOpen(row.id)}
                             >
                               {t('list.build')}
                             </Link>

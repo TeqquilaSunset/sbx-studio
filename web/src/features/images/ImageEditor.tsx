@@ -432,13 +432,13 @@ function ImageForm({
 
   const sourcePath = `images/${id}.yaml`
 
-  // Одноразовый признак `?build=1`: открыть предпроверку и убрать из адреса
+  // Признак `?build=1` из адреса: открыть предпроверку и убрать из адреса.
+  // Повторный переход с `build=1` снова открывает диалог (адрес — источник истины)
   const buildRequested = String(search.build) === '1'
-  const buildHandled = useRef(false)
+  const openPreflight = build.openPreflight
   useEffect(() => {
-    if (!buildRequested || buildHandled.current) return
-    buildHandled.current = true
-    if (!isNew) build.openPreflight()
+    if (!buildRequested) return
+    if (!isNew) openPreflight()
     const nextSearch: Record<string, unknown> = { ...search, image: id }
     delete nextSearch.build
     void navigate({
@@ -446,7 +446,7 @@ function ImageForm({
       search: nextSearch as { image?: string; build?: string; tab?: string },
       replace: true,
     })
-  }, [buildRequested, build, isNew, navigate, search, id])
+  }, [buildRequested, openPreflight, isNew, navigate, search, id])
 
   // FR-LIB-06: файл изменён вне приложения — баннер при несохранённых правках
   const { external, keepMine, reload, markLoaded } = useExternalChange({
