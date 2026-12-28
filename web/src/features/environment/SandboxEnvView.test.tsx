@@ -3,6 +3,7 @@
 // запрашивается, 409 env.sandbox_stopped и 503 system.no_sbx объясняются.
 
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
@@ -99,7 +100,8 @@ afterEach(() => {
 })
 
 describe('SandboxEnvView', () => {
-  it('показывает значения, источники и скрывает секретоподобные за ядром', async () => {
+  it('показывает значения, источники и скрывает секретоподобные под маской до «Показать»', async () => {
+    const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     vi.spyOn(api, 'getHealth').mockResolvedValue(health())
     const entries: EnvEntry[] = [
@@ -111,7 +113,7 @@ describe('SandboxEnvView', () => {
       },
       {
         name: 'GITHUB_TOKEN',
-        value: 'ghp_secret_marker',
+        value: '••••••••',
         source: 'sandbox',
         secretLike: true,
       },
@@ -119,6 +121,10 @@ describe('SandboxEnvView', () => {
     const env = vi.spyOn(api, 'sandboxEnv').mockResolvedValue({
       name: 'demo',
       entries,
+    })
+    const reveal = vi.spyOn(api, 'revealSandboxEnv').mockResolvedValue({
+      name: 'GITHUB_TOKEN',
+      value: 'ghp_secret_marker',
     })
     renderView({ name: 'demo', state: 'running' })
 
@@ -131,10 +137,66 @@ describe('SandboxEnvView', () => {
     expect(screen.getByText('HTTP_PROXY')).toBeInTheDocument()
     expect(screen.getByText('http://proxy:3128')).toBeInTheDocument()
     expect(screen.getByText('GITHUB_TOKEN')).toBeInTheDocument()
-    expect(screen.getByText('скрыто ядром')).toBeInTheDocument()
+    expect(screen.getByText('••••••••')).toBeInTheDocument()
     expect(screen.queryByText('ghp_secret_marker')).not.toBeInTheDocument()
+    expect(reveal).not.toHaveBeenCalled()
     expect(screen.getByText('sbx')).toBeInTheDocument()
     expect(screen.getByText('песочница')).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Показать значение переменной GITHUB_TOKEN',
+      }),
+    )
+    await waitFor(() =>
+      expect(reveal).toHaveBeenCalledWith('demo', 'GITHUB_TOKEN'),
+    )
+    expect(await screen.findByText('ghp_secret_marker')).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Скрыть значение переменной GITHUB_TOKEN',
+      }),
+    )
+    expect(screen.queryByText('ghp_secret_marker')).not.toBeInTheDocument()
+    expect(screen.getByText('••••••••')).toBeInTheDocument()
+  })
+
+  it('ошибка показа значения — сообщением у строки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+    vi.spyOn(api, 'sandboxEnv').mockResolvedValue({
+      name: 'demo',
+      entries: [
+        {
+          name: 'GITHUB_TOKEN',
+          value: '••••••••',
+          source: 'sandbox',
+          secretLike: true,
+        },
+      ],
+    })
+    vi.spyOn(api, 'revealSandboxEnv').mockRejectedValue(
+      new ApiError(404, {
+        code: 'env.var_not_found',
+        params: { name: 'GITHUB_TOKEN' },
+        technical: 'not found',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderView({ name: 'demo', state: 'running' })
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Показать значение переменной GITHUB_TOKEN',
+      }),
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Переменная «GITHUB_TOKEN» не найдена в песочнице — обновите список переменных',
+    )
+    expect(screen.getByText('••••••••')).toBeInTheDocument()
   })
 
   it('остановленную песочницу не запрашивает и объясняет почему', async () => {

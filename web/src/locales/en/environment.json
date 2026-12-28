@@ -86,7 +86,10 @@
         "sbx": "sbx",
         "sandbox": "sandbox"
       },
-      "hiddenByCore": "hidden by the core",
+      "show": "Show",
+      "hide": "Hide",
+      "showAria": "Show the value of variable {{name}}",
+      "hideAria": "Hide the value of variable {{name}}",
       "emptyError": "Empty name"
     }
   },
