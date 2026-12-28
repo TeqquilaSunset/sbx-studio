@@ -263,6 +263,13 @@ export interface DaemonLogEventData {
   lines: DaemonLogLine[]
 }
 
+/** Ход чтения каталога хранилища: прочитано репозиториев и их общее число (null — неизвестно) */
+export interface StoreCatalogProgressData {
+  store: string
+  repositories: number
+  total: number | null
+}
+
 /** Настройки приложения (5.4); имена полей — camelCase. */
 export type Settings = components['schemas']['Settings']
 
@@ -910,6 +917,7 @@ export type EventKind =
   | 'login'
   | 'daemon.log'
   | 'pty.changed'
+  | 'store.catalog_progress'
 
 /**
  * Событие шины (10.6.5); `op` — идентификатор операции для событий операции.

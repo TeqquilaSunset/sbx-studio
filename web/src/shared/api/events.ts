@@ -2,7 +2,8 @@
 // op.updated — запись операции в кеш запросов; op.log — рассылка подписчикам
 // журнала; library.changed — инвалидация ['library']; sandboxes.changed,
 // templates.changed, secrets.changed — инвалидация соответствующих списков;
-// sandbox.updated — шина песочниц. Здесь же — хранилище состояния
+// sandbox.updated — шина песочниц; store.catalog_progress — шина хода
+// чтения каталога хранилища. Здесь же — хранилище состояния
 // соединения для баннера «ядро перезапускается» (6.7).
 
 import type { QueryClient } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import type {
   SandboxSummary,
   SandboxUpdatedData,
   SbxEvent,
+  StoreCatalogProgressData,
   LogLine,
 } from './contracts'
 import { mergeOperation } from './operations'
@@ -47,6 +49,9 @@ export type LoginEventListener = (event: LoginEventData) => void
 export type DaemonLogEventListener = (event: DaemonLogEventData) => void
 
 export type SandboxUpdatedListener = (sandboxes: SandboxSummary[]) => void
+export type StoreCatalogProgressListener = (
+  event: StoreCatalogProgressData,
+) => void
 
 /** Шина событий песочниц: полный список из события `sandbox.updated` */
 export class SandboxEventBus {
@@ -128,6 +133,22 @@ export class OperationLogBus {
   }
 }
 
+/** Шина хода чтения каталога хранилища (тема `store.catalog_progress`, T-3.13.19) */
+export class StoreCatalogProgressBus {
+  private listeners = new Set<StoreCatalogProgressListener>()
+
+  subscribe(listener: StoreCatalogProgressListener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  publish(event: StoreCatalogProgressData) {
+    this.listeners.forEach((listener) => listener(event))
+  }
+}
+
 /** Хранилище состояния соединения — внешнее хранилище для useSyncExternalStore */
 export class ConnectionStore {
   private everConnected = false
@@ -171,6 +192,7 @@ export interface EventBridge {
   loginBus: LoginEventBus
   daemonLogBus: DaemonLogEventBus
   sandboxBus: SandboxEventBus
+  catalogProgressBus: StoreCatalogProgressBus
   connectionStore: ConnectionStore
   /** Последний полученный seq — для переподключения с `since` */
   getLastSeq(): number | null
@@ -204,6 +226,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
   const loginBus = new LoginEventBus()
   const daemonLogBus = new DaemonLogEventBus()
   const sandboxBus = new SandboxEventBus()
+  const catalogProgressBus = new StoreCatalogProgressBus()
   const connectionStore = new ConnectionStore()
   const connection = api.connectEvents()
 
@@ -540,6 +563,25 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           }
           break
         }
+        case 'store.catalog_progress': {
+          // Ход чтения каталога хранилища (T-3.13.19):
+          // data = {store, repositories, total}; total — null, если неизвестно
+          const payload = event.data as Partial<StoreCatalogProgressData> | null
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            typeof payload.store === 'string' &&
+            typeof payload.repositories === 'number' &&
+            (payload.total === null || typeof payload.total === 'number')
+          ) {
+            catalogProgressBus.publish({
+              store: payload.store,
+              repositories: payload.repositories,
+              total: payload.total ?? null,
+            })
+          }
+          break
+        }
         case 'pty.changed': {
           // --- пакет 3.3: встроенный терминал ---
           // Ядро публикует открытие, завершение и закрытие сеанса:
@@ -587,6 +629,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
     loginBus,
     daemonLogBus,
     sandboxBus,
+    catalogProgressBus,
     connectionStore,
     getLastSeq: () => connection.getLastSeq(),
     close: () => connection.close(),

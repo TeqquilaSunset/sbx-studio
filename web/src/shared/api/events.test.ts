@@ -9,7 +9,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMockApi, type MockEventsConnection } from './mock/mock-api'
 import { wireEvents } from './events'
 import type { EventBridge } from './events'
-import type { LogLine, Operation, SystemStatus } from './contracts'
+import type {
+  LogLine,
+  Operation,
+  StoreCatalogProgressData,
+  SystemStatus,
+} from './contracts'
 
 const sampleOperation = (id: string): Operation => ({
   id,
@@ -358,6 +363,35 @@ describe('wireEvents — входящие разрешения (T-3.2.1)', () =>
       expect(qc.getQueryState(['stores', 'list'])?.isInvalidated).toBe(true)
       expect(qc.getQueryState(['library'])?.isInvalidated).toBe(true)
     })
+    bridge.close()
+  })
+})
+
+describe('wireEvents — ход чтения каталога хранилища (T-3.13.19)', () => {
+  it('store.catalog_progress доставляет ход чтения в шину', async () => {
+    const { bridge, connection } = await setup()
+    const received: StoreCatalogProgressData[] = []
+    const unsubscribe = bridge.catalogProgressBus.subscribe((event) =>
+      received.push(event),
+    )
+
+    connection.emit('store.catalog_progress', undefined, {
+      store: 'corp-nexus',
+      repositories: 2,
+      total: 5,
+    })
+    connection.emit('store.catalog_progress', undefined, {
+      store: 'corp-nexus',
+      repositories: 3,
+      total: null,
+    })
+    connection.emit('store.catalog_progress', undefined, { store: 'bad' })
+
+    expect(received).toEqual([
+      { store: 'corp-nexus', repositories: 2, total: 5 },
+      { store: 'corp-nexus', repositories: 3, total: null },
+    ])
+    unsubscribe()
     bridge.close()
   })
 })

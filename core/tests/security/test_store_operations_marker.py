@@ -132,7 +132,8 @@ class LeakingClient:
     async def check_steps(self) -> Any:
         raise self._error()
 
-    async def list_releases(self) -> Any:
+    async def list_releases(self, *, is_cancelled: Any = None, on_progress: Any = None) -> Any:
+        del is_cancelled, on_progress
         raise self._error()
 
     async def tag_exists(self, image: str, version: str) -> bool:

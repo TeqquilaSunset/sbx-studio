@@ -1016,6 +1016,31 @@ async def test_list_releases_paginated_and_skips_unlabeled(tmp_path: Path) -> No
     assert len(await client.list_releases("other")) == 1
 
 
+async def test_list_releases_reports_progress_per_repository() -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    for name in ("alpha", "beta", "gamma"):
+        image = make_image(
+            labels=labels_for(image=name, version="1.0.0"),
+            layers=[name.encode()],
+        )
+        registry.seed_image(name, "1.0.0", image)
+    registry.catalog.sort()
+    client = make_client(registry, path_prefix=PREFIX)
+    progress: list[tuple[int, int | None]] = []
+
+    releases = await client.list_releases(
+        "sbx",
+        on_progress=lambda count, total: progress.append((count, total)),
+    )
+
+    assert [release.repository for release in releases] == [
+        "sbx/alpha",
+        "sbx/beta",
+        "sbx/gamma",
+    ]
+    assert progress == [(1, 3), (2, 3), (3, 3)]
+
+
 async def test_list_releases_empty_catalog_returns_empty(tmp_path: Path) -> None:
     registry = FakeRegistry(prefix=PREFIX)
     client = make_client(registry, path_prefix=PREFIX)
@@ -1046,6 +1071,68 @@ async def test_list_releases_errors(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as unauthorized:
         await client.list_releases("sbx")
     assert code_of(unauthorized.value) == "store.unauthorized"
+
+
+async def test_list_releases_stops_when_cancelled_after_first_repository() -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    first = make_image(labels=labels_for(image="demo", version="1.0.0"), layers=[b"first"])
+    second = make_image(labels=labels_for(image="other", version="2.0.0"), layers=[b"second"])
+    registry.seed_image("demo", "1.0.0", first)
+    registry.seed_image("other", "2.0.0", second)
+    registry.catalog.sort()
+    client = make_client(registry, path_prefix=PREFIX)
+
+    def is_cancelled() -> bool:
+        return any("/manifests/" in request.url.path for request in registry.requests)
+
+    with pytest.raises(CodeError) as error:
+        await client.list_releases("sbx", is_cancelled=is_cancelled)
+
+    assert code_of(error.value) == "store.transfer_cancelled"
+    tag_requests = [r for r in registry.requests if "/tags/list" in r.url.path]
+    manifest_requests = [r for r in registry.requests if "/manifests/" in r.url.path]
+    assert [r.url.path for r in tag_requests] == [f"{PREFIX}/v2/sbx/demo/tags/list"]
+    assert [r.url.path for r in manifest_requests] == [f"{PREFIX}/v2/sbx/demo/manifests/1.0.0"]
+
+
+async def test_list_releases_checks_cancellation_between_catalog_pages() -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    image = make_image(labels=labels_for(image="demo", version="1.0.0"), layers=[b"layer"])
+    registry.seed_image("demo", "1.0.0", image)
+    registry.seed_image("other", "2.0.0", image)
+    registry.catalog.sort()
+    client = make_client(registry, path_prefix=PREFIX, page_size=1)
+
+    def is_cancelled() -> bool:
+        return any(r.url.path.endswith("/v2/_catalog") for r in registry.requests)
+
+    with pytest.raises(CodeError) as error:
+        await client.list_releases("sbx", is_cancelled=is_cancelled)
+
+    assert code_of(error.value) == "store.transfer_cancelled"
+    catalog_requests = [r for r in registry.requests if r.url.path.endswith("/v2/_catalog")]
+    assert len(catalog_requests) == 1
+    assert not [r for r in registry.requests if "/tags/list" in r.url.path]
+
+
+async def test_list_releases_checks_cancellation_between_tag_pages() -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    first = make_image(labels=labels_for(image="demo", version="1.0.0"), layers=[b"first"])
+    second = make_image(labels=labels_for(image="demo", version="1.1.0"), layers=[b"second"])
+    registry.seed_image("demo", "1.0.0", first)
+    registry.seed_image("demo", "1.1.0", second)
+    client = make_client(registry, path_prefix=PREFIX, page_size=1)
+
+    def is_cancelled() -> bool:
+        return any("/tags/list" in r.url.path for r in registry.requests)
+
+    with pytest.raises(CodeError) as error:
+        await client.list_releases("sbx", is_cancelled=is_cancelled)
+
+    assert code_of(error.value) == "store.transfer_cancelled"
+    tag_requests = [r for r in registry.requests if "/tags/list" in r.url.path]
+    assert len(tag_requests) == 1
+    assert not [r for r in registry.requests if "/manifests/" in r.url.path]
 
 
 async def test_get_manifest_digest_and_tag_exists(tmp_path: Path) -> None:

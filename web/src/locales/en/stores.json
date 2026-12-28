@@ -152,6 +152,8 @@
     "notFoundTitle": "Store not found",
     "notFoundHint": "The connection may have been removed. Go back to the stores list.",
     "loading": "Reading the catalog…",
+    "progress": "Repositories read: {{count}}",
+    "progressOfTotal": "{{count}} of {{total}}",
     "loadFailed": "Could not read the store catalog",
     "searchLabel": "Search the catalog",
     "searchPlaceholder": "Image, version or title",
