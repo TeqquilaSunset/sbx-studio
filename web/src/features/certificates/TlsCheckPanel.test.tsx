@@ -21,9 +21,28 @@ import type {
   Operation,
   OperationStep,
   ProviderView,
+  SystemStatus,
 } from '@/shared/api/contracts'
 
 import { TlsCheckPanel } from './TlsCheckPanel'
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
 
 const PROVIDERS: ProviderView[] = [
   {
@@ -219,6 +238,7 @@ function renderPanel(state = 'running') {
 }
 
 beforeEach(() => {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
   vi.spyOn(api, 'listProviders').mockResolvedValue(PROVIDERS)
 })
 
@@ -364,6 +384,39 @@ describe('TlsCheckPanel', () => {
         name: 'Установить corp-root-ca в песочницу',
       }),
     ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме установка сертификата из итога выключена с пояснением', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
+    vi.spyOn(api, 'tlsCheck').mockResolvedValue(
+      tlsOperation({
+        verdict: 'fix_sandbox',
+        chainVerifiedAt: 'sandbox',
+        hostTrusted: true,
+        sandboxOk: false,
+        ruleGranted: true,
+        certificate: 'corp-root-ca',
+      }),
+    )
+    const install = vi.spyOn(api, 'installCertificate')
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Запустить' }))
+    expect(
+      await screen.findByText(/Запрос из песочницы не прошёл проверку цепочки/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Установить corp-root-ca в песочницу',
+      }),
+    ).toBeDisabled()
+    expect(
+      screen.getByText(
+        'Демо-режим: установка и удаление сертификатов недоступны — данные приходят из записей демо.',
+      ),
+    ).toBeInTheDocument()
+    expect(install).not.toHaveBeenCalled()
   })
 
   it('остановленная песочница: кнопка запуска заблокирована', async () => {
