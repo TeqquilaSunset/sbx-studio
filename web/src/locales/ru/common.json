@@ -443,6 +443,7 @@
   "secret.service_unknown": "Сервис «{{service}}» не входит во встроенные сервисы sbx.",
   "secret.service_uncheckable": "Для сервиса «{{service}}» нет адреса проверки ключа.",
   "secret.sandbox_not_running": "Песочница «{{name}}» не работает ({{state}}) — проверка идёт из работающей песочницы.",
+  "secret.not_found_in_scope": "Ключ переменной «{{env}}» записан только в другой области и не действует в песочнице «{{sandbox}}».",
   "secret.check_failed": "Не удалось выполнить проверку ключа.",
   "secret.service_exists": "Ключ сервиса «{{service}}» уже записан — включите замену, чтобы перезаписать его.",
   "secret.service_set_failed": "Ключ сервиса «{{service}}» не появился в списке после записи.",
