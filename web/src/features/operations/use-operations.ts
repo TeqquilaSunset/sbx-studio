@@ -1,10 +1,20 @@
 // Хуки операций: живое время для таймеров шагов, отмена и повтор операции
-// с обновлением кеша. Файл без компонентов.
+// с обновлением кеша, постраничный список с живыми обновлениями. Файл без
+// компонентов.
 
-import { useEffect, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 import { api, applyOperation } from '@/shared/api'
+import type { Operation } from '@/shared/api/contracts'
+import { useOperations } from '@/shared/api/queries'
+
+import { OPERATIONS_MAX_LIMIT, OPERATIONS_PAGE_SIZE } from './list-query'
 
 /** Текущее время, обновляющееся раз в секунду, пока нужно */
 export function useNowLive(intervalMs: number, active: boolean): number {
@@ -43,4 +53,60 @@ export function useRepeatOperation() {
       applyOperation(queryClient, operation)
     },
   })
+}
+
+/**
+ * Постраничный список операций: первые 50 идут из общего живого списка
+ * (обновляется событиями), каждый следующий шаг в 50 — отдельным запросом
+ * с большим `limit`. Живые обновления первых 50 накладываются на страницу.
+ */
+export function useOperationsPage(limit: number) {
+  const live = useOperations()
+  const extra = useQuery({
+    queryKey: ['operations', 'page', limit],
+    queryFn: () => api.listOperations(limit),
+    enabled: limit > OPERATIONS_PAGE_SIZE,
+    placeholderData: keepPreviousData,
+  })
+
+  const items = useMemo(() => {
+    const liveItems = live.data ?? []
+    if (limit <= OPERATIONS_PAGE_SIZE) return liveItems.slice(0, limit)
+    const pageItems = extra.data ?? []
+    const liveById = new Map(liveItems.map((item) => [item.id, item]))
+    const seen = new Set<string>()
+    const merged: Operation[] = []
+    for (const item of [...liveItems, ...pageItems]) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      merged.push(liveById.get(item.id) ?? item)
+    }
+    return merged.slice(0, limit)
+  }, [live.data, extra.data, limit])
+
+  const sourceCount =
+    limit > OPERATIONS_PAGE_SIZE
+      ? (extra.data?.length ?? live.data?.length ?? 0)
+      : (live.data?.length ?? 0)
+  const error = live.isError
+    ? live.error
+    : limit > OPERATIONS_PAGE_SIZE && extra.isError
+      ? extra.error
+      : null
+  const retry = () => {
+    if (live.isError) void live.refetch()
+    if (limit > OPERATIONS_PAGE_SIZE && extra.isError) void extra.refetch()
+  }
+  const loadingMore = limit > OPERATIONS_PAGE_SIZE && extra.isFetching
+
+  return {
+    items,
+    isPending: live.isPending,
+    error,
+    retry,
+    loadingMore,
+    hasMore:
+      limit < OPERATIONS_MAX_LIMIT &&
+      (extra.isFetching || sourceCount >= limit),
+  }
 }
