@@ -18,6 +18,7 @@ import {
   type PublicationView,
   type StoreCatalog,
   type StorePublishPreview,
+  type StoreReleasePassport,
   type StoreSummary,
 } from '@/shared/api'
 
@@ -28,6 +29,8 @@ export const storeKeys = {
   document: (id: string) => ['stores', 'document', id] as const,
   catalogs: ['stores', 'catalog'] as const,
   catalog: (id: string) => ['stores', 'catalog', id] as const,
+  passport: (id: string, image: string, version: string) =>
+    ['stores', 'passport', id, image, version] as const,
   preview: (id: string, image: string, version?: string) =>
     ['stores', 'preview', id, image, version ?? ''] as const,
 }
@@ -52,6 +55,25 @@ export function useStoreCatalog(storeId: string): UseQueryResult<StoreCatalog> {
     queryKey: storeKeys.catalog(storeId),
     queryFn: () => api.catalog(storeId),
     enabled: storeId !== '',
+  })
+}
+
+/** Паспорт выпуска до импорта (GET /stores/{id}/catalog/passport) */
+export function useReleasePassport(
+  storeId: string | null,
+  image: string,
+  version: string,
+  enabled = true,
+): UseQueryResult<StoreReleasePassport> {
+  return useQuery({
+    queryKey: storeKeys.passport(storeId ?? '', image, version),
+    queryFn: () => api.releasePassport(storeId as string, image, version),
+    enabled:
+      enabled &&
+      storeId !== null &&
+      storeId !== '' &&
+      image !== '' &&
+      version !== '',
   })
 }
 

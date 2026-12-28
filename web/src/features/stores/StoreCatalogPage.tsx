@@ -15,13 +15,20 @@ import type {
   CatalogItem,
   ErrorBody,
   Operation,
+  StoreReleasePassport,
   StoreSummary,
+  StoreUseResult,
 } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
-import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Skeleton,
+} from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -44,12 +51,50 @@ import { StoreOperationProgress } from './StoreOperationProgress'
 import {
   isActiveOperation,
   storeKeys,
+  useReleasePassport,
   useStoreCatalog,
   useStoreOperation,
   useStores,
 } from './use-stores'
 
-const ISSUE_NAMESPACES = ['stores', 'network', 'common']
+const ISSUE_NAMESPACES = ['stores', 'network', 'images', 'common']
+
+function agentText(passport: StoreReleasePassport['passport']): string {
+  const kind = passport.agentKind || '—'
+  return passport.agentRelease ? `${kind} ${passport.agentRelease}` : kind
+}
+
+function listText(values: readonly string[], none: string): string {
+  return values.length > 0 ? values.join(', ') : none
+}
+
+function PassportFields({
+  passport,
+  t,
+}: {
+  passport: StoreReleasePassport['passport']
+  t: TFunction<'stores'>
+}) {
+  const none = t('publishDialog.none')
+  return (
+    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dt className="sbx-muted">{t('catalog.passport.fields.agent')}</dt>
+      <dd className="m-0">{agentText(passport)}</dd>
+      <dt className="sbx-muted">{t('catalog.passport.fields.serverPort')}</dt>
+      <dd className="sbx-mono m-0">
+        {passport.serverPort !== null ? String(passport.serverPort) : '—'}
+      </dd>
+      <dt className="sbx-muted">{t('catalog.passport.fields.networkAllow')}</dt>
+      <dd className="sbx-mono m-0 break-words">
+        {listText(passport.networkAllow, none)}
+      </dd>
+      <dt className="sbx-muted">{t('catalog.passport.fields.env')}</dt>
+      <dd className="sbx-mono m-0 break-words">
+        {listText(passport.env, none)}
+      </dd>
+    </dl>
+  )
+}
 
 function formatDateSafe(iso: string | null, lang: string): string {
   if (iso === null) return '—'
@@ -89,6 +134,18 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [active, setActive] = useState<ActiveImport | null>(null)
+  const [useTarget, setUseTarget] = useState<CatalogItem | null>(null)
+  const [useSubmitting, setUseSubmitting] = useState(false)
+  const [useError, setUseError] = useState<ErrorBody | null>(null)
+  const [useResult, setUseResult] = useState<StoreUseResult | null>(null)
+
+  const passportTarget = confirmItem ?? useTarget
+  const passport = useReleasePassport(
+    storeId,
+    passportTarget?.image ?? '',
+    passportTarget?.version ?? '',
+    passportTarget !== null,
+  )
 
   const tracked = useStoreOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
@@ -137,6 +194,96 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
     if (submitting) return
     setConfirmItem(null)
     setSubmitError(null)
+  }
+
+  const startUse = async (item: CatalogItem) => {
+    if (useSubmitting) return
+    setUseSubmitting(true)
+    setUseError(null)
+    try {
+      const result = await api.useRelease(storeId, {
+        image: item.image,
+        version: item.version,
+      })
+      setUseTarget(null)
+      setUseResult(result)
+      await queryClient.invalidateQueries({
+        queryKey: storeKeys.catalog(storeId),
+      })
+      await queryClient.invalidateQueries({ queryKey: storeKeys.list })
+      await queryClient.invalidateQueries({ queryKey: ['library'] })
+    } catch (cause) {
+      const body = storesErrorBody(cause)
+      setUseError(body)
+      if (body.code === 'image.already_exists') {
+        void queryClient.invalidateQueries({
+          queryKey: storeKeys.catalog(storeId),
+        })
+      }
+    } finally {
+      setUseSubmitting(false)
+    }
+  }
+
+  const closeUseConfirm = () => {
+    if (useSubmitting) return
+    setUseTarget(null)
+    setUseError(null)
+  }
+
+  const renderPassport = () => {
+    if (passportTarget === null) return null
+    if (passport.isPending) {
+      return (
+        <div className="flex flex-col gap-2" role="status">
+          <p className="sbx-muted m-0 text-sm">
+            {t('catalog.passport.loading')}
+          </p>
+          <Skeleton width="55%" />
+          <Skeleton width="80%" />
+        </div>
+      )
+    }
+    if (passport.isError) {
+      if (
+        passport.error instanceof ApiError &&
+        passport.error.body.code === 'store.passport_unavailable'
+      ) {
+        return (
+          <p role="note" className="sbx-muted m-0 text-sm">
+            {t('catalog.passport.unavailable')}
+          </p>
+        )
+      }
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <ApiErrorCard
+            title={t('catalog.passport.failed')}
+            error={storesErrorBody(passport.error)}
+            namespaces={ISSUE_NAMESPACES}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void passport.refetch()}
+          >
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      )
+    }
+    if (!passport.data) return null
+    return (
+      <section
+        aria-label={t('catalog.passport.title')}
+        className="flex flex-col gap-2 rounded-xs border border-border p-3"
+      >
+        <h3 className="m-0 text-md font-medium">
+          {t('catalog.passport.title')}
+        </h3>
+        <PassportFields passport={passport.data.passport} t={t} />
+      </section>
+    )
   }
 
   const backButton = (
@@ -336,32 +483,56 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                   <TableCell>
                     {demo ? (
                       '—'
-                    ) : item.present ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled
-                        title={t('catalog.alreadyPresentHint')}
-                      >
-                        {t('catalog.alreadyPresent')}
-                      </Button>
                     ) : (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={operationActive || submitting}
-                        title={t('catalog.importAria', {
-                          image: item.image,
-                          version: item.version,
-                        })}
-                        loading={importingThis && submitting}
-                        onClick={() => {
-                          setSubmitError(null)
-                          setConfirmItem(item)
-                        }}
-                      >
-                        {t('catalog.import')}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={
+                            item.present || operationActive || submitting
+                          }
+                          title={
+                            item.present
+                              ? t('catalog.alreadyPresentHint')
+                              : t('catalog.importAria', {
+                                  image: item.image,
+                                  version: item.version,
+                                })
+                          }
+                          loading={!item.present && importingThis && submitting}
+                          onClick={() => {
+                            if (item.present) return
+                            setSubmitError(null)
+                            setConfirmItem(item)
+                          }}
+                        >
+                          {t('catalog.import')}
+                        </Button>
+                        {store.kind === 'oci' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={
+                              item.present || operationActive || useSubmitting
+                            }
+                            title={
+                              item.present
+                                ? t('catalog.alreadyPresentHint')
+                                : t('catalog.useAria', {
+                                    image: item.image,
+                                    version: item.version,
+                                  })
+                            }
+                            onClick={() => {
+                              if (item.present) return
+                              setUseError(null)
+                              setUseTarget(item)
+                            }}
+                          >
+                            {t('catalog.use')}
+                          </Button>
+                        ) : null}
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>
@@ -417,6 +588,38 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
         <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
           {t('catalog.demoHint')}
         </p>
+      ) : null}
+
+      {useResult ? (
+        <Notification
+          tone="success"
+          title={
+            useResult.updated
+              ? t('catalog.useDoneUpdated', {
+                  image: useResult.image,
+                  version: useResult.version,
+                })
+              : t('catalog.useDoneTitle', {
+                  image: useResult.image,
+                  version: useResult.version,
+                })
+          }
+          description={t('catalog.useDoneHint')}
+          action={
+            <Button variant="secondary" size="sm" asChild>
+              {simple ? (
+                <Link to="/runs/new" search={{ image: useResult.image }}>
+                  {t('catalog.createProfile')}
+                </Link>
+              ) : (
+                <Link to="/images" search={{ image: useResult.image }}>
+                  {t('catalog.openImage')}
+                </Link>
+              )}
+            </Button>
+          }
+          onDismiss={() => setUseResult(null)}
+        />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -565,22 +768,35 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                   </dd>
                 </>
               ) : null}
-              {confirmItem.digest !== null ? (
+              <dt className="sbx-muted">{t('catalog.importStore')}</dt>
+              <dd className="m-0">
+                {passport.data?.storeTitle ?? title}
+                {passport.data && passport.data.store !== storeId ? (
+                  <span className="sbx-mono sbx-muted">
+                    {' '}
+                    ({passport.data.store})
+                  </span>
+                ) : null}
+              </dd>
+              {confirmItem.digest !== null || passport.data?.digest ? (
                 <>
                   <dt className="sbx-muted">{t('catalog.importDigest')}</dt>
                   <dd className="m-0 min-w-0">
                     <CopyableRow
-                      value={confirmItem.digest}
-                      displayValue={shortDigest(confirmItem.digest)}
+                      value={passport.data?.digest ?? confirmItem.digest ?? ''}
+                      displayValue={shortDigest(
+                        passport.data?.digest ?? confirmItem.digest ?? '',
+                      )}
                     />
                   </dd>
                 </>
               ) : null}
               <dt className="sbx-muted">{t('catalog.importSource')}</dt>
               <dd className="sbx-mono m-0 break-all">
-                {confirmItem.reference}
+                {passport.data?.reference ?? confirmItem.reference}
               </dd>
             </dl>
+            {renderPassport()}
             <p role="note" className="m-0 text-md text-warning">
               {t('catalog.importWarning')}
             </p>
@@ -594,6 +810,62 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
             {submitting ? (
               <p role="status" className="sbx-muted m-0 text-md">
                 {t('catalog.importStarting')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={useTarget !== null}
+        onClose={closeUseConfirm}
+        onConfirm={() => {
+          if (useTarget !== null) void startUse(useTarget)
+        }}
+        title={
+          useTarget
+            ? t('catalog.useTitle', {
+                image: useTarget.image,
+                version: useTarget.version,
+              })
+            : ''
+        }
+        description={t('catalog.useDescription', { store: title })}
+        confirmLabel={t('catalog.useConfirm')}
+      >
+        {useTarget ? (
+          <div className="flex flex-col gap-4">
+            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="sbx-muted">{t('catalog.importImage')}</dt>
+              <dd className="sbx-mono m-0">
+                {useTarget.image}:{useTarget.version}
+              </dd>
+              {useTarget.size !== null ? (
+                <>
+                  <dt className="sbx-muted">{t('catalog.importSize')}</dt>
+                  <dd className="m-0">
+                    {formatSize(useTarget.size, { lang })}
+                  </dd>
+                </>
+              ) : null}
+              <dt className="sbx-muted">{t('catalog.importStore')}</dt>
+              <dd className="m-0">{passport.data?.storeTitle ?? title}</dd>
+              <dt className="sbx-muted">{t('catalog.importSource')}</dt>
+              <dd className="sbx-mono m-0 break-all">
+                {passport.data?.reference ?? useTarget.reference}
+              </dd>
+            </dl>
+            {renderPassport()}
+            {useError ? (
+              <ApiErrorCard
+                title={t('catalog.useFailed')}
+                error={useError}
+                namespaces={ISSUE_NAMESPACES}
+              />
+            ) : null}
+            {useSubmitting ? (
+              <p role="status" className="sbx-muted m-0 text-md">
+                {t('catalog.useStarting')}
               </p>
             ) : null}
           </div>
