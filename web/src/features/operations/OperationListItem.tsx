@@ -154,7 +154,7 @@ export function OperationListItem({
               </div>
             ) : null}
             {repeatError !== null ? (
-              <p role="alert" className="m-0 text-xs text-danger">
+              <p role="alert" className="m-0 text-sm text-danger">
                 {messageText(i18n, {
                   code: repeatError.code,
                   params: repeatError.params,

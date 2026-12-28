@@ -474,7 +474,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
             <span className="font-medium">
               {messageText(i18n, currentOperation.title)}
             </span>
-            <span className="sbx-muted text-xs">
+            <span className="sbx-muted text-sm">
               {t(`operations:status.${currentOperation.status}`)}
             </span>
             <Link
@@ -528,7 +528,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
                     <span className="min-w-0">
                       <span className="block text-sm">
                         {messageText(i18n, step.title)}
-                        <span className="sbx-muted ml-2 text-xs">
+                        <span className="sbx-muted ml-2 text-sm">
                           {t(`operations:stepStatus.${step.status}`)}
                         </span>
                       </span>

@@ -342,7 +342,7 @@ export function LaunchPanel({
                 >
                   <span className="block">
                     {messageText(i18n, step.title)}
-                    <span className="sbx-muted ml-2 text-xs">
+                    <span className="sbx-muted ml-2 text-sm">
                       {t(`operations:stepStatus.${step.status}`)}
                     </span>
                   </span>
