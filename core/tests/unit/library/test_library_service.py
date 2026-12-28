@@ -277,6 +277,24 @@ def test_list_documents_and_counts(settings: SettingsStore, workspace: Path) -> 
     assert counts["certificate"] == 0
 
 
+def test_counts_exclude_broken_files_and_report_them_separately(
+    settings: SettingsStore, workspace: Path
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    (library.root / "images" / "broken.yaml").write_bytes(b"schema: 1\ntitle: Broken\n")
+    (library.root / "groups" / "broken.yaml").write_bytes(b"not: [valid\n")
+
+    counts, broken = library.counts_and_broken()
+
+    assert counts["image"] == 1
+    assert counts["group"] == 1
+    assert counts["manifest"] == 1
+    assert broken == 2
+    assert library.counts() == counts
+
+
 def test_files_tree_excludes_studio(settings: SettingsStore, workspace: Path) -> None:
     service = LibraryService(settings)
     service.create_library(workspace / "demo")

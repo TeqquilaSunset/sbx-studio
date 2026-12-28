@@ -289,13 +289,46 @@ class Library:
         return summaries
 
     def counts(self) -> dict[str, int]:
-        """Число сущностей по видам — для карточки библиотеки."""
+        """Число читаемых сущностей по видам — для карточки библиотеки."""
+        counts, _ = self.counts_and_broken()
+        return counts
+
+    def counts_and_broken(self) -> tuple[dict[str, int], int]:
+        """Счётчики по видам и число битых файлов (не прошедших чтение).
+
+        Счётчики разделов считают только показываемые записи — как и списки;
+        файлы документов, не прошедшие чтение, попадают в отдельное число (T-3.13.40).
+        """
         result: dict[str, int] = {}
+        broken = 0
         for kind, directory in DIR_BY_KIND.items():
-            folder = self.root if directory == "." else self.root / directory
-            pattern = "*.pem" if kind == "certificate" else "*.yaml"
-            result[kind] = len(list(folder.glob(pattern))) if folder.is_dir() else 0
-        return result
+            if kind == "certificate":
+                folder = self.root / directory
+                result[kind] = len(list(folder.glob("*.pem"))) if folder.is_dir() else 0
+                continue
+            if kind == "manifest":
+                count = 0
+                if (self.root / MANIFEST_NAME).is_file():
+                    try:
+                        self.read_document("manifest", None, check_changes=False)
+                    except CodeError:
+                        broken += 1
+                    else:
+                        count = 1
+                result[kind] = count
+                continue
+            folder = self.root / directory
+            count = 0
+            if folder.is_dir():
+                for path in sorted(folder.glob("*.yaml")):
+                    try:
+                        self.read_document(kind, path.stem, check_changes=False)
+                    except CodeError:
+                        broken += 1
+                        continue
+                    count += 1
+            result[kind] = count
+        return result, broken
 
     def files_tree(self) -> FileNode:
         """Дерево файлов библиотеки без генерируемого `.studio/` и скрытых каталогов.

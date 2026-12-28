@@ -9148,6 +9148,11 @@
             },
             "type": "object",
             "title": "Counters"
+          },
+          "brokenCount": {
+            "type": "integer",
+            "title": "Brokencount",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -9160,7 +9165,7 @@
           "counters"
         ],
         "title": "CurrentLibraryOut",
-        "description": "Текущая библиотека: свойства, манифест и счётчики сущностей."
+        "description": "Текущая библиотека: свойства, манифест, счётчики и число битых файлов.\n\n``brokenCount`` — файлы документов, не прошедшие чтение: в счётчики разделов\nони не входят, интерфейс показывает их отдельно со ссылкой на проверку."
       },
       "CustomSecretView": {
         "properties": {
