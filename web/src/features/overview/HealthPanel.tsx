@@ -246,7 +246,7 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       {refresh.error ? (
         <ApiErrorCard
           title={t('healthRefreshFailed')}
-          error={toErrorBody(refresh.error, 'internal.error')}
+          error={toErrorBody(refresh.error)}
           namespaces={['diagnostics', 'operations', 'common']}
           onRetry={() => refresh.mutate()}
         />
