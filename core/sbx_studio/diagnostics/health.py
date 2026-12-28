@@ -51,12 +51,13 @@ from sbx_studio.diagnostics.log_level import (
     HEALTH_SKIPPED_CODE,
     PROXY_CATEGORY,
 )
+from sbx_studio.diagnostics.policy_mode import POLICY_MODES, policy_mode_from_message
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.validate import WARNING_CODES, ValidationResult
 from sbx_studio.pipeline.service import CHECK_SANDBOX_PREFIX, SANDBOX_PREFIX
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot
-from sbx_studio.sbx.capability_table import VERIFIED_MAX, VERIFIED_MIN, is_verified
+from sbx_studio.sbx.capability_table import VERIFIED_MAX, VERIFIED_MIN, is_verified, parse_version
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.diagnostics import DaemonStatus, SettingEntry
 from sbx_studio.sbx.models import (
@@ -455,6 +456,19 @@ def check_sbx_version(ctx: _Compute) -> HealthCheck:
             status="ok",
             detail=Localized(code="health.detail.sbx_version", params={"version": version}),
         )
+    parsed = parse_version(version)
+    if parsed is not None and parsed > VERIFIED_MAX:
+        # Версия новее проверенной: обновлять нечего, только предупреждение о расхождениях.
+        return _check(
+            status="warn",
+            detail=Localized(code="health.detail.sbx_version", params={"version": version}),
+            problem=Localized(
+                code="health.problem.sbx_version_newer",
+                params={"version": version, "range": VERIFIED_RANGE, "kind": "newer"},
+            ),
+            action=None,
+        )
+    # Версия ниже проверенной (или не разобрана): предлагается обновление sbx.
     return _check(
         status="warn",
         detail=Localized(code="health.detail.sbx_version", params={"version": version}),
@@ -462,7 +476,7 @@ def check_sbx_version(ctx: _Compute) -> HealthCheck:
             code="health.problem.sbx_version",
             params={"version": version, "range": VERIFIED_RANGE},
         ),
-        action=_action("health.action.open_onboarding"),
+        action=_action("health.action.update_sbx"),
     )
 
 
@@ -545,11 +559,22 @@ def check_virtualization(ctx: _Compute) -> HealthCheck:
     return _check(status="unknown", detail=Localized(code="health.check.unknown"))
 
 
+def _policy_is_deny_all(check: DiagnoseCheck) -> bool:
+    """Политика deny-all: статус проверки и разобранный режим, подстрока — запасной путь."""
+    if check.status != "pass":
+        return False
+    mode = policy_mode_from_message(check.message)
+    if mode in POLICY_MODES:
+        return mode == "deny-all"
+    # Формат сообщения без разобранного режима: подстрока как запасной путь.
+    return "deny-all" in check.message
+
+
 def check_policy(ctx: _Compute) -> HealthCheck:
     check = _diagnose_check(ctx, "global-network-policy")
     if check is None:
         return _source_failed(ctx)
-    if check.status == "pass" and "deny-all" in check.message:
+    if _policy_is_deny_all(check):
         return _check(
             status="ok", detail=Localized(code="health.detail.policy_ok"), diagnose_id=check.id
         )
