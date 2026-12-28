@@ -273,4 +273,8 @@ export {
   shareOperation,
   shareOperations,
 } from './operations'
-export { restoreSessionFromHash, ticketFromHash } from './session'
+export {
+  restoreSessionFromHash,
+  restoreSessionOnce,
+  ticketFromHash,
+} from './session'

@@ -8,7 +8,6 @@ import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, queryKeys, restoreSessionFromHash } from '@/shared/api'
 import { useOperations, useSession } from '@/shared/api/queries'
 import { useOnboarding } from '@/features/onboarding/use-onboarding'
 import type { Operation } from '@/shared/api/contracts'
@@ -87,20 +86,8 @@ export function AppShell() {
     }
   }, [location.pathname, navigate, onboarding.data])
 
-  // Вход по билету из адреса: обменять фрагмент и перепроверить сессию.
-  // Инвалидации мало: стартовая проверка сеанса могла быть в полёте, когда
-  // билет обменялся, — её ответ (401 ещё без cookie) перезатёр бы кеш.
-  // Поэтому полёт отменяется, при успехе обмена сеанс ставится в кеш напрямую.
-  useEffect(() => {
-    void restoreSessionFromHash(api).then((exchanged) => {
-      void queryClient.cancelQueries({ queryKey: queryKeys.auth }).then(() => {
-        if (exchanged) {
-          queryClient.setQueryData(queryKeys.auth, { authorized: true })
-        }
-        return queryClient.invalidateQueries({ queryKey: queryKeys.auth })
-      })
-    })
-  }, [queryClient])
+  // Обмен билета входа из адреса выполняется до монтирования каркаса
+  // (SessionGate в app/root.tsx, T-3.13.106)
 
   // Ctrl+K / Cmd+K открывает и закрывает палитру (кроме безкаркасных экранов
   // и фокуса во встроенном терминале); F5 в окне приложения обновляет данные
