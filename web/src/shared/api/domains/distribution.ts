@@ -33,6 +33,9 @@ export type {
   TemplateView,
 } from '../contracts'
 
+/** Предел числа таров в одной публикации и одного удаления (ядро `MAX_PUBLISH_TARS`) */
+export const MAX_PUBLISH_TARS = 20
+
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface DistributionApi {
   /** Список шаблонов хранилища sbx с образами и песочницами */
@@ -41,8 +44,8 @@ export interface DistributionApi {
   removeTemplate(reference: string): Promise<Operation>
   /** Экспортировать образ в тар операцией `image.export` */
   exportImage(imageId: string): Promise<Operation>
-  /** Импортировать тар операцией `template.load` */
-  importTemplate(path: string): Promise<Operation>
+  /** Импортировать тар операцией `template.load`; replace — заменить образ библиотеки */
+  importTemplate(path: string, replace?: boolean): Promise<Operation>
   /** Список таров текущей библиотеки; без sbx тоже работает */
   listTars(): Promise<TarView[]>
   /** Удалить тары раздачи с суммами и паспортами (T-3.12.14, FR-DST-09) */
@@ -119,11 +122,11 @@ export function createHttpDistributionApi({
       )
     },
 
-    importTemplate(path) {
+    importTemplate(path, replace = false) {
       return unwrap<Operation>(() =>
         client.POST('/api/v1/templates/import', {
           ...REQUEST_INIT,
-          body: { path },
+          body: { path, replace: replace === true },
         }),
       )
     },
