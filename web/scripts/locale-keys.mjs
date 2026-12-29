@@ -135,11 +135,6 @@ export const DYNAMIC_PREFIXES = [
  */
 export const EXCEPTIONS = [
   {
-    key: 'common:store.hint.storage_corrupt',
-    reason:
-      'тест store-storage-corrupt.test.ts проверяет подсказку; карточки ошибки ядро её пока не отдаёт',
-  },
-  {
     key: 'common:actions.open',
     reason:
       'на подпись опирается тест dialog.test.tsx; экраны используют onboarding.actions.open и доменные actions.*',
