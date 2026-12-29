@@ -252,7 +252,7 @@
     "/api/v1/operations": {
       "get": {
         "summary": "List Operations",
-        "description": "Список операций, новые сверху (FR-OPS-01).",
+        "description": "Список операций, новые сверху (FR-OPS-01).\n\n`unreadable` — число нечитаемых записей истории, пропущенных при чтении.",
         "operationId": "list_operations_api_v1_operations_get",
         "parameters": [
           {
@@ -290,14 +290,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/Operation"
-                    }
-                  },
-                  "title": "Response List Operations Api V1 Operations Get"
+                  "$ref": "#/components/schemas/OperationListResponse"
                 }
               }
             }
@@ -12393,6 +12386,29 @@
         ],
         "title": "Operation",
         "description": "Объект операции: то, что интерфейс получает списком и по событиям."
+      },
+      "OperationListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unreadable": {
+            "type": "integer",
+            "title": "Unreadable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "unreadable"
+        ],
+        "title": "OperationListResponse",
+        "description": "Ответ списка операций: новые сверху и число нечитаемых записей истории."
       },
       "OperationStatus": {
         "type": "string",

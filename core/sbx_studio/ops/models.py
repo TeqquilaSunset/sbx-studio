@@ -86,6 +86,13 @@ class Operation(CamelModel):
     error: ErrorBody | None = None
 
 
+class OperationListResponse(CamelModel):
+    """Ответ списка операций: новые сверху и число нечитаемых записей истории."""
+
+    items: list[Operation]
+    unreadable: int
+
+
 class LogLine(CamelModel):
     """Строка журнала операции; `line` — номер с единицы."""
 
