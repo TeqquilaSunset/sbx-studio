@@ -104,6 +104,11 @@ function renderPage() {
         typeof search.image === 'string' ? { image: search.image } : {},
       component: () => null,
     }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/library',
+      component: () => null,
+    }),
   ]
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -236,5 +241,37 @@ describe('ProvidersPage', () => {
     spy.mockResolvedValue([])
     await user.click(retry)
     expect(await screen.findByText('Провайдеров пока нет')).toBeInTheDocument()
+  })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    vi.spyOn(api, 'listProviders').mockResolvedValue([])
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 2,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('2 файла библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
+  })
+
+  it('без нечитаемых файлов библиотеки предупреждения нет', async () => {
+    vi.spyOn(api, 'listProviders').mockResolvedValue([])
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 0,
+    })
+    renderPage()
+
+    expect(await screen.findByText('Провайдеров пока нет')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).not.toBeInTheDocument()
   })
 })
