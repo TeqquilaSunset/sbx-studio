@@ -170,7 +170,7 @@ export function ConfirmDialog({
       title={title}
       size={requireName ? 'md' : 'sm'}
       className={className}
-      onPrimary={nameMatches ? onConfirm : undefined}
+      onPrimary={nameMatches && !confirmDisabled ? onConfirm : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={handleClose}>

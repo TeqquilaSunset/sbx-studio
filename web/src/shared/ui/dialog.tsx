@@ -79,7 +79,16 @@ export function Dialog({
       trapTabKey(panel, event)
     }
     document.addEventListener('keydown', onKeyDown, true)
+    // Сфокусированный элемент удалён (кнопка сменилась другим состоянием) —
+    // браузер оставляет фокус на body; диалог возвращает его на панель
+    const keepFocus = new MutationObserver(() => {
+      if (document.activeElement === document.body) {
+        panel.focus()
+      }
+    })
+    keepFocus.observe(panel, { childList: true, subtree: true })
     return () => {
+      keepFocus.disconnect()
       document.removeEventListener('keydown', onKeyDown, true)
       previousFocus?.focus()
     }

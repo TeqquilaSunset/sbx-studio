@@ -111,6 +111,16 @@ export function ApprovalDialog({
       onClose={onClose}
       title={t('approvals.cardTitle')}
       size="md"
+      // Единственная кнопка — «Обновить»; в выборе вариантов основной кнопки
+      // нет: ответ на разрешение даётся только явным нажатием
+      onPrimary={
+        expired
+          ? () => {
+              onRefresh?.()
+              onClose()
+            }
+          : undefined
+      }
       footer={
         expired ? (
           <Button

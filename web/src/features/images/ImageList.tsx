@@ -258,6 +258,9 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                   title={
                     unavailable ? t('list.filter.statesUnknown') : undefined
                   }
+                  aria-description={
+                    unavailable ? t('list.filter.statesUnknown') : undefined
+                  }
                   onClick={() => setFilters(option.value, placementFilter)}
                 >
                   {option.label}

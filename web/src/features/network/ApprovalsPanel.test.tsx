@@ -418,6 +418,36 @@ describe('ApprovalsPanel — карточка и ответ', () => {
     })
   })
 
+  it('истёкший запрос: Ctrl+Enter перечитывает список — кнопка в карточке одна', async () => {
+    const user = userEvent.setup()
+    mockBase([VIEW])
+    vi.spyOn(api, 'respondApproval').mockRejectedValue(
+      new ApiError(409, {
+        code: 'network.approval_expired',
+        params: {},
+        technical: 'gone',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderPanel()
+
+    await screen.findByText('demo-tls')
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    await user.click(
+      await within(screen.getByRole('dialog')).findByRole('button', {
+        name: 'Разрешить',
+      }),
+    )
+    await screen.findByText('Запрос уже не ждёт ответа')
+
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
   it('прочая ошибка ответа — карточка ошибки с переведённым кодом', async () => {
     const user = userEvent.setup()
     mockBase([VIEW])
