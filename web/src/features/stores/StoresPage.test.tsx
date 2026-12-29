@@ -141,6 +141,11 @@ function renderPage() {
         path: '/distribution/stores/$storeId',
         component: () => null,
       }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/library',
+        component: () => null,
+      }),
     ]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
@@ -506,6 +511,46 @@ describe('StoresPage — проверка после сохранения', () =
     expect(check).not.toHaveBeenCalled()
     expect(
       screen.queryByRole('dialog', { name: /Проверка соединения/ }),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('StoresPage — нечитаемые файлы библиотеки', () => {
+  it('показывает предупреждение со ссылкой на «Библиотеку»', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 2,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('2 файла библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
+  })
+
+  it('без нечитаемых файлов библиотеки предупреждения нет', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 0,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByRole('article', {
+        name: 'Хранилище: Корпоративный Nexus',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Открыть «Библиотеку»' }),
     ).not.toBeInTheDocument()
   })
 })

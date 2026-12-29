@@ -13,6 +13,7 @@ import { ApiError, api } from '@/shared/api'
 import type { ErrorBody, StoreSummary } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -294,6 +295,8 @@ export function StoresSection() {
         <h2 className="m-0 flex-1 text-lg font-medium">{t('list.heading')}</h2>
         {!demo && hasRows ? addButton : null}
       </div>
+      <LibraryBrokenWarning />
+
       {demo ? (
         <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
           {t('list.demoHint')}

@@ -48,7 +48,11 @@
     "filterEmpty": "Ничего не найдено",
     "filterEmptyHint": "Измените запрос или сбросьте фильтры",
     "clearFilters": "Сбросить фильтры",
-    "showMore": "Показать ещё"
+    "showMore": "Показать ещё",
+    "unreadableWarning_one": "{{countText}} запись истории операций не читается — список неполный",
+    "unreadableWarning_few": "{{countText}} записи истории операций не читаются — список неполный",
+    "unreadableWarning_many": "{{countText}} записей истории операций не читаются — список неполный",
+    "unreadableWarning_other": "{{countText}} записи истории операций не читаются — список неполный"
   },
   "detail": {
     "object": "Объект",

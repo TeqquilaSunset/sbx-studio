@@ -9,6 +9,7 @@ import { KeyRound, Pencil, Plus } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -152,6 +153,8 @@ export function ProvidersPage() {
         </div>
         {createLink}
       </header>
+
+      <LibraryBrokenWarning />
 
       {list.isPending ? (
         <LoadingState label={t('list.loading')} />

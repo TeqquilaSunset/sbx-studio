@@ -167,6 +167,8 @@ export interface SbxApi
   /** Частичное обновление настроек; возвращает сохранённые целиком */
   patchSettings(patch: SettingsPatch): Promise<Settings>
   listOperations(limit?: number): Promise<Operation[]>
+  /** Список операций с метаданными: новые сверху и число нечитаемых записей истории */
+  listOperationsWithMeta(limit?: number): Promise<OperationList>
   getOperation(id: string): Promise<Operation>
   cancelOperation(id: string): Promise<Operation>
   /** Повтор операции с теми же параметрами; имя — подтверждение для удаления (FR-OPS-05) */
@@ -573,6 +575,15 @@ export function createHttpApi(): SbxApi {
         }),
       )
       return data.items
+    },
+
+    async listOperationsWithMeta(limit = 50) {
+      return unwrap<OperationList>(() =>
+        client.GET('/api/v1/operations', {
+          ...REQUEST_INIT,
+          params: { query: { limit } },
+        }),
+      )
     },
 
     async getOperation(id) {

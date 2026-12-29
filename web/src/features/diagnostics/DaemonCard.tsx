@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, queryKeys } from '@/shared/api'
+import { api, isActiveOperationStatus, queryKeys } from '@/shared/api'
 import type {
   DaemonAction,
   EnvironmentHealth,
@@ -37,8 +37,6 @@ function daemonViewOf(health: EnvironmentHealth): {
   return { running, stopped, uptime }
 }
 
-const ACTIVE_STATUSES = ['queued', 'running', 'cancelling']
-
 export function DaemonCard({ health }: { health: EnvironmentHealth }) {
   const { t } = useTranslation('diagnostics')
   const [confirm, setConfirm] = useState<'restart' | 'stop' | null>(null)
@@ -54,7 +52,7 @@ export function DaemonCard({ health }: { health: EnvironmentHealth }) {
   const status = operation.data?.status
   const busy =
     submit.isPending ||
-    (status !== undefined && ACTIVE_STATUSES.includes(status))
+    (status !== undefined && isActiveOperationStatus(status))
 
   // Число работающих песочниц — из общего запроса списка (кеш делится
   // с разделом песочниц); пока демон не отвечает, запрос не запускается

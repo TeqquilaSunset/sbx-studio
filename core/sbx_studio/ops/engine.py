@@ -254,6 +254,10 @@ class OperationEngine:
             operations = [op for op in operations if op.status == status]
         return operations[: max(limit, 0)]
 
+    def unreadable_records(self) -> int:
+        """Число пропущенных нечитаемых записей истории операций (последнее чтение)."""
+        return self._history.unreadable_records
+
     def restore(self) -> None:
         """При старте ядра: незавершённые операции из истории помечаются «прервано» (10.6.6)."""
         for op in self._history.recover():

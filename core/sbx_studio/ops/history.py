@@ -73,6 +73,8 @@ class OperationHistory:
         self._queue: queue.Queue[str] = queue.Queue()
         self._writer: threading.Thread | None = None
         self._writer_lock = threading.Lock()
+        # Число пропущенных при последнем чтении нечитаемых записей истории.
+        self.unreadable_records: int = 0
 
     @property
     def file(self) -> Path:
@@ -144,29 +146,44 @@ class OperationHistory:
         Валидный JSON неожиданной структуры (строка-не-объект, запись без
         обязательных полей, неизвестный статус) пропускается с предупреждением:
         битая строка не должна останавливать старт ядра (NFR-REL-05).
+        Число пропущенных записей — в `unreadable_records` (считается заново
+        при каждом чтении).
         """
+        self.unreadable_records = 0
         latest: dict[str, dict[str, Any]] = {}
         if not self._file.exists():
             return []
         with self._file.open(encoding="utf-8") as handle:
-            for raw in handle:
+            for line_no, raw in enumerate(handle, start=1):
                 raw = raw.strip()
                 if not raw:
                     continue
                 try:
                     record = json.loads(raw)
                 except json.JSONDecodeError:
+                    self.unreadable_records += 1
+                    _logger.warning("history: skipping unreadable line %d: invalid json", line_no)
                     continue  # обрезанная при падении строка не читается
                 if not isinstance(record, dict):
+                    self.unreadable_records += 1
+                    _logger.warning(
+                        "history: skipping unreadable line %d: record is not an object", line_no
+                    )
                     continue
                 op_id = record.get("id")
-                if isinstance(op_id, str):
-                    latest[op_id] = record
+                if not isinstance(op_id, str) or op_id == "":
+                    self.unreadable_records += 1
+                    _logger.warning(
+                        "history: skipping unreadable line %d: record has no id", line_no
+                    )
+                    continue
+                latest[op_id] = record
         operations: list[Operation] = []
         for op_id, record in latest.items():
             try:
                 operations.append(self._to_operation(record))
             except _RECORD_ERRORS as error:
+                self.unreadable_records += 1
                 _logger.warning(
                     "history: skipping unreadable record for operation %s: %s: %s",
                     op_id,
