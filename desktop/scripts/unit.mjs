@@ -327,6 +327,39 @@ test('мост отдаёт версию приложения: main переда
   assert.match(main, /additionalArguments:\s*\[`--sbx-app-version=\$\{app\.getVersion\(\)\}`\]/);
 });
 
+// Тело обработчика — от открывающей скобки до парной ей.
+function handlerBody(source, openBraceIndex) {
+  let depth = 0;
+  for (let index = openBraceIndex; index < source.length; index += 1) {
+    if (source[index] === '{') {
+      depth += 1;
+    } else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return source.slice(openBraceIndex, index);
+      }
+    }
+  }
+  throw new Error('нет парной закрывающей скобки');
+}
+
+test('закрытое окно не читается в обработчике closed: идентификатор страницы запоминается при создании', () => {
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  const openings = [...main.matchAll(/\.on\('closed', \(\) => \{/g)];
+  assert.equal(openings.length, 2, 'обработчика closed два: главное окно и окно прогресса');
+  for (const opening of openings) {
+    const body = handlerBody(main, opening.index + opening[0].length - 1);
+    assert.doesNotMatch(
+      body,
+      /webContents/,
+      'после closed окно уничтожено: чтение window.webContents бросает «Object has been destroyed»',
+    );
+  }
+});
+
 test('splitCommandLine разбирает команду с кавычками', () => {
   assert.deepEqual(core.splitCommandLine('python -I "C:/Program Files/x.py" serve'), [
     'python',

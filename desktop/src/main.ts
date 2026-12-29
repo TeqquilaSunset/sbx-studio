@@ -273,9 +273,12 @@ function createWindow(target: string, show = true): BrowserWindow {
     }
   });
   // Уничтоженное окно нельзя показывать и загружать в него адрес: сбрасываем
-  // ссылку, чтобы трей и перезапуск ядра создали окно заново.
+  // ссылку, чтобы трей и перезапуск ядра создали окно заново. Идентификатор
+  // страницы запоминается при создании: после closed окно уже уничтожено, и
+  // чтение window.webContents бросает «Object has been destroyed».
+  const pageId = window.webContents.id;
   window.on('closed', () => {
-    shellPageKinds.delete(window.webContents.id);
+    shellPageKinds.delete(pageId);
     if (mainWindow === window) {
       mainWindow = null;
     }
@@ -688,8 +691,10 @@ async function openLaunchProgressWindow(
         window.show();
       }
     });
+    // Идентификатор страницы — до закрытия: после closed окно уничтожено.
+    const pageId = window.webContents.id;
     window.on('closed', () => {
-      shellPageKinds.delete(window.webContents.id);
+      shellPageKinds.delete(pageId);
       if (progressWindow === window) {
         progressWindow = null;
       }
