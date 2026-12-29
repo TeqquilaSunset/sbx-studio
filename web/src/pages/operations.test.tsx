@@ -173,6 +173,12 @@ describe('OperationsPage — постраничный вывод (T-3.13.107)', 
     const list = vi
       .spyOn(api, 'listOperations')
       .mockImplementation(async (limit = 50) => all.slice(0, limit))
+    const meta = vi
+      .spyOn(api, 'listOperationsWithMeta')
+      .mockImplementation(async (limit = 50) => ({
+        items: all.slice(0, limit),
+        unreadable: 0,
+      }))
     renderAt('/operations')
 
     await screen.findByRole('heading', { name: 'Операции', level: 1 })
@@ -182,7 +188,7 @@ describe('OperationsPage — постраничный вывод (T-3.13.107)', 
     await user.click(screen.getByRole('button', { name: 'Показать ещё' }))
 
     await waitFor(() => expect(rows()).toHaveLength(70))
-    expect(list).toHaveBeenCalledWith(100)
+    expect(meta).toHaveBeenCalledWith(100)
     expect(
       screen.queryByRole('button', { name: 'Показать ещё' }),
     ).not.toBeInTheDocument()
@@ -203,4 +209,36 @@ describe('OperationsPage — постраничный вывод (T-3.13.107)', 
       ),
     ).toBeInTheDocument()
   }, 8_000)
+})
+
+describe('OperationsPage — нечитаемые записи истории (СИСТ-6)', () => {
+  it('показывает предупреждение, когда часть истории не читается', async () => {
+    vi.spyOn(api, 'listOperations').mockResolvedValue(operations)
+    vi.spyOn(api, 'listOperationsWithMeta').mockResolvedValue({
+      items: operations,
+      unreadable: 5,
+    })
+    renderAt('/operations')
+
+    expect(
+      await screen.findByText(
+        '5 записей истории операций не читаются — список неполный',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('без нечитаемых записей истории предупреждения нет', async () => {
+    vi.spyOn(api, 'listOperations').mockResolvedValue(operations)
+    vi.spyOn(api, 'listOperationsWithMeta').mockResolvedValue({
+      items: operations,
+      unreadable: 0,
+    })
+    renderAt('/operations')
+
+    await screen.findByRole('heading', { name: 'Операции', level: 1 })
+    await waitFor(() => expect(rows()).toHaveLength(5))
+    expect(
+      screen.queryByText(/истории операций не чита/),
+    ).not.toBeInTheDocument()
+  })
 })

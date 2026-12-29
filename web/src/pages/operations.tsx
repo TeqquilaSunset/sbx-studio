@@ -5,7 +5,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { CircleAlert } from 'lucide-react'
 
+import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -23,7 +25,7 @@ import { useOperationsPage } from '@/features/operations/use-operations'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 
 export function OperationsPage() {
-  const { t } = useTranslation('operations')
+  const { t, i18n } = useTranslation('operations')
   const navigate = useNavigate()
   const search = useSearch({ from: '/operations' })
   const query = search.q ?? ''
@@ -70,6 +72,22 @@ export function OperationsPage() {
       <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
         {t('list.title')}
       </h1>
+      {list.unreadable > 0 ? (
+        <p
+          role="status"
+          className="m-0 flex flex-wrap items-center gap-2 text-md text-danger"
+        >
+          <CircleAlert aria-hidden className="size-4 flex-none" />
+          <span>
+            {t('list.unreadableWarning', {
+              count: list.unreadable,
+              countText: formatNumber(list.unreadable, {
+                lang: i18n.language,
+              }),
+            })}
+          </span>
+        </p>
+      ) : null}
       {list.isPending ? <LoadingState label={t('list.slowLoading')} /> : null}
       {list.error ? <ErrorState error={list.error} retry={list.retry} /> : null}
       {showContent ? (

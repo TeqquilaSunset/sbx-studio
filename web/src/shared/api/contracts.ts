@@ -28,9 +28,10 @@ export type ErrorBody = components['schemas']['ErrorBody']
 
 export type Operation = components['schemas']['Operation']
 
-/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
+/** Список операций: новые сверху и число нечитаемых записей истории */
 export interface OperationList {
   items: Operation[]
+  unreadable: number
 }
 
 export type SbxInfo = components['schemas']['SbxInfo']

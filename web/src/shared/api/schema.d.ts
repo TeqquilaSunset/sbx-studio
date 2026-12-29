@@ -167,6 +167,8 @@ export interface paths {
         /**
          * List Operations
          * @description Список операций, новые сверху (FR-OPS-01).
+         *
+         *     `unreadable` — число нечитаемых записей истории, пропущенных при чтении.
          */
         get: operations["list_operations_api_v1_operations_get"];
         put?: never;
@@ -5078,6 +5080,16 @@ export interface components {
             error?: components["schemas"]["ErrorBody"] | null;
         };
         /**
+         * OperationListResponse
+         * @description Ответ списка операций: новые сверху и число нечитаемых записей истории.
+         */
+        OperationListResponse: {
+            /** Items */
+            items: components["schemas"]["Operation"][];
+            /** Unreadable */
+            unreadable: number;
+        };
+        /**
          * OperationStatus
          * @enum {string}
          */
@@ -7826,9 +7838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: components["schemas"]["Operation"][];
-                    };
+                    "application/json": components["schemas"]["OperationListResponse"];
                 };
             };
             /** @description Validation Error */

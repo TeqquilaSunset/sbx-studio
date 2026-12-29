@@ -59,20 +59,21 @@ export function useRepeatOperation() {
  * Постраничный список операций: первые 50 идут из общего живого списка
  * (обновляется событиями), каждый следующий шаг в 50 — отдельным запросом
  * с большим `limit`. Живые обновления первых 50 накладываются на страницу.
+ * Запрос с `listOperationsWithMeta` включён при любом `limit`: он же отдаёт
+ * число нечитаемых записей истории.
  */
 export function useOperationsPage(limit: number) {
   const live = useOperations()
   const extra = useQuery({
     queryKey: ['operations', 'page', limit],
-    queryFn: () => api.listOperations(limit),
-    enabled: limit > OPERATIONS_PAGE_SIZE,
+    queryFn: () => api.listOperationsWithMeta(limit),
     placeholderData: keepPreviousData,
   })
 
   const items = useMemo(() => {
     const liveItems = live.data ?? []
     if (limit <= OPERATIONS_PAGE_SIZE) return liveItems.slice(0, limit)
-    const pageItems = extra.data ?? []
+    const pageItems = extra.data?.items ?? []
     const liveById = new Map(liveItems.map((item) => [item.id, item]))
     const seen = new Set<string>()
     const merged: Operation[] = []
@@ -86,7 +87,7 @@ export function useOperationsPage(limit: number) {
 
   const sourceCount =
     limit > OPERATIONS_PAGE_SIZE
-      ? (extra.data?.length ?? live.data?.length ?? 0)
+      ? (extra.data?.items.length ?? live.data?.length ?? 0)
       : (live.data?.length ?? 0)
   const error = live.isError
     ? live.error
@@ -101,12 +102,14 @@ export function useOperationsPage(limit: number) {
 
   return {
     items,
+    unreadable: extra.data?.unreadable ?? 0,
     isPending: live.isPending,
     error,
     retry,
     loadingMore,
     hasMore:
       limit < OPERATIONS_MAX_LIMIT &&
-      (extra.isFetching || sourceCount >= limit),
+      ((limit > OPERATIONS_PAGE_SIZE && extra.isFetching) ||
+        sourceCount >= limit),
   }
 }
