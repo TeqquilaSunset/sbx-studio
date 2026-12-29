@@ -36,6 +36,11 @@ export function isShellPageUrl(url: string, shellDir: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+/** Страница ядра, а не страница состояния из каталога сборки: на ней ставятся метки запуска. */
+export function isCorePageUrl(url: string, shellDir: string): boolean {
+  return !isShellPageUrl(url, shellDir);
+}
+
 // Адрес локальной страницы: file:///… с фрагментом состояния (`#restart`…).
 export function shellPageUrl(page: string, shellDir: string): string {
   const [file, fragment] = page.split('#');
