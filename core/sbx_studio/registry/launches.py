@@ -169,6 +169,7 @@ class LaunchRecordStore:
                     code="store.storage_corrupt",
                     params={"file": self._file.name, "kind": "launches"},
                     technical=f"launches store is corrupt: {type(error).__name__}: {error}",
+                    hints=["store.hint.storage_corrupt"],
                 )
             ) from error
 

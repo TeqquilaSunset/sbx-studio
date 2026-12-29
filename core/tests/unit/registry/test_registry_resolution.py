@@ -510,6 +510,7 @@ def test_launch_record_store_replace_remove_and_corrupt(tmp_path: Path) -> None:
         store.list_records(library_id="lib")
     assert caught.value.body.code == "store.storage_corrupt"
     assert caught.value.body.params == {"file": "launches.json", "kind": "launches"}
+    assert caught.value.body.hints == ["store.hint.storage_corrupt"]
     backups = list(store.path.parent.glob("launches.json.corrupt-*"))
     assert len(backups) == 1
     assert backups[0].read_text(encoding="utf-8") == "{broken"

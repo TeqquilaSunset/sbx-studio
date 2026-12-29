@@ -251,6 +251,7 @@ def test_corrupt_file_raises_coded_error_and_keeps_copy(tmp_path: Path, payload:
     body = caught.value.body
     assert body.code == "store.storage_corrupt"
     assert body.params == {"file": PUBLICATIONS_FILE_NAME, "kind": "publications"}
+    assert body.hints == ["store.hint.storage_corrupt"]
     backups = list(store.path.parent.glob(f"{PUBLICATIONS_FILE_NAME}.corrupt-*"))
     assert len(backups) == 1
     assert backups[0].read_text(encoding="utf-8") == payload

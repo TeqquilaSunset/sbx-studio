@@ -201,6 +201,7 @@ class PublicationStore:
                     code="store.storage_corrupt",
                     params={"file": self._file.name, "kind": "publications"},
                     technical=(f"publications store is corrupt: {type(error).__name__}: {error}"),
+                    hints=["store.hint.storage_corrupt"],
                 )
             ) from error
 
