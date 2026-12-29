@@ -4,17 +4,24 @@
 // показывается пояснение и действия импорта скрыты.
 
 import type { TFunction } from 'i18next'
-import { useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import {
+  ApiError,
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+} from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   CatalogItem,
   ErrorBody,
   Operation,
+  StoreCatalogProgressData,
   StoreReleasePassport,
   StoreSummary,
   StoreUseResult,
@@ -29,6 +36,7 @@ import {
   LoadingState,
   NotFoundState,
   Skeleton,
+  WarningList,
 } from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -50,7 +58,6 @@ import { shortDigest } from './digest'
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 import { StoreOperationProgress } from './StoreOperationProgress'
 import {
-  isActiveOperation,
   storeKeys,
   useReleasePassport,
   useStoreCatalog,
@@ -139,6 +146,23 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
   const [useSubmitting, setUseSubmitting] = useState(false)
   const [useError, setUseError] = useState<ErrorBody | null>(null)
   const [useResult, setUseResult] = useState<StoreUseResult | null>(null)
+  const bridge = useContext(BridgeContext)
+  const [progress, setProgress] = useState<StoreCatalogProgressData | null>(
+    null,
+  )
+
+  useEffect(() => {
+    // Ход чтения каталога приходит событием шины, пока запрос каталога не ответил
+    if (!bridge) return
+    return bridge.catalogProgressBus.subscribe((event) => {
+      if (event.store === storeId) setProgress(event)
+    })
+  }, [bridge, storeId])
+
+  const currentProgress =
+    catalog.isPending && progress !== null && progress.store === storeId
+      ? progress
+      : null
 
   const passportTarget = confirmItem ?? useTarget
   const passport = useReleasePassport(
@@ -150,7 +174,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
 
   const tracked = useStoreOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
-  const operationActive = current !== null && isActiveOperation(current.status)
+  const operationActive =
+    current !== null && isActiveOperationStatus(current.status)
 
   const lang = i18n.language
   const items = useMemo(() => catalog.data?.items ?? [], [catalog.data])
@@ -363,7 +388,25 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
 
   const renderContent = () => {
     if (catalog.isPending) {
-      return <LoadingState label={t('catalog.loading')} />
+      if (currentProgress === null) {
+        return <LoadingState label={t('catalog.loading')} />
+      }
+      const count = formatNumber(currentProgress.repositories, { lang })
+      const total =
+        currentProgress.total !== null
+          ? formatNumber(currentProgress.total, { lang })
+          : null
+      return (
+        <div className="flex flex-col gap-3 p-1" role="status">
+          <Skeleton width="60%" />
+          <Skeleton width="85%" />
+          <p className="sbx-muted m-0 text-sm">
+            {total !== null
+              ? t('catalog.progressOfTotal', { count, total })
+              : t('catalog.progress', { count })}
+          </p>
+        </div>
+      )
     }
     if (catalog.isError) {
       if (catalog.error instanceof ApiError) {
@@ -434,6 +477,21 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                 active !== null &&
                 active.item.image === item.image &&
                 active.item.version === item.version
+              const presentHint = item.present
+                ? t('catalog.alreadyPresentHint')
+                : null
+              const importHint =
+                presentHint ??
+                t('catalog.importAria', {
+                  image: item.image,
+                  version: item.version,
+                })
+              const useHint =
+                presentHint ??
+                t('catalog.useAria', {
+                  image: item.image,
+                  version: item.version,
+                })
               return (
                 <TableRow key={rowKey} data-catalog-item={rowKey}>
                   <TableCell>
@@ -496,14 +554,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                           disabled={
                             item.present || operationActive || submitting
                           }
-                          title={
-                            item.present
-                              ? t('catalog.alreadyPresentHint')
-                              : t('catalog.importAria', {
-                                  image: item.image,
-                                  version: item.version,
-                                })
-                          }
+                          title={importHint}
+                          aria-description={importHint}
                           loading={!item.present && importingThis && submitting}
                           onClick={() => {
                             if (item.present) return
@@ -520,14 +572,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                             disabled={
                               item.present || operationActive || useSubmitting
                             }
-                            title={
-                              item.present
-                                ? t('catalog.alreadyPresentHint')
-                                : t('catalog.useAria', {
-                                    image: item.image,
-                                    version: item.version,
-                                  })
-                            }
+                            title={useHint}
+                            aria-description={useHint}
                             onClick={() => {
                               if (item.present) return
                               setUseError(null)
@@ -609,7 +655,13 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                   version: useResult.version,
                 })
           }
-          description={t('catalog.useDoneHint')}
+          description={
+            <>
+              {t('catalog.useDoneHint')}
+              {/* Образ создан, побочная запись могла не сохраниться (СИСТ-2) */}
+              <WarningList items={useResult.warnings ?? []} />
+            </>
+          }
           action={
             <Button variant="secondary" size="sm" asChild>
               {simple ? (

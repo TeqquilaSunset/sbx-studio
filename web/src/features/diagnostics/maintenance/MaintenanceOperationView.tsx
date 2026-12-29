@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { isActiveOperationStatus, toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
@@ -26,10 +26,6 @@ export interface MaintenanceOperationViewProps {
   /** Ошибка отправки действия (операция ещё не создана) */
   submitError?: unknown
   className?: string
-}
-
-function submitErrorBody(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
 }
 
 /** Версии sbx из detail шага verify операции system.update */
@@ -101,8 +97,9 @@ export function MaintenanceOperationView({
   useRefreshAfterMaintenanceOperation(operation.data)
   const data = operation.data
 
-  const error = submitErrorBody(submitError)
-  if (error !== null) {
+  // Сбой подачи показывается любым — не только ответом API (СИСТ-3)
+  if (submitError !== undefined && submitError !== null) {
+    const error = toErrorBody(submitError)
     const title = t(`maintenance.${action}.failed`)
     if (action === 'update' && error.code === 'daemon.not_running') {
       return <UpdateDaemonDown error={error} title={title} />
@@ -118,10 +115,7 @@ export function MaintenanceOperationView({
   }
   if (!data || operationId === null) return null
 
-  const running =
-    data.status === 'running' ||
-    data.status === 'queued' ||
-    data.status === 'cancelling'
+  const running = isActiveOperationStatus(data.status)
 
   const succeeded = data.status === 'succeeded'
   const versions =

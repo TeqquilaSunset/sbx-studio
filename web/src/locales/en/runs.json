@@ -19,7 +19,6 @@
     "actionsAria": "Actions for profile \"{{title}}\"",
     "launch": "Launch",
     "launching": "Launching…",
-    "stop": "Stop",
     "image": "Image",
     "imageVersionUnknown": "version from image",
     "folders": "Folders",
@@ -33,8 +32,6 @@
     "stateStopped": "stopped",
     "stateNotCreated": "not created",
     "stateUnknown": "state: {{state}}",
-    "demoActions": "Demo mode: launching and stopping sandboxes is unavailable — data comes from demo records.",
-    "openLog": "Open operation log",
     "unreadable": "Profile cannot be read: {{file}}"
   },
   "modes": {
@@ -73,8 +70,7 @@
     "titleLabel": "Title",
     "titleHint": "Empty keeps the previous profile title.",
     "confirm": "Duplicate",
-    "cancel": "Cancel",
-    "failed": "Profile was not copied"
+    "cancel": "Cancel"
   },
   "sbxenv": {
     "title": "Export to sbxenv.yaml",
@@ -85,9 +81,6 @@
     "loading": "Building sbxenv.yaml…",
     "failed": "Could not build sbxenv.yaml"
   },
-  "exportProfile": {
-    "failed": "Could not export the profile"
-  },
   "import": {
     "fileLabel": "Profile file",
     "invalidFile": "The file does not contain valid profile JSON",
@@ -96,13 +89,10 @@
   },
   "overview": {
     "title": "Runs",
-    "loading": "Reading launch profiles…",
-    "error": "Could not read launch profiles",
     "openClient": "Open client",
     "launch": "Launch",
     "stop": "Stop",
-    "stopping": "Stopping…",
-    "launchFailed": "Could not stop the sandbox"
+    "stopping": "Stopping…"
   },
   "form": {
     "newTitle": "New launch profile",
@@ -110,15 +100,12 @@
     "newSubtitle": "Image, workspace folder, mode and post-launch actions — the profile launches in one click.",
     "editSubtitle": "Launch profile parameters; saving replaces the whole profile.",
     "extraTitle": "Extra — optional",
-    "backAria": "Back to runs",
-    "back": "Back to launches",
     "save": "Save",
     "saveFailed": "Profile was not saved",
     "loading": "Reading the profile…",
     "loadFailed": "Could not read the profile",
     "notFound": "Profile not found",
     "notFoundHint": "Profile “{{id}}” was not found: it may have been deleted or the identifier is mistyped.",
-    "toList": "Back to launches",
     "section": {
       "main": "General",
       "sandbox": "Sandbox",
@@ -311,7 +298,6 @@
     "hide": "Hide",
     "copy": "Copy",
     "copied": "Password copied to clipboard",
-    "replace": "Replace password",
     "replaceLabel": "New password",
     "replaceHint": "Leave empty to generate a password, or enter your own value.",
     "replaceSubmit": "Replace",
@@ -325,11 +311,6 @@
     "generated": "Password generated",
     "alreadyExists": "Password is already set",
     "replaced": "Password replaced",
-    "loadFailed": "Could not read the password",
-    "showFailed": "Could not show the password",
-    "copyFailed": "Could not copy the password to clipboard",
-    "actionFailed": "Password action failed",
-    "missing": "The password is not set yet — generate it",
     "restartRequired": "The new password will take effect after the sandbox agent server restarts",
     "openSandbox": "Open sandbox"
   },
@@ -357,9 +338,6 @@
     "passwordCopyFailed": "Could not get the server password",
     "guardWarning": "The server answers without a password: password protection is not confirmed.",
     "cacheWarning": "Started from cache — the registry is unavailable",
-    "passwordSetEarlier": "The password was set earlier and was not changed in this launch.",
-    "passwordSetNow": "The password was set before starting the server.",
-    "passwordSkipped": "Not required",
     "sandbox": "Sandbox: {{sandbox}}",
     "failedTitle": "Launch failed",
     "interrupted": "Launch cancelled",

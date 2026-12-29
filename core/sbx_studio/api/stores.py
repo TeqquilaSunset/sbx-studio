@@ -12,9 +12,10 @@ T-3.1.8).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import Field, JsonValue
 
 from sbx_studio.api.errors import ApiError
@@ -73,6 +74,10 @@ class StoreUseBody(CamelModel):
     image: str = Field(min_length=1)
     version: str = Field(min_length=1)
     replace: bool = False
+
+
+#: Период проверки отключения клиента во время чтения каталога, секунды.
+CATALOG_DISCONNECT_CHECK_S = 0.5
 
 
 def _translate(error: CodeError) -> ApiError:
@@ -160,12 +165,31 @@ def build_stores_router(
                 raise _translate(error) from error
 
         @router.get("/stores/{store_id}/catalog", response_model=StoreCatalog)
-        async def store_catalog(store_id: str) -> StoreCatalog:
-            """Каталог хранилища с отметками наличия и публикации."""
+        async def store_catalog(store_id: str, request: Request) -> StoreCatalog:
+            """Каталог хранилища с отметками наличия и публикации.
+
+            Пока идёт чтение, запрос раз в 0,5 с проверяет отключение клиента;
+            после отключения чтение останавливается между репозиториями, тегами
+            и страницами каталога, клиент закрывает соединение.
+            """
+            cancelled = asyncio.Event()
+
+            async def watch_disconnect() -> None:
+                while not cancelled.is_set():
+                    if await request.is_disconnected():
+                        cancelled.set()
+                        return
+                    await asyncio.sleep(CATALOG_DISCONNECT_CHECK_S)
+
+            watcher = asyncio.create_task(watch_disconnect())
             try:
-                return await operations.catalog(store_id)
+                return await operations.catalog(store_id, is_cancelled=cancelled.is_set)
             except CodeError as error:
                 raise _translate(error) from error
+            finally:
+                watcher.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await watcher
 
         if passports is not None:
 

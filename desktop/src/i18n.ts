@@ -23,7 +23,14 @@ const RU = {
   'progress.title': 'Запуск sbx-studio',
   'launchError.title': 'Не удалось запустить профиль',
   'launchError.message': 'Профиль «{{profile}}» не запущен.',
-  'launchError.detail': 'Код ошибки: {{code}}',
+  'launchError.reason.request.failed': 'Ядро приложения не ответило на запрос.',
+  'launchError.reason.auth.required': 'Нужно войти в приложение заново.',
+  'launchError.reason.request.invalid': 'Ядро приложения отклонило запрос.',
+  'launchError.reason.request.not_found': 'Профиль не найден в ядре приложения.',
+  'launchError.reason.internal.error': 'Внутренняя ошибка ядра приложения.',
+  'launchError.reason.system.no_sbx': 'sbx не найден на этой машине.',
+  'launchError.reason.unknown': 'Не удалось выполнить запрос к ядру приложения.',
+  'launchError.journalHint': 'Подробности — в журнале операций приложения.',
   'unsaved.title': 'Несохранённые изменения',
   'unsaved.message': 'Есть несохранённые изменения. Выйти без сохранения?',
   'unsaved.confirm': 'Выйти без сохранения',
@@ -51,7 +58,14 @@ const EN: Record<ShellMessageKey, string> = {
   'progress.title': 'Launching sbx-studio',
   'launchError.title': 'Could not launch the profile',
   'launchError.message': 'Profile “{{profile}}” was not launched.',
-  'launchError.detail': 'Error code: {{code}}',
+  'launchError.reason.request.failed': 'The application core did not respond to the request.',
+  'launchError.reason.auth.required': 'Sign in to the application again.',
+  'launchError.reason.request.invalid': 'The application core rejected the request.',
+  'launchError.reason.request.not_found': 'The profile was not found in the application core.',
+  'launchError.reason.internal.error': 'Internal error in the application core.',
+  'launchError.reason.system.no_sbx': 'sbx was not found on this machine.',
+  'launchError.reason.unknown': 'The request to the application core failed.',
+  'launchError.journalHint': 'See the operations log in the application for details.',
   'unsaved.title': 'Unsaved changes',
   'unsaved.message': 'There are unsaved changes. Quit without saving?',
   'unsaved.confirm': 'Quit without saving',
@@ -71,6 +85,15 @@ const EN: Record<ShellMessageKey, string> = {
 export const SHELL_MESSAGES: Record<ShellLanguage, Record<ShellMessageKey, string>> = {
   ru: RU,
   en: EN,
+};
+
+const LAUNCH_ERROR_KEYS: Record<string, ShellMessageKey> = {
+  'request.failed': 'launchError.reason.request.failed',
+  'auth.required': 'launchError.reason.auth.required',
+  'request.invalid': 'launchError.reason.request.invalid',
+  'request.not_found': 'launchError.reason.request.not_found',
+  'internal.error': 'launchError.reason.internal.error',
+  'system.no_sbx': 'launchError.reason.system.no_sbx',
 };
 
 /** Текст по ключу и языку; параметры подставляются в `{{имя}}`. */
@@ -105,4 +128,15 @@ export function resolveShellLanguage(setting: unknown, locale: string): ShellLan
 /** Язык из значения поля `language` файла настроек ядра; иное — null. */
 export function parseAppLanguage(value: unknown): AppLanguageSetting | null {
   return value === 'auto' || value === 'ru' || value === 'en' ? value : null;
+}
+
+/**
+ * Пояснение к ошибке запуска профиля из ярлыка или трея (T-3.13.116):
+ * код CoreRequestError переводится, неизвестный код и не-CoreRequestError
+ * дают общий текст; сырой код и Error.message в диалог не попадают.
+ */
+export function launchErrorDetail(lang: ShellLanguage, code: string | null): string {
+  const key =
+    (code !== null ? LAUNCH_ERROR_KEYS[code] : undefined) ?? 'launchError.reason.unknown';
+  return `${t(lang, key)}\n${t(lang, 'launchError.journalHint')}`;
 }

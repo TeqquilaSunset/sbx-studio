@@ -5,10 +5,11 @@
 долгую сборку, строки проверок и шаблон (демо-режим, тесты). Модели и разбор —
 здесь же (общие ``models.py`` и ``parsers.py`` не расширяются).
 
-Сборка кита — длительная команда без таймаута: дескриптор кладётся в
-``_active`` хоста, цикл ожидания проверяет событие ``cancel`` и завершает
-только своё дерево процессов. Сценарий проверок подаётся на стандартный ввод
-команды ``exec … bash -s``; строки ``check-result`` разбираются терпимо.
+Сборка кита и сохранение шаблона — длительные команды (``TIMEOUT_LONG_S``, 15 минут):
+дескриптор сборки кладётся в ``_active`` хоста, цикл ожидания проверяет событие
+``cancel`` и завершает только своё дерево процессов. Сценарий проверок подаётся
+на стандартный ввод команды ``exec … bash -s``; строки ``check-result`` разбираются
+терпимо.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast
 from pydantic import JsonValue
 
 from sbx_studio.platform.processes import (
+    TIMEOUT_LONG_S,
     TIMEOUT_NORMAL_S,
     OutputCallback,
     current_scope,
@@ -399,12 +401,12 @@ class BuildCommands:
     ) -> str:
         """Сохраняет шаблон; возвращает ссылку из строки ``Saved template …``."""
         args = template_save_args(sandbox, tag, output)
-        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        result = self._run(args, timeout=TIMEOUT_LONG_S, on_output=on_output)
         ensure_ok(
             result,
             args,
             "template save",
-            timeout_seconds=TIMEOUT_NORMAL_S,
+            timeout_seconds=TIMEOUT_LONG_S,
             timeout_hints=["build.template_save_timeout"],
         )
         reference = template_reference_from_output(result.stdout)

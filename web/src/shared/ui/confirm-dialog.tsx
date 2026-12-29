@@ -13,20 +13,17 @@ import { Input } from '@/shared/ui/input'
    что пропадёт и что сохранится, и ввод имени (третий класс опасности,
    12.4). Ctrl+Enter подтверждает, Escape закрывает.
 */
-export interface ConfirmDialogProps {
+interface ConfirmDialogBaseProps {
   open: boolean
   onClose: () => void
   onConfirm: () => void
   title: ReactNode
   /** Одно предложение о последствиях (12.13) */
   description?: ReactNode
-  /** Что пропадёт — списком */
-  consequences?: readonly ReactNode[]
   /** Заголовок списка последствий (по умолчанию — «Что пропадёт») */
   consequencesTitle?: ReactNode
   /** Что сохранится — списком */
   keeps?: readonly ReactNode[]
-  destructive?: boolean
   /** Имя сущности для ввода; кнопка неактивна до совпадения */
   requireName?: string
   /** Подпись поля имени: какая сущность вводится (по умолчанию — образ) */
@@ -39,6 +36,22 @@ export interface ConfirmDialogProps {
   /** Дополнительно после списков: например, карточка ошибки действия */
   children?: ReactNode
 }
+
+interface ConfirmDialogDestructiveProps {
+  destructive: true
+  /** Что пропадёт — списком; у разрушающего подтверждения обязателен */
+  consequences: readonly ReactNode[]
+}
+
+interface ConfirmDialogRegularProps {
+  destructive?: false
+  /** Что пропадёт — списком */
+  consequences?: readonly ReactNode[]
+}
+
+/** Разрушающее подтверждение без перечня последствий не собирается */
+export type ConfirmDialogProps = ConfirmDialogBaseProps &
+  (ConfirmDialogDestructiveProps | ConfirmDialogRegularProps)
 
 function CheckList({
   title,
@@ -157,7 +170,7 @@ export function ConfirmDialog({
       title={title}
       size={requireName ? 'md' : 'sm'}
       className={className}
-      onPrimary={nameMatches ? onConfirm : undefined}
+      onPrimary={nameMatches && !confirmDisabled ? onConfirm : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={handleClose}>

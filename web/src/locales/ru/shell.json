@@ -29,7 +29,6 @@
     "diagnosticsLogs": "Журнал демона",
     "integrations": "Интеграции",
     "integrationsMcp": "MCP-серверы",
-    "integrationsSkills": "Навыки агентов",
     "settings": "Настройки",
     "settingsApp": "Настройки приложения",
     "settingsSbx": "Настройки sbx",
@@ -37,7 +36,6 @@
   },
   "topbar": {
     "operationsOpen": "Показать панель операций",
-    "operationsBadge": "выполняется",
     "runningAria_one": "Выполняется {{count}} операция",
     "runningAria_few": "Выполняется {{count}} операции",
     "runningAria_many": "Выполняется {{count}} операций",
@@ -47,7 +45,8 @@
     "authNone": "Нет входа",
     "statusLoading": "Читаю состояние ядра…",
     "approvalsAria": "Ожидает разрешения: {{count}} — открыть раздел сети",
-    "unsaved": "есть несохранённые изменения"
+    "unsaved": "есть несохранённые изменения",
+    "trailAria": "Путь к экрану"
   },
   "demo": "Демо: без настоящего sbx",
   "daemon": {
@@ -70,7 +69,6 @@
     "empty": "Операций пока нет",
     "emptyHint": "Сборки, запуски и загрузки появятся здесь",
     "loading": "Читаю операции…",
-    "loadError": "Не могу прочитать операции",
     "allOperations": "Все операции"
   },
   "sidebar": {
@@ -120,8 +118,6 @@
   },
   "states": {
     "loading": "Читаю данные…",
-    "loadingSlow": "Это занимает дольше обычного…",
-    "empty": "Здесь пока пусто",
     "notAuthorized": "Нет входа",
     "notAuthorizedHint": "Сессия не подтверждена ядром. Откройте приложение заново по ссылке с билетом.",
     "notAuthorizedRetry": "Проверить снова",
@@ -159,8 +155,5 @@
       "action": "Что делать"
     }
   },
-  "theme": {
-    "light": "Светлая",
-    "dark": "Тёмная"
-  }
+  "appearanceSaveFailed": "Не удалось сохранить оформление"
 }

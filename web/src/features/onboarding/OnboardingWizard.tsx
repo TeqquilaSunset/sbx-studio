@@ -341,6 +341,10 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return null
     }
   })()
+  const nextHint =
+    current?.id === 'image' && !advanceEnabled
+      ? t('image.selectRequired')
+      : undefined
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,680px)]">
@@ -447,11 +451,8 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           <Button
             variant="primary"
             disabled={!advanceEnabled || busy}
-            title={
-              current?.id === 'image' && !advanceEnabled
-                ? t('image.selectRequired')
-                : undefined
-            }
+            title={nextHint}
+            aria-description={nextHint}
             onClick={() => {
               void goNext()
             }}

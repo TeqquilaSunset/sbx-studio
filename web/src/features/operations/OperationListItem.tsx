@@ -4,13 +4,14 @@
 
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
 import { formatClock, formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { messageText } from '@/features/shell/message-text'
 
+import { CancelErrorNotice } from './CancelErrorNotice'
 import { OperationMark } from './OperationMark'
 import { StatusChip } from './status'
 import {
@@ -65,8 +66,7 @@ export function OperationListItem({
     failure !== null &&
     operation.params != null &&
     operation.type !== 'sandbox.remove'
-  const repeatError =
-    repeat.error instanceof ApiError ? repeat.error.body : null
+  const repeatError = repeat.error ? toErrorBody(repeat.error) : null
 
   return (
     <div className="sbx-op-item" data-operation-id={operation.id}>
@@ -154,7 +154,7 @@ export function OperationListItem({
               </div>
             ) : null}
             {repeatError !== null ? (
-              <p role="alert" className="m-0 text-xs text-danger">
+              <p role="alert" className="m-0 text-sm text-danger">
                 {messageText(i18n, {
                   code: repeatError.code,
                   params: repeatError.params,
@@ -178,6 +178,13 @@ export function OperationListItem({
               ? t('cancelBusy')
               : t('cancel')}
           </button>
+        ) : null}
+        {cancel.error ? (
+          <CancelErrorNotice
+            error={cancel.error}
+            onDismiss={() => cancel.reset()}
+            className="max-w-[320px]"
+          />
         ) : null}
       </div>
     </div>

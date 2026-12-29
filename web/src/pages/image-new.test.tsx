@@ -55,7 +55,7 @@ describe('Маршрут мастера и баннер незаконченно
     ).toBeInTheDocument()
 
     await user.type(titleInput(), 'Незаконченный образ')
-    await user.click(screen.getByRole('button', { name: 'Назад к образам' }))
+    await user.click(screen.getByRole('button', { name: 'Назад' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Образы', level: 1 }),
@@ -96,7 +96,7 @@ describe('Маршрут мастера и баннер незаконченно
       await screen.findByLabelText(/^Название/),
       'Образ к отбрасыванию',
     )
-    await user.click(screen.getByRole('button', { name: 'Назад к образам' }))
+    await user.click(screen.getByRole('button', { name: 'Назад' }))
     expect(
       await screen.findByText('Есть незаконченный образ'),
     ).toBeInTheDocument()

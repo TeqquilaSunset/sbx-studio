@@ -491,7 +491,13 @@ class _FakeOciClient:
             StepResult(name="catalog", status=OciStepStatus.SKIPPED, code="store.step.skipped"),
         ]
 
-    async def list_releases(self) -> list[ReleaseInfo]:
+    async def list_releases(
+        self,
+        *,
+        is_cancelled: Any = None,
+        on_progress: Any = None,
+    ) -> list[ReleaseInfo]:
+        del is_cancelled, on_progress
         passport = ReleasePassport(
             schema=1,
             image="opencode",
@@ -729,6 +735,49 @@ def test_check_catalog_preview_and_publications_routes(
         assert views[0]["stale"] is False
 
 
+def test_publications_corrupt_file_is_409_and_records_survive_restore(tmp_path: Path) -> None:
+    h = Harness(tmp_path)
+    with h:
+        bound = h.library.current()
+        image_model = bound.read_document("image", "opencode").model
+        assert isinstance(image_model, Image)
+        store = PublicationStore(h.data_dir)
+        store.record(
+            Publication(
+                library=bound.id,
+                store="corp",
+                image="opencode",
+                version="0.1.0",
+                title="OpenCode",
+                reference=f"{HOST}/sbx/opencode:0.1.0",
+                digest="sha256:" + "a" * 64,
+                size=123,
+                published_at=utcnow(),
+                source_hash=source_hash_for_image(image_model),
+            )
+        )
+        valid = store.path.read_text(encoding="utf-8")
+        store.path.write_text("{broken", encoding="utf-8")
+
+        response = h.http.get(f"{PREFIX}/publications")
+
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "store.storage_corrupt"
+        assert error["params"] == {"file": "publications.json", "kind": "publications"}
+        backups = list(store.path.parent.glob("publications.json.corrupt-*"))
+        assert len(backups) == 1
+        assert backups[0].read_text(encoding="utf-8") == "{broken"
+
+        store.path.write_text(valid, encoding="utf-8")
+        restored = h.http.get(f"{PREFIX}/publications")
+        assert restored.status_code == 200
+        views = restored.json()
+        assert len(views) == 1
+        assert views[0]["image"] == "opencode"
+        assert views[0]["version"] == "0.1.0"
+
+
 def test_catalog_invalid_store_config_is_coded_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -759,7 +808,13 @@ def test_catalog_timeout_route_is_502(tmp_path: Path, monkeypatch: pytest.Monkey
     h = Harness(tmp_path)
 
     class SlowClient:
-        async def list_releases(self) -> list[Any]:
+        async def list_releases(
+            self,
+            *,
+            is_cancelled: Any = None,
+            on_progress: Any = None,
+        ) -> list[Any]:
+            del is_cancelled, on_progress
             await asyncio.sleep(1.0)
             return []
 

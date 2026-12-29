@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import {
@@ -46,12 +46,11 @@ export function PolicyModeActions() {
   }
 
   const started = pendingOpId !== null
-  const error =
-    changeMode.error instanceof ApiError
-      ? changeMode.error.body
-      : refreshPolicy.error instanceof ApiError
-        ? refreshPolicy.error.body
-        : null
+  const error = changeMode.error
+    ? toErrorBody(changeMode.error)
+    : refreshPolicy.error
+      ? toErrorBody(refreshPolicy.error)
+      : null
 
   const submitRefresh = () => {
     setRefreshConfirm(false)
@@ -106,6 +105,7 @@ export function PolicyModeActions() {
         onConfirm={submitRefresh}
         title={t('policyMode.refreshTitle')}
         description={t('policyMode.refreshDescription')}
+        consequences={[t('policyMode.refreshConsequence')]}
         confirmLabel={t('policyMode.refreshConfirm')}
       />
     </div>

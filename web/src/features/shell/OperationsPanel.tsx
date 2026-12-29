@@ -7,6 +7,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 
+import { isActiveOperationStatus } from '@/shared/api'
 import { useOperations } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
@@ -17,10 +18,7 @@ import { OperationListItem } from '@/features/operations/OperationListItem'
 
 const FINISHED_LIMIT = 6
 
-const isActive = (item: Operation) =>
-  item.status === 'running' ||
-  item.status === 'queued' ||
-  item.status === 'cancelling'
+const isActive = (item: Operation) => isActiveOperationStatus(item.status)
 
 export function OperationsPanel() {
   const { t } = useTranslation('shell')

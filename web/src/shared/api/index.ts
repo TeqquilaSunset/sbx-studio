@@ -215,6 +215,7 @@ export {
   LoginEventBus,
   OperationLogBus,
   SandboxEventBus,
+  StoreCatalogProgressBus,
   queryKeys,
   wireEvents,
   type EventBridge,
@@ -223,6 +224,7 @@ export {
   type LoginEventListener,
   type ResyncListener,
   type SandboxUpdatedListener,
+  type StoreCatalogProgressListener,
 } from './events'
 export type { LoginApi } from './domains/login'
 export type {
@@ -273,6 +275,7 @@ export type { PtyApi } from './domains/pty'
 export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {
+  isActiveOperationStatus,
   isTerminalOperationStatus,
   mergeOperation,
   mergeOperationLists,

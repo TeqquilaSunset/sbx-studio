@@ -173,6 +173,10 @@ describe('PreflightDialog', () => {
       'title',
       'Нет сценария проверок — выполните рендер заново',
     )
+    expect(buildButton).toHaveAttribute(
+      'aria-description',
+      'Нет сценария проверок — выполните рендер заново',
+    )
     expect(
       screen.getByText('Нет сценария проверок — выполните рендер заново'),
     ).toBeInTheDocument()

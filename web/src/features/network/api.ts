@@ -45,46 +45,32 @@ export interface GroupListInfo {
  * и образов; расхождение контракта отмечено в отчёте задачи T-1.8.2.
  */
 export async function loadGroupListInfo(): Promise<GroupListInfo[]> {
-  const [summaries] = await Promise.all([listNetworkGroups()])
+  const summaries = await listNetworkGroups()
   const groups = await Promise.all(
     summaries.map(async (summary) => {
-      try {
-        const envelope = await readNetworkGroup(summary.id)
-        const hosts = (envelope.document as { hosts?: unknown }).hosts
-        return {
-          summary,
-          hostCount: Array.isArray(hosts) ? hosts.length : 0,
-          usedByImages: [] as string[],
-        }
-      } catch {
-        return { summary, hostCount: 0, usedByImages: [] as string[] }
+      const envelope = await readNetworkGroup(summary.id)
+      const hosts = (envelope.document as { hosts?: unknown }).hosts
+      return {
+        summary,
+        hostCount: Array.isArray(hosts) ? hosts.length : 0,
+        usedByImages: [] as string[],
       }
     }),
   )
-  let images: DocumentSummary[]
-  try {
-    images = await listImages()
-  } catch {
-    return groups // образы недоступны — пометка «используется» не показывается
-  }
+  const images = await listImages()
   const references = new Map<string, string[]>()
   await Promise.all(
     images.map(async (image) => {
-      try {
-        const envelope = await readImage(image.id)
-        const network = (
-          envelope.document as { network?: { groups?: unknown } }
-        ).network
-        const ids = Array.isArray(network?.groups)
-          ? (network?.groups as unknown[]).filter(
-              (value): value is string => typeof value === 'string',
-            )
-          : []
-        for (const id of ids) {
-          references.set(id, [...(references.get(id) ?? []), image.id])
-        }
-      } catch {
-        // Битый образ пропускается: список групп не зависит от него
+      const envelope = await readImage(image.id)
+      const network = (envelope.document as { network?: { groups?: unknown } })
+        .network
+      const ids = Array.isArray(network?.groups)
+        ? (network?.groups as unknown[]).filter(
+            (value): value is string => typeof value === 'string',
+          )
+        : []
+      for (const id of ids) {
+        references.set(id, [...(references.get(id) ?? []), image.id])
       }
     }),
   )

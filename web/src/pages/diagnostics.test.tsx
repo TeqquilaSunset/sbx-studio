@@ -103,7 +103,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       within(approvals).getByRole('img', { name: 'предупреждение' }),
     ).toBeInTheDocument()
     expect(within(approvals).getByTestId('check-problem')).toHaveTextContent(
-      'Входящие разрешения ожидают решения: 1',
+      'Ожидают решения: 1',
     )
     // Строка состояния не повторяется в пояснении: только проблема
     expect(within(approvals).queryByText('ожидают: 1')).toBeNull()

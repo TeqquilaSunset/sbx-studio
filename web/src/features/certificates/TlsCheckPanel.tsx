@@ -11,7 +11,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleAlert, CircleDot } from 'lucide-react'
 
-import { api, applyOperation, toErrorBody } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+  toErrorBody,
+} from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -31,10 +36,6 @@ import { Select } from '@/shared/ui/select'
 
 const ISSUE_NAMESPACES = ['certificates', 'common']
 const PROVIDERS_QUERY_KEY = ['tls', 'providers'] as const
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
 
 /** Адрес провайдера в виде host:port с портом по умолчанию для схемы */
 function endpointTarget(endpoint: string, lang: string): string {
@@ -109,7 +110,8 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
   const tracked = useSandboxOperation(operation)
   const currentOperation = tracked.current ?? operation
   const active =
-    currentOperation !== null && isActiveStatus(currentOperation.status)
+    currentOperation !== null &&
+    isActiveOperationStatus(currentOperation.status)
   const steps = currentOperation?.steps ?? []
   const verdictStep = steps.find((step) => step.id === 'verdict')
   const verdictDetail = (verdictStep?.detail ?? {}) as Record<string, unknown>
@@ -474,7 +476,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
             <span className="font-medium">
               {messageText(i18n, currentOperation.title)}
             </span>
-            <span className="sbx-muted text-xs">
+            <span className="sbx-muted text-sm">
               {t(`operations:status.${currentOperation.status}`)}
             </span>
             <Link
@@ -528,7 +530,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
                     <span className="min-w-0">
                       <span className="block text-sm">
                         {messageText(i18n, step.title)}
-                        <span className="sbx-muted ml-2 text-xs">
+                        <span className="sbx-muted ml-2 text-sm">
                           {t(`operations:stepStatus.${step.status}`)}
                         </span>
                       </span>

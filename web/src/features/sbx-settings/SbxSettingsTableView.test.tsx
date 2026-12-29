@@ -271,6 +271,10 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     expect(edit).toHaveAccessibleDescription(
       /переменная окружения SBX_SANDBOX_IMAGE/,
     )
+    expect(edit).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('переменная окружения SBX_SANDBOX_IMAGE'),
+    )
     expect(
       within(lockedRow).queryByRole('button', { name: 'Сбросить' }),
     ).toBeNull()

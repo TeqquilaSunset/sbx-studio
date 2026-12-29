@@ -11,6 +11,7 @@ import { TriangleAlert } from 'lucide-react'
 
 import { toErrorBody } from '@/shared/api'
 import { useUpdateSettings } from '@/shared/api/queries'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import type {
   DaemonAction,
   EnvironmentHealth,
@@ -242,6 +243,14 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       <p className="m-0 text-md" data-testid="health-summary">
         {summaryParts.join(' · ')}
       </p>
+      {refresh.error ? (
+        <ApiErrorCard
+          title={t('healthRefreshFailed')}
+          error={toErrorBody(refresh.error)}
+          namespaces={['diagnostics', 'operations', 'common']}
+          onRetry={() => refresh.mutate()}
+        />
+      ) : null}
       {visibleAbnormal.length > 0 ? (
         <ul
           className="sbx-surface m-0 list-none rounded-lg p-3"

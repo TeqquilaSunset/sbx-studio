@@ -11,7 +11,7 @@ import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, queryKeys } from '@/shared/api'
+import { api, isActiveOperationStatus, queryKeys } from '@/shared/api'
 import type { EnvironmentHealth } from '@/shared/api/domains/diagnostics'
 import { useSystemStatus } from '@/shared/api/queries'
 import { Button } from '@/shared/ui/button'
@@ -26,8 +26,6 @@ import {
   useRefreshAfterMaintenanceOperation,
   type MaintenanceAction,
 } from './use-maintenance'
-
-const ACTIVE_STATUSES = ['queued', 'running', 'cancelling']
 
 export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
   const { t } = useTranslation('diagnostics')
@@ -105,7 +103,7 @@ export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
   const status = operation.data?.status
   const busy =
     submit.isPending ||
-    (status !== undefined && ACTIVE_STATUSES.includes(status))
+    (status !== undefined && isActiveOperationStatus(status))
 
   const run = (
     action: MaintenanceAction,

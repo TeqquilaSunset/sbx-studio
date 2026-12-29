@@ -368,6 +368,11 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     expect(
       within(dialog).getByText('Сбросить настройку daemon.metrics?'),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Переопределение настройки daemon.metrics в конфигурации sbx',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Сбросить' }))
 
     await waitFor(() => {
@@ -380,7 +385,7 @@ describe('SbxSettingsSection — изменение и сброс', () => {
 })
 
 describe('SbxSettingsSection — карточки прокси', () => {
-  it('предупреждение об открытом хранении — только под карточкой «Прокси»', async () => {
+  it('предупреждение об открытом хранении — у прокси и исключений со своими текстами', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(PROXY_TABLE)
 
@@ -394,8 +399,10 @@ describe('SbxSettingsSection — карточки прокси', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      within(exclusionsCard).queryByText(/sbx хранит адрес прокси/),
-    ).toBeNull()
+      within(exclusionsCard).getByText(
+        'sbx хранит исключения прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('предупреждение об открытом хранении не показывается при пустом адресе прокси', async () => {
@@ -455,7 +462,7 @@ describe('SbxSettingsSection — карточки прокси', () => {
     const card = await screen.findByTestId('sbx-card-proxy_exclusions')
     expect(
       await within(card).findByText(
-        'sbx хранит значение этой настройки на диске в открытом виде.',
+        'sbx хранит исключения прокси на диске в открытом виде.',
       ),
     ).toBeInTheDocument()
     await user.click(
@@ -468,6 +475,11 @@ describe('SbxSettingsSection — карточки прокси', () => {
     await user.click(within(card).getByRole('button', { name: 'Подтвердить' }))
 
     const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'sbx хранит исключения прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
       expect(setSbxSetting).toHaveBeenCalledWith('no_proxy', [
@@ -513,7 +525,7 @@ describe('SbxSettingsSection — карточки прокси', () => {
     })
   })
 
-  it('сохранение исключений прокси из карточки — без подтверждения', async () => {
+  it('сохранение исключений прокси из карточки — с подтверждением', async () => {
     const user = userEvent.setup()
     const setSbxSetting = vi
       .spyOn(api, 'setSbxSetting')
@@ -537,12 +549,20 @@ describe('SbxSettingsSection — карточки прокси', () => {
       within(exclusionsCard).getByRole('button', { name: 'Подтвердить' }),
     )
 
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'sbx хранит исключения прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
+    expect(setSbxSetting).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
     await waitFor(() => {
       expect(setSbxSetting).toHaveBeenCalledWith('no_proxy', [
         'internal.example.com',
       ])
     })
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

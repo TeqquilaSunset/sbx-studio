@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api, toErrorBody } from '@/shared/api'
 import type { Issue } from '@/shared/api/contracts'
-import { useLibraries } from '@/shared/api/queries'
+import { useCurrentLibrary, useLibraries } from '@/shared/api/queries'
 import {
   lastValidateResult,
   loadImageListInfo,
@@ -42,7 +42,6 @@ import {
 
 // Ключи запросов разделов совпадают с ключами своих страниц — кеш общий;
 // смена библиотеки в «Настройках» инвалидирует префикс `['library']`
-const currentLibraryKey = ['library', 'current'] as const
 const certificatesKey = ['certificates', 'list'] as const
 
 const SECTIONS = [
@@ -66,10 +65,7 @@ export function LibraryPage() {
   const { t, i18n } = useTranslation(['library', 'common'])
   const lang = i18n.language
   const queryClient = useQueryClient()
-  const library = useQuery({
-    queryKey: currentLibraryKey,
-    queryFn: () => api.currentLibrary(),
-  })
+  const library = useCurrentLibrary()
   const libraries = useLibraries()
   const images = useQuery({
     queryKey: ['library', 'images', 'list', 'info'],

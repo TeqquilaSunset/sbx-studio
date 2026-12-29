@@ -243,6 +243,9 @@ describe('TemplatesSection — удаление', () => {
         'Шаблон удалится из хранилища sbx; тар в папке раздачи останется.',
       ),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(`шаблон ${REF_DOTNET} в хранилище sbx`),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith(REF_DOTNET))
@@ -371,6 +374,8 @@ describe('TemplatesSection — выбор строк', () => {
     expect(used).not.toBeChecked()
 
     const selectAll = screen.getByRole('checkbox', { name: 'Выбрать все' })
+    // Зона нажатия флажка «выбрать все» — 24×24 (T-3.13.116)
+    expect(selectAll.parentElement).toHaveClass('size-6')
     expect(selectAll).toBeChecked()
     expect(selectAll).not.toBePartiallyChecked()
     await user.click(selectAll)

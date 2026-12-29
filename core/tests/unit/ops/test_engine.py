@@ -144,6 +144,11 @@ async def test_configure_max_terminal_moves_excess_to_archive(engine: OperationE
     assert len(engine.list(limit=100)) <= 4
 
 
+def _log_lines(event: dict[str, object]) -> list[dict[str, object]]:
+    """Строки пакета события op.log: data.lines — массив строк журнала."""
+    return cast(list[dict[str, object]], event["lines"])
+
+
 async def test_log_events_carry_line_numbers_and_multiline_splits(
     engine: OperationEngine, bus: EventBus
 ) -> None:
@@ -157,10 +162,12 @@ async def test_log_events_carry_line_numbers_and_multiline_splits(
     await engine.wait_terminal(op.id)
 
     events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
-    assert [event["text"] for event in events] == ["first", "second"]
-    assert [event["line"] for event in events] == [1, 2]
-    assert [event["level"] for event in events] == ["info", "info"]
-    assert all(event["stream"] == "stdout" for event in events)
+    assert all("line" not in event for event in events)  # поле data.line убрано
+    lines = [line for event in events for line in _log_lines(event)]
+    assert [line["text"] for line in lines] == ["first", "second"]
+    assert [line["line"] for line in lines] == [1, 2]
+    assert [line["level"] for line in lines] == ["info", "info"]
+    assert all(line["stream"] == "stdout" for line in lines)
 
 
 async def test_failure_with_code_error_keeps_body(engine: OperationEngine) -> None:
@@ -578,7 +585,82 @@ async def test_log_write_failure_does_not_fail_operation(
     assert result.error is None
     assert result.log_lines == 1  # строка учтена писателем
     events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
-    assert [event["text"] for event in events] == ["the only line"]  # событие ушло
+    lines = [line for event in events for line in _log_lines(event)]
+    assert [line["text"] for line in lines] == ["the only line"]  # событие ушло
+
+
+async def test_log_events_are_batched_in_order(engine: OperationEngine, bus: EventBus) -> None:
+    """100 строк уходят пакетами op.log.data.lines: событий заметно меньше, порядок сохранён."""
+    total = 100
+
+    async def handler(ctx: OperationContext) -> None:
+        for index in range(total):
+            await ctx.log(f"log line {index}")
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+
+    events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
+    assert 2 <= len(events) < total // 10
+    assert all("line" not in event for event in events)
+    assert all(isinstance(event["lines"], list) for event in events)
+    lines = [line for event in events for line in _log_lines(event)]
+    assert [line["line"] for line in lines] == list(range(1, total + 1))
+    assert [line["text"] for line in lines] == [f"log line {index}" for index in range(total)]
+
+
+async def test_log_batch_tail_sent_before_terminal_status(
+    engine: OperationEngine, bus: EventBus
+) -> None:
+    """Остаток пакета уходит до op.updated с терминальным статусом."""
+    total = 7
+
+    async def handler(ctx: OperationContext) -> None:
+        for index in range(total):
+            await ctx.log(f"tail {index}")
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+
+    events = _drain(bus, subscription)
+    log_indexes = [index for index, (kind, _) in enumerate(events) if kind == "op.log"]
+    terminal_indexes = [
+        index
+        for index, (kind, data) in enumerate(events)
+        if kind == "op.updated" and cast(dict[str, Any], data["operation"])["status"] == "succeeded"
+    ]
+    assert terminal_indexes
+    assert log_indexes and log_indexes[-1] < terminal_indexes[-1]
+    lines = [line for kind, data in events if kind == "op.log" for line in _log_lines(data)]
+    assert [line["text"] for line in lines] == [f"tail {index}" for index in range(total)]
+
+
+async def test_log_batch_flushes_by_timer_while_operation_runs(
+    engine: OperationEngine, bus: EventBus
+) -> None:
+    """Через 50 мс после первой строки пакет уходит, не дожидаясь завершения операции."""
+    release = asyncio.Event()
+
+    async def handler(ctx: OperationContext) -> None:
+        await ctx.log("early line")
+        await release.wait()
+
+    subscription = bus.subscribe(topics={"op.log"})
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    deadline = time.monotonic() + 3.0
+    while subscription.queue.empty():
+        if time.monotonic() > deadline:
+            raise AssertionError("op.log batch was not flushed by timer")
+        await asyncio.sleep(0.01)
+    envelope = subscription.queue.get_nowait()
+    assert envelope.kind == "op.log"
+    assert [line["text"] for line in _log_lines(dict(envelope.data))] == ["early line"]
+    assert op.status is OperationStatus.RUNNING
+    release.set()
+    await engine.wait_terminal(op.id)
+    subscription.close()
 
 
 async def test_cancel_all_without_running_loop_marks_interrupted(engine: OperationEngine) -> None:
@@ -643,7 +725,9 @@ async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Pat
         if (tmp_path / "logs" / "operations" / f"{op.id}.log").exists():
             break
 
-    # «Крах»: финализации не было. Читаем историю с диска как новый движок.
+    # «Крах»: финализации не было. Дожидаемся записи очереди истории и читаем
+    # историю с диска как новый движок.
+    await asyncio.to_thread(engine.history.flush)
     records = OperationHistory(tmp_path).read_all()
     assert [record.id for record in records] == [op.id]
     assert records[0].status is OperationStatus.RUNNING

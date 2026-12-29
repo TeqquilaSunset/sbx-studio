@@ -28,9 +28,10 @@ export type ErrorBody = components['schemas']['ErrorBody']
 
 export type Operation = components['schemas']['Operation']
 
-/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
+/** Список операций: новые сверху и число нечитаемых записей истории */
 export interface OperationList {
   items: Operation[]
+  unreadable: number
 }
 
 export type SbxInfo = components['schemas']['SbxInfo']
@@ -261,6 +262,13 @@ export interface LoginEventData {
 /** Событие темы `daemon.log`: новые строки журнала демона */
 export interface DaemonLogEventData {
   lines: DaemonLogLine[]
+}
+
+/** Ход чтения каталога хранилища: прочитано репозиториев и их общее число (null — неизвестно) */
+export interface StoreCatalogProgressData {
+  store: string
+  repositories: number
+  total: number | null
 }
 
 /** Настройки приложения (5.4); имена полей — camelCase. */
@@ -860,6 +868,8 @@ export interface StoreUseResult {
   digest: string | null
   created: boolean
   updated: boolean
+  /** Предупреждения после основной записи (например, запись о запуске не сохранена) */
+  warnings?: Issue[]
 }
 
 /** Состояние публикации выпуска (GET /publications, FR-REG-09) */
@@ -910,6 +920,7 @@ export type EventKind =
   | 'login'
   | 'daemon.log'
   | 'pty.changed'
+  | 'store.catalog_progress'
 
 /**
  * Событие шины (10.6.5); `op` — идентификатор операции для событий операции.

@@ -17,6 +17,7 @@
   "cancel": "Cancel",
   "cancelAria": "Cancel operation {{name}}",
   "cancelBusy": "Cancelling…",
+  "cancelFailed": "Could not cancel the operation",
   "openLog": "Open operation log {{name}}",
   "failure": {
     "open": "Open",
@@ -28,6 +29,7 @@
     "confirm": "Repeat removal",
     "removeTitle": "Repeat removal of sandbox “{{name}}”?",
     "removeText": "A new sandbox removal operation for “{{name}}” will be created. Enter the sandbox name to confirm.",
+    "removeConsequence": "Sandbox “{{name}}”: installed packages, settings and session history",
     "confirmNameLabel": "Enter the sandbox name to confirm"
   },
   "list": {
@@ -47,10 +49,10 @@
     "filterEmptyHint": "Change the query or reset the filters",
     "clearFilters": "Reset filters",
     "showMore": "Show more",
-    "count_one": "{{count}} operation",
-    "count_few": "{{count}} operations",
-    "count_many": "{{count}} operations",
-    "count_other": "{{count}} operations"
+    "unreadableWarning_one": "{{countText}} operation history record cannot be read — the list is incomplete",
+    "unreadableWarning_few": "{{countText}} operation history records cannot be read — the list is incomplete",
+    "unreadableWarning_many": "{{countText}} operation history records cannot be read — the list is incomplete",
+    "unreadableWarning_other": "{{countText}} operation history records cannot be read — the list is incomplete"
   },
   "detail": {
     "object": "Object",
@@ -64,6 +66,7 @@
     "notFound": "Operation not found",
     "cancelling": "Cancelling…",
     "errorTitle": "Error",
+    "warningsTitle": "Warnings",
     "errorExitCode": "Exit code",
     "errorOutput": "Command output",
     "errorOpenLog": "Open operation log"
@@ -90,12 +93,6 @@
     "linesCount_few": "{{count}} lines",
     "linesCount_many": "{{count}} lines",
     "linesCount_other": "{{count}} lines"
-  },
-  "units": {
-    "byte": "B",
-    "kb": "KB",
-    "mb": "MB",
-    "gb": "GB"
   },
   "queueNames": {
     "render": "Render",
@@ -127,6 +124,7 @@
   "render.previous_missing": "Image {{name}} has no previous render",
   "render.kit_invalid": "The kit check of {{name}} found issues",
   "render.verify_failed": "Kit files of {{name}} do not match the manifest",
+  "render.zip_failed": "Could not package the kit {{name}} (stage {{stage}})",
   "render.agent_unknown": "Unknown agent '{{agent}}'",
   "render.tool_unknown": "Tool '{{tool}}' is not in the catalog",
   "render.tool_entry_invalid": "Tool entry is invalid: a name or {name: parameters}",
@@ -199,7 +197,6 @@
   "sbx.demo_no_record": "No demo record for these arguments",
   "message.unknown": "Core message: {{code}}",
   "error.unknownHint": "Core hint: {{code}}",
-  "error.unknown": "Error: {{code}}",
   "step.render.load": "Reading the description",
   "step.render.resolve": "Resolving versions",
   "step.render.render": "Rendering kit files",
@@ -332,8 +329,6 @@
   "pipeline.checks_script_missing": "The kit has no checks script checks.sh — render the image again",
   "op.image.check": "Checking image {{name}}",
   "op.sandbox.cleanup": "Cleaning up stopped sandboxes",
-  "step.create": "Creating",
-  "step.remove": "Removing",
   "step.cleanup": "Cleaning up",
   "op.skills.add": "Adding skills from repository {{repository}}",
   "op.skills.import": "Importing skills from this computer",

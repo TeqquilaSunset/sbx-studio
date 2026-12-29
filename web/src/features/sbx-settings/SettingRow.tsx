@@ -47,6 +47,7 @@ export function SettingRow({
   const description = settingDescription(t, setting.key, setting.description)
   const structured = setting.type === 'json' && !isSimpleArray(setting.value)
   const compact = structured ? valueText(setting.value) : ''
+  const editHint = setting.locked ? lockedHint(setting, t) : undefined
 
   return (
     <TableRow className="group" data-testid={`sbx-setting-row-${setting.key}`}>
@@ -94,7 +95,8 @@ export function SettingRow({
             variant="secondary"
             size="sm"
             disabled={demo || setting.locked}
-            title={setting.locked ? lockedHint(setting, t) : undefined}
+            title={editHint}
+            aria-description={editHint}
             onClick={() => onEdit(setting)}
           >
             {t('sbxSettings.edit')}

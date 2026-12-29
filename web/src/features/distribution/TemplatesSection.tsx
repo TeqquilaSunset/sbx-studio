@@ -344,17 +344,20 @@ export function TemplatesSection() {
               <TableRow>
                 {demo ? null : (
                   <TableHead scope="col" className="w-10">
-                    <input
-                      ref={selectAllRef}
-                      type="checkbox"
-                      className="size-4 cursor-pointer accent-accent-solid"
-                      aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
-                      checked={selection.allSelected}
-                      onChange={(event) => {
-                        if (event.target.checked) selection.selectAll()
-                        else selection.clear()
-                      }}
-                    />
+                    {/* Прозрачная зона 24×24 вокруг флажка 16×16 (T-3.13.116) */}
+                    <label className="flex size-6 cursor-pointer items-center justify-center">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        className="size-4 cursor-pointer accent-accent-solid"
+                        aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
+                        checked={selection.allSelected}
+                        onChange={(event) => {
+                          if (event.target.checked) selection.selectAll()
+                          else selection.clear()
+                        }}
+                      />
+                    </label>
                   </TableHead>
                 )}
                 <TableHead scope="col">
@@ -489,6 +492,11 @@ export function TemplatesSection() {
         })}
         description={t('templates.deleteDescription')}
         destructive
+        consequences={[
+          t('templates.deleteConsequence', {
+            reference: deleteTarget?.reference ?? '',
+          }),
+        ]}
         confirmLabel={t('templates.delete')}
       />
 

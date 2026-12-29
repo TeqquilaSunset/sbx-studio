@@ -11,8 +11,8 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
-import os
 import re
 import zipfile
 from collections.abc import Awaitable, Callable, Sequence
@@ -40,12 +40,14 @@ from sbx_studio.distribution.operations import (
 )
 from sbx_studio.distribution.passport import (
     PASSPORT_SCHEMA,
+    ReplaceFailed,
     checksum_path_for,
     file_sha256,
     parse_tar_name,
     passport_path_for,
     read_checksum,
     read_passport,
+    replace_with_backups,
     write_checksum,
 )
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, LibraryManifest
@@ -599,7 +601,23 @@ class DistributionService:
         dist.mkdir(parents=True, exist_ok=True)
         name = f"{image_id}-{image.version}-kit.zip"
         target = dist / name
-        temporary = target.with_name(f"{name}.{uuid4().hex[:8]}.tmp")
+        checksum = target.with_name(target.name + ".sha256")
+        suffix = uuid4().hex[:8]
+        temporary = target.with_name(f"{name}.{suffix}.tmp")
+        temp_checksum = checksum.with_name(f"{checksum.name}.{suffix}.tmp")
+
+        def zip_failed(stage: str, error: OSError) -> CodeError:
+            return CodeError(
+                ErrorBody(
+                    code="render.zip_failed",
+                    params={"name": target.name, "stage": stage},
+                    technical=(
+                        f"cannot replace {target.name} at stage {stage}: {type(error).__name__}"
+                    ),
+                )
+            )
+
+        stage = "zip"
         try:
             with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 for relative in files:
@@ -607,13 +625,22 @@ class DistributionService:
                     info.compress_type = zipfile.ZIP_DEFLATED
                     info.external_attr = 0o644 << 16
                     archive.writestr(info, (kit / relative).read_bytes())
-            os.replace(temporary, target)
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-        digest = file_sha256(target)
-        write_checksum(target.with_name(target.name + ".sha256"), digest, target.name)
-        stat = target.stat()
+            stat = temporary.stat()
+            digest = file_sha256(temporary)
+            stage = "checksum"
+            write_checksum(temp_checksum, digest, target.name)
+            replace_with_backups(
+                ((temporary, target, "zip"), (temp_checksum, checksum, "checksum"))
+            )
+        except ReplaceFailed as failed:
+            raise zip_failed(failed.stage, failed.error) from failed
+        except OSError as error:
+            raise zip_failed(stage, error) from error
+        finally:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                temp_checksum.unlink(missing_ok=True)
         return KitZipView(
             name=name,
             path=str(target),

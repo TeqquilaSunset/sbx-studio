@@ -6,6 +6,7 @@
   "healthLoading": "Читаю состояние окружения…",
   "healthError": "Не удалось прочитать состояние окружения",
   "healthRetry": "Повторить",
+  "healthRefreshFailed": "Проверка не выполнена",
   "summary": {
     "sbx": "sbx {{version}}",
     "virtualizationOk": "виртуализация есть",
@@ -44,11 +45,11 @@
     "stopped": "остановлена"
   },
   "sandboxSystem": "системная",
-  "warningTitle": "Предупреждение ядра",
   "operations": "Последние операции",
   "operationsSlowLoading": "Раздел загружается дольше обычного…",
   "operationsEmpty": "Операций пока нет",
   "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь",
+  "operationsEmptyAction": "Все операции",
   "alerts": {
     "title": "Требует внимания",
     "titleCount": "Требует внимания ({{count}})",

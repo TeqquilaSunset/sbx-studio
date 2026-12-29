@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from sbx_studio.api.errors import conflict, not_found
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.logs import OperationLogs, check_operation_id
-from sbx_studio.ops.models import Operation, OperationStatus
+from sbx_studio.ops.models import Operation, OperationListResponse, OperationStatus
 from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError
@@ -61,9 +61,15 @@ def build_operation_router(
     async def list_operations(
         limit: Annotated[int, Query(ge=1, le=MAX_LIST_LIMIT)] = 50,
         status: OperationStatus | None = None,
-    ) -> dict[str, list[Operation]]:
-        """Список операций, новые сверху (FR-OPS-01)."""
-        return {"items": engine.list(limit=limit, status=status)}
+    ) -> OperationListResponse:
+        """Список операций, новые сверху (FR-OPS-01).
+
+        `unreadable` — число нечитаемых записей истории, пропущенных при чтении.
+        """
+        return OperationListResponse(
+            items=engine.list(limit=limit, status=status),
+            unreadable=engine.unreadable_records(),
+        )
 
     @router.get("/operations/{op_id}")
     async def get_operation(op_id: str) -> Operation:

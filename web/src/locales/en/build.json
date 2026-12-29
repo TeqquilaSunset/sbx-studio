@@ -4,8 +4,7 @@
   },
   "notFound": {
     "title": "Image not found",
-    "hint": "Check the image id or open the image list",
-    "toList": "Go to image list"
+    "hint": "Check the image id or open the image list"
   },
   "operationMissing": "The previous operation was not found",
   "header": {
@@ -13,8 +12,7 @@
     "titleNoVersion": "Build: {{name}}",
     "timerAria": "Build time",
     "cancel": "Cancel",
-    "cancelBusy": "Cancelling…",
-    "cancelAria": "Cancel build {{name}}"
+    "cancelBusy": "Cancelling…"
   },
   "stages": {
     "render": "Render",
@@ -65,28 +63,24 @@
     "createProfile": "Create launch profile",
     "downloadLog": "Download log",
     "checksFailed": "Image checks failed: {{failed}} of {{total}}",
-    "cancelled": "Build cancelled",
-    "failedTitle": "Image build failed"
+    "cancelled": "Build cancelled"
   },
   "empty": {
     "title": "The image has not been built yet",
     "hint": "Start a build — steps, log and checks will appear on this screen",
     "build": "Build",
-    "buildFailed": "Build was not started",
     "loading": "Loading the build report…"
   },
   "report": {
     "title": "Last build",
     "builtAt": "Built: {{date}}",
     "duration": "Duration: {{duration}}",
-    "template": "Template: {{template}}",
     "templateSkipped": "Template was not created",
     "overridesTitle": "Temporary version overrides",
     "overrideItem": "{{tool}} → {{version}}",
     "checkedAt": "Last checks: {{date}}"
   },
   "actions": {
-    "preflight": "Check before build",
     "build": "Build",
     "buildFailed": "Build was not started"
   },

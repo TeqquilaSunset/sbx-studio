@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { vi, describe, expect, it } from 'vitest'
@@ -13,7 +13,11 @@ import { Dialog } from '@/shared/ui/dialog'
 function DialogHarness({
   onClose,
   onConfirm,
-  ...props
+  destructive = false,
+  requireName,
+  confirmDisabled,
+  consequences,
+  keeps,
 }: {
   onClose?: () => void
   onConfirm?: () => void
@@ -24,20 +28,29 @@ function DialogHarness({
   keeps?: string[]
 }) {
   const [open, setOpen] = useState(true)
-  return (
+  const common = {
+    open,
+    onClose: () => {
+      setOpen(false)
+      onClose?.()
+    },
+    onConfirm: () => {
+      onConfirm?.()
+    },
+    title: ruUi.dialog.confirmTitle,
+    description: ruUi.dialog.confirmText,
+    requireName,
+    confirmDisabled,
+    keeps,
+  }
+  return destructive ? (
     <ConfirmDialog
-      open={open}
-      onClose={() => {
-        setOpen(false)
-        onClose?.()
-      }}
-      onConfirm={() => {
-        onConfirm?.()
-      }}
-      title={ruUi.dialog.confirmTitle}
-      description={ruUi.dialog.confirmText}
-      {...props}
+      {...common}
+      destructive
+      consequences={consequences ?? [ruUi.dialog.consequence1]}
     />
+  ) : (
+    <ConfirmDialog {...common} consequences={consequences} />
   )
 }
 
@@ -273,6 +286,58 @@ describe('ConfirmDialog', () => {
     ).toBeDisabled()
   })
 
+  it('Ctrl+Enter не подтверждает при выключенной кнопке', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(
+      <DialogHarness
+        destructive
+        requireName="corp-oc 1.0.0"
+        confirmDisabled
+        onConfirm={onConfirm}
+      />,
+    )
+    await user.type(
+      screen.getByLabelText(ruUi.dialog.nameLabel),
+      'corp-oc 1.0.0',
+    )
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('фокус возвращается на панель, когда сфокусированная кнопка удалена', async () => {
+    const user = userEvent.setup()
+    function ReplacingHarness() {
+      const [done, setDone] = useState(false)
+      return (
+        <Dialog
+          open
+          onClose={() => {}}
+          title={ruUi.dialog.confirmTitle}
+          onPrimary={done ? () => setDone(false) : undefined}
+          footer={
+            done ? (
+              <span>{ruUi.dialog.confirmText}</span>
+            ) : (
+              <button type="button" onClick={() => setDone(true)}>
+                {ruCommon.actions.confirm}
+              </button>
+            )
+          }
+        >
+          {ruUi.dialog.confirmText}
+        </Dialog>
+      )
+    }
+    render(<ReplacingHarness />)
+    await user.click(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toHaveFocus()
+    })
+  })
+
   it('поле имени получает фокус при открытии', async () => {
     render(<DialogHarness destructive requireName="corp-oc 1.0.0" />)
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -286,8 +351,9 @@ describe('ConfirmDialog', () => {
       onClose: () => {},
       onConfirm,
       title: ruUi.dialog.confirmTitle,
-      destructive: true,
+      destructive: true as const,
       requireName: 'corp-oc 1.0.0',
+      consequences: [ruUi.dialog.consequence1],
     }
     const { rerender } = render(<ConfirmDialog open {...props} />)
     await user.type(

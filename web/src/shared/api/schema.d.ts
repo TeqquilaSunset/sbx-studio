@@ -167,6 +167,8 @@ export interface paths {
         /**
          * List Operations
          * @description Список операций, новые сверху (FR-OPS-01).
+         *
+         *     `unreadable` — число нечитаемых записей истории, пропущенных при чтении.
          */
         get: operations["list_operations_api_v1_operations_get"];
         put?: never;
@@ -2813,6 +2815,10 @@ export interface paths {
         /**
          * Store Catalog
          * @description Каталог хранилища с отметками наличия и публикации.
+         *
+         *     Пока идёт чтение, запрос раз в 0,5 с проверяет отключение клиента;
+         *     после отключения чтение останавливается между репозиториями, тегами
+         *     и страницами каталога, клиент закрывает соединение.
          */
         get: operations["store_catalog_api_v1_stores__store_id__catalog_get"];
         put?: never;
@@ -3769,6 +3775,8 @@ export interface components {
              * @default
              */
             pem: string;
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /**
          * CertificateImportRequest
@@ -5070,6 +5078,16 @@ export interface components {
              */
             logLines: number;
             error?: components["schemas"]["ErrorBody"] | null;
+        };
+        /**
+         * OperationListResponse
+         * @description Ответ списка операций: новые сверху и число нечитаемых записей истории.
+         */
+        OperationListResponse: {
+            /** Items */
+            items: components["schemas"]["Operation"][];
+            /** Unreadable */
+            unreadable: number;
         };
         /**
          * OperationStatus
@@ -7219,6 +7237,8 @@ export interface components {
              * @default false
              */
             updated: boolean;
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /**
          * SystemStatus
@@ -7818,9 +7838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: components["schemas"]["Operation"][];
-                    };
+                    "application/json": components["schemas"]["OperationListResponse"];
                 };
             };
             /** @description Validation Error */

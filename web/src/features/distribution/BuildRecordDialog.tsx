@@ -431,6 +431,7 @@ export function BuildRecordDialog({
         title={t('builds.deleteTitle', { ref: recordRef })}
         description={t('builds.deleteDescription')}
         destructive
+        consequences={[t('builds.deleteConsequence', { ref: recordRef })]}
         confirmLabel={t('builds.deleteRecord')}
       />
     </>

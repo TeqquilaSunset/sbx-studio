@@ -91,6 +91,7 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
   }
 
   const entries = candidates.data?.entries ?? []
+  const empty = candidates.isSuccess && entries.length === 0
   const chosen = entries.filter((entry) => selected.has(entry.env))
   const anyStored = chosen.some((entry) => entry.stored === true)
 
@@ -120,9 +121,11 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
     >
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-md font-medium">{t('keys.hostEnv.title')}</h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-          {t('keys.hostEnv.intro')}
-        </p>
+        {!empty ? (
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('keys.hostEnv.intro')}
+          </p>
+        ) : null}
       </div>
 
       {candidates.isPending ? (
@@ -145,7 +148,10 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
           </Button>
         </div>
       ) : entries.length === 0 ? (
-        <EmptyState title={t('keys.hostEnv.empty')} />
+        <EmptyState
+          title={t('keys.hostEnv.empty')}
+          hint={t('keys.hostEnv.intro')}
+        />
       ) : (
         <>
           <div className="overflow-x-auto">

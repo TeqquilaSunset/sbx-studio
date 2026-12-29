@@ -8,6 +8,9 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -73,3 +76,35 @@ def test_empty_file_is_missing(tmp_path: Path) -> None:
     root = _fake_bundle(tmp_path, agent=True)
     (root / "_internal" / "winpty" / "winpty-agent.exe").write_bytes(b"")
     assert "internal/winpty/winpty-agent.exe" in tool.missing_files(root)[0]
+
+
+def _run_with_single_byte_streams(root: Path) -> subprocess.CompletedProcess[bytes]:
+    """Скрипт отдельным процессом, стандартные потоки — в cp1252, как в задании
+    build конвейера на раннере Windows."""
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    return subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "tools" / "check_frozen_core.py"),
+            str(root),
+        ],
+        capture_output=True,
+        env=env,
+        check=False,
+    )
+
+
+def test_messages_survive_single_byte_streams(tmp_path: Path) -> None:
+    """Конвейер GitHub 28.12.2026: потоки в cp1252, кириллица сообщения роняла
+    проверку после успешной сборки."""
+    done = _run_with_single_byte_streams(_fake_bundle(tmp_path / "ok", agent=True))
+    assert done.returncode == 0, done.stderr
+    assert "состав замороженного ядра в порядке" in done.stdout.decode("utf-8")
+
+
+def test_failure_report_survives_single_byte_streams(tmp_path: Path) -> None:
+    done = _run_with_single_byte_streams(_fake_bundle(tmp_path / "bad", agent=False))
+    assert done.returncode == 1
+    report = done.stderr.decode("utf-8")
+    assert "в замороженном ядре нет файлов pywinpty" in report
+    assert "winpty-agent.exe" in report

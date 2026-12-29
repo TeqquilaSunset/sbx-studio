@@ -10,7 +10,12 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import {
+  ApiError,
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+} from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -37,12 +42,7 @@ import { StatusBadge } from '@/shared/ui/status-badge'
 import { shortDigest } from './digest'
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 import { StoreOperationProgress } from './StoreOperationProgress'
-import {
-  isActiveOperation,
-  usePublishPreview,
-  useStoreOperation,
-  useStores,
-} from './use-stores'
+import { usePublishPreview, useStoreOperation, useStores } from './use-stores'
 
 const ISSUE_NAMESPACES = ['stores', 'network', 'common']
 
@@ -244,7 +244,7 @@ export function PublishToStoreDialog({
     if (
       phase === 'operation' &&
       current !== null &&
-      isActiveOperation(current.status)
+      isActiveOperationStatus(current.status)
     ) {
       setCloseConfirmOpen(true)
       return
@@ -480,7 +480,7 @@ export function PublishToStoreDialog({
             {t('publishDialog.openLog')}
           </Link>
         </div>
-        {isActiveOperation(current.status) ? (
+        {isActiveOperationStatus(current.status) ? (
           <StoreOperationProgress
             operation={current}
             stepsLabel={t('publishDialog.operationSteps')}
@@ -568,7 +568,7 @@ export function PublishToStoreDialog({
       )
     }
     if (phase === 'operation') {
-      const active = current !== null && isActiveOperation(current.status)
+      const active = current !== null && isActiveOperationStatus(current.status)
       if (active) {
         return (
           <Button variant="secondary" onClick={handleClose}>
@@ -617,14 +617,7 @@ export function PublishToStoreDialog({
           <Button
             variant="primary"
             loading={publish.isPending}
-            disabled={
-              demo ||
-              publish.isPending ||
-              !preview.data ||
-              !previewReady ||
-              confirmSnapshot === null ||
-              confirmDataChanged
-            }
+            disabled={confirmActionDisabled}
             onClick={() => {
               if (confirmSnapshot === null || confirmDataChanged) return
               startPublish({ version: confirmSnapshot.version })
@@ -682,6 +675,40 @@ export function PublishToStoreDialog({
     )
   }
 
+  const confirmActionDisabled =
+    demo ||
+    publish.isPending ||
+    !preview.data ||
+    !previewReady ||
+    confirmSnapshot === null ||
+    confirmDataChanged
+
+  // Основное действие текущей фазы: Ctrl+Enter вызывает его, только пока
+  // соответствующая кнопка доступна
+  const primaryAction = (): (() => void) | undefined => {
+    if (phase === 'confirm') {
+      if (confirmActionDisabled || confirmSnapshot === null) return undefined
+      const snapshot = confirmSnapshot
+      return () => startPublish({ version: snapshot.version })
+    }
+    if (phase === 'form') {
+      if (replaceTag !== null) {
+        if (!canFormPublish) return undefined
+        return () =>
+          startPublish({ replace: true, confirmedTag: confirmTag.trim() })
+      }
+      const data = preview.data
+      if (!canFormPublish || effectiveStoreId === null || data === undefined) {
+        return undefined
+      }
+      return () => {
+        setConfirmSnapshot(data)
+        setPhase('confirm')
+      }
+    }
+    return undefined
+  }
+
   let body: ReactNode = previewBody()
   if (phase === 'confirm') {
     const version = confirmSnapshot?.version ?? ''
@@ -725,6 +752,7 @@ export function PublishToStoreDialog({
         onClose={handleClose}
         title={t('publishDialog.title')}
         size="md"
+        onPrimary={primaryAction()}
         footer={footer()}
       >
         {body}

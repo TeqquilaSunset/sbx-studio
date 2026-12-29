@@ -10,7 +10,7 @@ import { Lock } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type {
   RuleCreateRequest,
   RuleView,
@@ -147,12 +147,11 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
     return <EnvironmentNotice kind={environment.kind} />
   }
 
-  const mutationError =
-    createRule.error instanceof ApiError
-      ? createRule.error.body
-      : removeRule.error instanceof ApiError
-        ? removeRule.error.body
-        : null
+  const mutationError = createRule.error
+    ? toErrorBody(createRule.error)
+    : removeRule.error
+      ? toErrorBody(removeRule.error)
+      : null
 
   const rows = rules.data ?? []
 

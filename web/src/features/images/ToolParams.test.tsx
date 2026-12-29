@@ -73,7 +73,11 @@ describe('ToolParamsForm — форма по paramsSchema', () => {
 
     expect(screen.getByLabelText('Имя')).toBeInTheDocument()
     expect(screen.getByText(/Название пакета/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Подробный журнал')).toBeInTheDocument()
+    // Булев параметр — флажок с зоной нажатия 24×24 (T-3.13.116)
+    const verbose = screen.getByLabelText('Подробный журнал')
+    expect(verbose).toBeInTheDocument()
+    expect(verbose.parentElement).toHaveClass('size-6')
+    expect(verbose.parentElement?.tagName).toBe('LABEL')
     expect(screen.getByText(/Печатать журнал установки/)).toBeInTheDocument()
     expect(screen.getByLabelText('Повторы')).toHaveAttribute('type', 'number')
     expect(screen.getByText(/Число попыток загрузки/)).toBeInTheDocument()

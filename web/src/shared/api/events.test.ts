@@ -9,7 +9,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMockApi, type MockEventsConnection } from './mock/mock-api'
 import { wireEvents } from './events'
 import type { EventBridge } from './events'
-import type { LogLine, Operation, SystemStatus } from './contracts'
+import type {
+  LogLine,
+  Operation,
+  StoreCatalogProgressData,
+  SystemStatus,
+} from './contracts'
 
 const sampleOperation = (id: string): Operation => ({
   id,
@@ -158,17 +163,19 @@ describe('wireEvents', () => {
     bridge.close()
   })
 
-  it('op.log раздаёт строки подписчикам шины журнала', async () => {
+  it('op.log раздаёт строки пакета подписчикам шины журнала по порядку', async () => {
     const { bridge, connection } = await setup()
     const received: LogLine[] = []
     const unsubscribe = bridge.logBus.subscribeLog('op-x', (line) =>
       received.push(line),
     )
 
-    connection.emit('op.log', 'op-x', logLine(1))
-    connection.emit('op.log', 'other', logLine(99))
+    connection.emit('op.log', 'op-x', {
+      lines: [logLine(1), logLine(2), logLine(3)],
+    })
+    connection.emit('op.log', 'other', { lines: [logLine(99)] })
 
-    expect(received).toEqual([logLine(1)])
+    expect(received).toEqual([logLine(1), logLine(2), logLine(3)])
     unsubscribe()
     bridge.close()
   })
@@ -181,10 +188,14 @@ describe('wireEvents', () => {
     )
 
     connection.emit('op.log', 'op-x', {
-      line: 7,
-      stream: 'stdout',
-      level: 'info',
-      text: 'line without ts',
+      lines: [
+        {
+          line: 7,
+          stream: 'stdout',
+          level: 'info',
+          text: 'line without ts',
+        },
+      ],
     })
 
     expect(received).toHaveLength(1)
@@ -192,6 +203,22 @@ describe('wireEvents', () => {
     expect(received[0]?.text).toBe('line without ts')
     expect(received[0]?.ts).toBeTruthy()
     expect(Number.isNaN(new Date(received[0]?.ts ?? '').getTime())).toBe(false)
+    unsubscribe()
+    bridge.close()
+  })
+
+  it('op.log с пустым или неверным пакетом ничего не публикует', async () => {
+    const { bridge, connection } = await setup()
+    const received: LogLine[] = []
+    const unsubscribe = bridge.logBus.subscribeLog('op-x', (line) =>
+      received.push(line),
+    )
+
+    connection.emit('op.log', 'op-x', { lines: [] })
+    connection.emit('op.log', 'op-x', { lines: 'bad' })
+    connection.emit('op.log', 'op-x', { line: 1, text: 'old shape' })
+
+    expect(received).toEqual([])
     unsubscribe()
     bridge.close()
   })
@@ -336,6 +363,35 @@ describe('wireEvents — входящие разрешения (T-3.2.1)', () =>
       expect(qc.getQueryState(['stores', 'list'])?.isInvalidated).toBe(true)
       expect(qc.getQueryState(['library'])?.isInvalidated).toBe(true)
     })
+    bridge.close()
+  })
+})
+
+describe('wireEvents — ход чтения каталога хранилища (T-3.13.19)', () => {
+  it('store.catalog_progress доставляет ход чтения в шину', async () => {
+    const { bridge, connection } = await setup()
+    const received: StoreCatalogProgressData[] = []
+    const unsubscribe = bridge.catalogProgressBus.subscribe((event) =>
+      received.push(event),
+    )
+
+    connection.emit('store.catalog_progress', undefined, {
+      store: 'corp-nexus',
+      repositories: 2,
+      total: 5,
+    })
+    connection.emit('store.catalog_progress', undefined, {
+      store: 'corp-nexus',
+      repositories: 3,
+      total: null,
+    })
+    connection.emit('store.catalog_progress', undefined, { store: 'bad' })
+
+    expect(received).toEqual([
+      { store: 'corp-nexus', repositories: 2, total: 5 },
+      { store: 'corp-nexus', repositories: 3, total: null },
+    ])
+    unsubscribe()
     bridge.close()
   })
 })

@@ -128,9 +128,7 @@ describe('HealthPanel', () => {
       '[data-check-id="approvals"]',
     )
     if (!row) throw new Error('no approvals row')
-    expect(
-      within(row).getByText('Входящие разрешения ожидают решения: 2'),
-    ).toBeInTheDocument()
+    expect(within(row).getByText('Ожидают решения: 2')).toBeInTheDocument()
     expect(within(row).queryByText('ожидают: 2')).not.toBeInTheDocument()
   })
 
@@ -171,9 +169,7 @@ describe('HealthPanel', () => {
       within(problems).getByRole('button', { name: 'Освободить место' }),
     ).toBeInTheDocument()
     expect(problems.querySelector('[data-check-id="approvals"]')).toBeNull()
-    expect(
-      screen.queryByText('Входящие разрешения ожидают решения: 1'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Ожидают решения: 1')).not.toBeInTheDocument()
 
     await user.click(
       within(hidden).getByRole('button', {
@@ -213,5 +209,31 @@ describe('HealthPanel', () => {
       expect(router.state.location.pathname).toBe('/diagnostics'),
     )
     expect(router.state.location.hash).toBe('disk')
+  })
+
+  it('сбой обновления проверки показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: base.checks.map((check) =>
+        check.id === 'disk'
+          ? {
+              ...check,
+              status: 'warn',
+              action: { code: 'health.action.recheck', params: {} },
+            }
+          : check,
+      ),
+    })
+    vi.spyOn(api, 'refreshHealth').mockRejectedValue(new Error('network down'))
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Проверить' }))
+
+    expect(await screen.findByText('Проверка не выполнена')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
   })
 })

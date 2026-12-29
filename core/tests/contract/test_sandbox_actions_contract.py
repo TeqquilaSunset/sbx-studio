@@ -281,7 +281,7 @@ def test_create_returns_202_and_env_secret_not_in_log(tmp_path: Path) -> None:
         assert body["type"] == "sandbox.create"
         assert body["object"] == "demo"
         assert body["title"] == {"code": "op.sandbox.create", "params": {"name": "demo"}}
-        assert body["queueClass"] is None
+        assert body["queueClass"] == "sandbox:demo"
 
         done = wait_operation(h, body["id"])
         assert done.status.value == "succeeded"

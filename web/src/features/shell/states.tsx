@@ -9,9 +9,10 @@ import { useIsConnectionLost } from '@/shared/api/bridge-context'
 import { useUpdateSettings } from '@/shared/api/queries'
 import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { hintText, messageText } from './message-text'
+import { issueText } from '@/features/network/issue-text'
 import { useDelayedFlag } from '@/shared/lib/use-delayed-flag'
 import { ApiError } from '@/shared/api/client'
-import type { ErrorBody } from '@/shared/api/contracts'
+import type { ErrorBody, Issue } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 import { ErrorCard as SharedErrorCard } from '@/shared/ui/error-card'
 import { hiddenInSimpleMode, useSimpleInterface } from './interface-mode'
@@ -364,6 +365,37 @@ export function ConnectionLostBanner() {
     <div className="sbx-banner" data-tone="warning" role="status">
       <span>{t('states.connectionLost')}</span>
       <span className="sbx-muted">{t('states.connectionLostHint')}</span>
+    </div>
+  )
+}
+
+/**
+ * Предупреждения ответа ядра (СИСТ-2): основная запись выполнена, побочная —
+ * нет (история файла, запись о запуске). Показываются рядом с результатом,
+ * а не теряются и не выглядят ошибкой.
+ */
+export function WarningList({
+  items,
+  title,
+  namespaces = ['settings'],
+}: {
+  items: readonly Issue[]
+  title?: ReactNode
+  /** Словари, где лежат тексты кодов; запасные слои — operations и common */
+  namespaces?: string[]
+}) {
+  const { t, i18n } = useTranslation('operations')
+  if (items.length === 0) return null
+  return (
+    <div role="status" className="flex flex-col gap-1 text-sm">
+      <p className="sbx-muted m-0 font-medium">
+        {title ?? t('detail.warningsTitle')}
+      </p>
+      <ul className="m-0 list-disc pl-5">
+        {items.map((item, index) => (
+          <li key={index}>{issueText(i18n, item, namespaces)}</li>
+        ))}
+      </ul>
     </div>
   )
 }

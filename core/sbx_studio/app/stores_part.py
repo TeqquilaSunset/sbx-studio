@@ -37,6 +37,7 @@ from sbx_studio.registry.stores import StoreService
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.secrets import SecretsApi
 from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Params
 
 
 @dataclass
@@ -64,6 +65,7 @@ def build_stores_part(
     store_client_factory: StoreClientFactory | None = None,
     kit_dir: Callable[[str], Path] | None = None,
     builder: BuilderPort | None = None,
+    publish: Callable[[str, Params], object] | None = None,
 ) -> StoresPart:
     """Собирает службу хранилищ, операции и роутер поверх библиотеки.
 
@@ -75,6 +77,8 @@ def build_stores_part(
     без него создаётся на ``data_dir/registry``. ``scrubber`` скрывает
     значение ключа в журналах и ошибках. ``kit_dir`` и ``builder`` — публикация
     кита v3 в OCI-хранилище (T-3.1.10): каталог кита и сборщик buildx.
+    ``publish`` — публикация событий шины (ход чтения каталога, T-3.13.19);
+    без него события не публикуются.
     """
     # Старт ядра: остатки импорта и публикации кита, пережившие падение,
     # старше часа убираются; свежие не трогаются, ошибки не мешают запуску.
@@ -110,6 +114,7 @@ def build_stores_part(
             store_client_factory=store_client_factory,
             kit_dir=kit_dir,
             builder=builder,
+            publish=publish,
         )
     passports = StorePassportService(
         library,

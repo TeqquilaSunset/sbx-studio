@@ -39,8 +39,6 @@
   },
   "usedBy": {
     "none": "—",
-    "images": "Images",
-    "providers": "Providers",
     "imageLink": "Image {{name}}",
     "providerLink": "Provider {{name}}"
   },
@@ -142,9 +140,8 @@
     "uninstallSuccess": "Certificate {{name}} removed from sandbox {{sandbox}}",
     "stopped": "Sandbox {{name}} is stopped — installing and removing certificates is unavailable so the sandbox is not started.",
     "demo": "Demo mode: installing and removing certificates is unavailable — data comes from the demo recordings.",
-    "operationFailed": "Certificate operation failed",
     "issuerNotTrusted": "The certificate is in the trust store, but its issuer is not trusted yet: install the issuer certificate (root or intermediate CA).",
-    "restartSkipped": "The agent server was not restarted: restarting after a trust store change is not verified. New agent connections will see the certificate after it restarts.",
+    "restartSkipped": "There is no agent server — no restart is needed",
     "openLog": "Open operation log"
   },
   "tls": {
@@ -180,8 +177,7 @@
       "chainDiffers": "Proxy {{proxy}}; direct {{directIssuer}}, via proxy {{proxyIssuer}}",
       "chainSkipped": "{{reason}}: {{message}}",
       "agentOk": "HTTP {{code}}",
-      "agentError": "{{reason}}: {{code}} {{message}}",
-      "verdict": "{{verdict}}"
+      "agentError": "{{reason}}: {{code}} {{message}}"
     },
     "sources": {
       "rule": "sandbox rule",

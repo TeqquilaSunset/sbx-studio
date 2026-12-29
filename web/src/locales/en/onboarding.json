@@ -41,8 +41,6 @@
     "create": "Create",
     "open": "Open and validate",
     "up": "Up",
-    "close": "Close",
-    "confirm": "Confirm",
     "cancel": "Cancel"
   },
   "sbx": {
@@ -55,9 +53,7 @@
     "updateTitle": "Update sbx",
     "updateHint": "Run the update command and press Recheck",
     "notFound": "sbx is not found on this machine",
-    "notFoundHint": "Install sbx following the instructions below and press Recheck",
-    "checking": "Checking the environment…",
-    "verifiedRange": "Verified range: {{range}}"
+    "notFoundHint": "Install sbx following the instructions below and press Recheck"
   },
   "install": {
     "intro": "Install the Docker Sandboxes CLI for your operating system.",
@@ -84,7 +80,6 @@
     "unknown": "Sign-in status is unknown",
     "already": "Already signed in — press Next",
     "intro": "Sign-in is required for sbx to pull templates and images.",
-    "showTerminal": "Sign-in terminal",
     "refreshFailed": "Could not refresh the state after sign-in"
   },
   "policy": {
@@ -143,7 +138,6 @@
     "imagesCount": "Images in the library: {{count}}"
   },
   "image": {
-    "title": "First image",
     "intro": "Build the first image of the library or skip the step and come back later.",
     "selectLabel": "Image",
     "selectPlaceholder": "Choose an image",
@@ -158,7 +152,6 @@
     "tarImportHint": "The tar import opens on the Distribution screen"
   },
   "profile": {
-    "title": "First launch profile",
     "intro": "Create the first launch profile with the chosen image so it can be launched in one click. This step is optional and can be skipped.",
     "imagesLabel": "Image",
     "imagesHint": "Library image the sandbox will be created from.",

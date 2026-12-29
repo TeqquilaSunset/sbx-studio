@@ -11,7 +11,11 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 
-import { api } from '@/shared/api'
+import {
+  api,
+  isActiveOperationStatus,
+  isTerminalOperationStatus,
+} from '@/shared/api'
 import type {
   BuildExportBody,
   BuildExportResult,
@@ -29,12 +33,6 @@ export const buildsKeys = {
 }
 
 export const BUILD_HISTORY_LIMIT = 20
-
-const isActiveStatus = (status: OperationStatus): boolean =>
-  status === 'queued' || status === 'running' || status === 'cancelling'
-
-const isTerminalStatus = (status: OperationStatus): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 export function useBuildRecords(
   limit: number = BUILD_HISTORY_LIMIT,
@@ -108,8 +106,8 @@ export function useRefreshBuildsOnBuildFinished(): void {
       const previousStatus = previous?.get(operation.id)
       if (
         previousStatus !== undefined &&
-        isActiveStatus(previousStatus) &&
-        isTerminalStatus(operation.status)
+        isActiveOperationStatus(previousStatus) &&
+        isTerminalOperationStatus(operation.status)
       ) {
         finished = true
       }

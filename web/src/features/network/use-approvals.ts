@@ -11,13 +11,8 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 
-import {
-  api,
-  applyOperation,
-  queryKeys,
-  shareOperation,
-  type Operation,
-} from '@/shared/api'
+import { api, applyOperation, queryKeys, type Operation } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   ApprovalDetailView,
   ApprovalView,
@@ -67,9 +62,6 @@ export function useRespondApproval() {
   })
 }
 
-const isTerminal = (status: Operation['status']): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
-
 /**
  * Ход ответа в диалоге: события op.updated кладут операцию в этот же кеш,
  * опрос — запасной путь, пока операция не завершена. Список запросов
@@ -78,16 +70,5 @@ const isTerminal = (status: Operation['status']): boolean =>
 export function useApprovalOperation(
   operationId: string | null,
 ): UseQueryResult<Operation> {
-  return useQuery({
-    queryKey: queryKeys.operation(operationId ?? ''),
-    queryFn: () => api.getOperation(operationId as string),
-    enabled: operationId !== null,
-    refetchInterval: (query) => {
-      const operation = query.state.data as Operation | undefined
-      return operation !== undefined && !isTerminal(operation.status)
-        ? 400
-        : false
-    },
-    structuralSharing: shareOperation,
-  })
+  return useTrackedOperation(operationId)
 }

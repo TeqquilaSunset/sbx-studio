@@ -14,6 +14,7 @@ import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { useSandboxOperation } from '@/features/sandboxes/use-sandboxes-actions'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
@@ -63,6 +64,7 @@ export function McpSection() {
   const [authRemoveTarget, setAuthRemoveTarget] = useState<string | null>(null)
   const [operation, setOperation] = useState<Operation | null>(null)
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  const [cancelError, setCancelError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const removeMutation = useRemoveMcpServer()
@@ -350,6 +352,13 @@ export function McpSection() {
         />
       ) : null}
 
+      {cancelError !== null ? (
+        <CancelErrorNotice
+          error={cancelError}
+          onDismiss={() => setCancelError(null)}
+        />
+      ) : null}
+
       {currentOperation ? (
         <OperationSummary operation={currentOperation} />
       ) : null}
@@ -437,6 +446,9 @@ export function McpSection() {
           onAuthRemoved={(name) => {
             setNotice(t('success.authRemoved', { name }))
           }}
+          onCancelError={(error) => {
+            setCancelError(error)
+          }}
         />
       ) : null}
 
@@ -447,6 +459,9 @@ export function McpSection() {
         destructive
         title={t('removeDialog.title', { name: removeTarget ?? '' })}
         description={t('removeDialog.description')}
+        consequences={[
+          t('removeDialog.consequence', { name: removeTarget ?? '' }),
+        ]}
         requireName={removeTarget ?? undefined}
         nameLabel={t('removeDialog.nameLabel')}
         confirmLabel={t('removeDialog.confirm')}

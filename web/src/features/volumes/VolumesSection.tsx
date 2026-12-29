@@ -9,16 +9,10 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import {
-  ApiError,
-  api,
-  applyOperation,
-  queryKeys,
-  shareOperation,
-  toErrorBody,
-} from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation, VolumeView } from '@/shared/api/contracts'
 import { isTerminalOperationStatus } from '@/shared/api/operations'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { useSystemStatus } from '@/shared/api/queries'
 import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { unknownOperationError } from '@/features/distribution/error-body'
@@ -29,6 +23,8 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { hintText, messageText } from '@/features/shell/message-text'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { formatVolumeSize } from '@/shared/lib/format'
+import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -41,24 +37,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-const OPERATION_POLL_MS = 400
-
-/** Слежение за операцией удаления: кеш общий с событиями op.updated, опрос — запасной путь */
-function useRemoveOperation(id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && !isTerminalOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
-}
 
 interface ActiveRemove {
   name: string
@@ -73,6 +51,16 @@ interface InUseInfo {
 
 function DisplayValue({ value }: { value: string | null | undefined }) {
   return <>{value == null || value === '' ? '—' : value}</>
+}
+
+/** Размер тома: запись sbx («2g») — по языку интерфейса, неразборная — как есть */
+function DisplaySize({ value }: { value: string | null | undefined }) {
+  const lang = useLocale()
+  return (
+    <>
+      {value == null || value === '' ? '—' : formatVolumeSize(value, { lang })}
+    </>
+  )
 }
 
 export function VolumesSection() {
@@ -93,7 +81,7 @@ export function VolumesSection() {
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
   const [activeRemove, setActiveRemove] = useState<ActiveRemove | null>(null)
   const handledRemove = useRef<string | null>(null)
-  const trackedRemove = useRemoveOperation(activeRemove?.operation.id ?? null)
+  const trackedRemove = useTrackedOperation(activeRemove?.operation.id ?? null)
   const currentRemove = activeRemove
     ? (trackedRemove.data ?? activeRemove.operation)
     : null
@@ -280,7 +268,7 @@ export function VolumesSection() {
                     {volume.path || '—'}
                   </TableCell>
                   <TableCell>
-                    <DisplayValue value={volume.size} />
+                    <DisplaySize value={volume.size} />
                   </TableCell>
                   <TableCell>
                     <span className="flex flex-wrap items-center gap-2">
@@ -391,6 +379,12 @@ export function VolumesSection() {
         onClose={() => setCardVolume(null)}
         title={t('card.title')}
         size="md"
+        onPrimary={() => {
+          if (!demo && cardVolume) {
+            setDeleteTarget(cardVolume)
+            setCardVolume(null)
+          }
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={() => setCardVolume(null)}>
@@ -432,7 +426,7 @@ export function VolumesSection() {
             <dd className="sbx-mono m-0 break-all">{cardVolume.path || '—'}</dd>
             <dt className="sbx-muted">{t('card.size')}</dt>
             <dd className="m-0">
-              <DisplayValue value={cardVolume.size} />
+              <DisplaySize value={cardVolume.size} />
             </dd>
             <dt className="sbx-muted">{t('card.mode')}</dt>
             <dd className="sbx-mono m-0">

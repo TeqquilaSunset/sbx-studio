@@ -534,4 +534,21 @@ describe('NetworkPage — баннер незаконченной правки �
     expect(hasDraft(SCOPE, 'network-group:nuget')).toBe(false)
     expect(hasDraft(SCOPE, 'image-new:new')).toBe(true)
   })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    mockEmptyPage()
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 1,
+    })
+    renderNetwork()
+
+    expect(
+      await screen.findByText('1 файл библиотеки не читается'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
+  })
 })

@@ -11,8 +11,8 @@ import { markNoReload, noReloadKept, t, skipWithoutCore } from './helpers'
 // Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
 skipWithoutCore(test)
 
-// Возврат к списку — кнопка в полосе действий с доступным именем editor.backAria
-const backToGroups = /^(Назад к списку групп|Back to groups)$/
+// Возврат к списку — кнопка «Назад» в полосе действий форм
+const backToGroups = /^(Назад|Back)$/
 
 function actionBar(page: import('@playwright/test').Page) {
   return page.getByTestId('form-action-bar')

@@ -81,14 +81,14 @@ async def test_slot_freed_when_log_writer_close_fails(tmp_path: Path) -> None:
 
 
 async def test_slot_freed_when_history_append_fails(tmp_path: Path) -> None:
-    """Сбой записи истории не оставляет операцию активной и слот занятым."""
+    """Сбой постановки записи истории не оставляет операцию активной и слот занятым."""
     engine = _make_engine(tmp_path)
     history = engine.history
 
-    def failing_append(operation: object) -> None:
+    def failing_enqueue(operation: object) -> None:
         raise OSError("history disk full")
 
-    history.append = failing_append  # type: ignore[method-assign]
+    history.enqueue = failing_enqueue  # type: ignore[method-assign]
 
     async def quick(ctx: OperationContext) -> None:
         pass

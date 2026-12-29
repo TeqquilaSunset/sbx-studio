@@ -16,6 +16,7 @@ MCP) не открывается. Спецификация кладёт exe че
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 from pathlib import Path
 
@@ -42,10 +43,23 @@ def missing_files(root: Path) -> list[str]:
     return missing
 
 
+def use_utf8_streams() -> None:
+    """Стандартные потоки — в UTF-8 с заменой непереводимого.
+
+    На машине, где стандартный поток в однобайтовой кодировке (задание build
+    конвейера GitHub на Windows — cp1252), кириллица итогового сообщения роняла
+    проверку уже после успешной сборки и сверки состава.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Проверка состава замороженного ядра")
     parser.add_argument("root", help="каталог сборки dist/core/sbx-studio-core")
     args = parser.parse_args(argv)
+    use_utf8_streams()
     root = Path(args.root)
     if not root.is_dir():
         print(f"нет каталога сборки: {root}", file=sys.stderr)

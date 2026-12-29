@@ -11,6 +11,7 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import { api } from '@/shared/api'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 import { resetMockLibrary } from '@/shared/api/mock/world'
 
@@ -76,5 +77,21 @@ describe('ImagesPage — адрес как источник истины (T-3.13
     expect(
       screen.queryByText('images/dotnet10.yaml', { exact: true }),
     ).not.toBeInTheDocument()
+  })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 2,
+    })
+    renderAt('/images')
+
+    expect(
+      await screen.findByText('2 файла библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
   })
 })

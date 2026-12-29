@@ -11,7 +11,7 @@ import { Link } from '@tanstack/react-router'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 
-import { issueHintText, issueText } from './issue-text'
+import { issueHintText, issueReasonText, issueText } from './issue-text'
 
 export interface ApiErrorCardProps {
   title: ReactNode
@@ -41,6 +41,11 @@ export function ApiErrorCard({
   const { t: tNetwork } = useTranslation('network')
   const { t: tCommon } = useTranslation('common')
   const first = namespaces[0] ?? 'network'
+  const reason = issueReasonText(
+    i18n,
+    { code: error.code, params: error.params },
+    namespaces,
+  )
   return (
     <section
       role="alert"
@@ -57,6 +62,9 @@ export function ApiErrorCard({
           namespaces,
         )}
       </p>
+      {reason !== null ? (
+        <p className="sbx-muted m-0 text-md">{reason}</p>
+      ) : null}
       {showDiagnostics ? (
         <p className="sbx-mono sbx-muted m-0 text-xs break-all">
           {tNetwork('error.code', { code: error.code })}

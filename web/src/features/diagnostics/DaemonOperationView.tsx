@@ -4,8 +4,7 @@
 
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import { isActiveOperationStatus, toErrorBody } from '@/shared/api'
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
@@ -23,10 +22,6 @@ export interface DaemonOperationViewProps {
   className?: string
 }
 
-function submitErrorBody(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
-}
-
 export function DaemonOperationView({
   operationId,
   action,
@@ -38,12 +33,12 @@ export function DaemonOperationView({
   useRefreshAfterDaemonOperation(operation.data)
   const data = operation.data
 
-  const error = submitErrorBody(submitError)
-  if (error !== null) {
+  // Сбой подачи показывается любым — не только ответом API (СИСТ-3)
+  if (submitError !== undefined && submitError !== null) {
     return (
       <ApiErrorCard
         title={t(`daemon.failed${capitalize(action)}`)}
-        error={error}
+        error={toErrorBody(submitError)}
         namespaces={['diagnostics', 'operations', 'common']}
         className={className}
       />
@@ -51,10 +46,7 @@ export function DaemonOperationView({
   }
   if (!data || operationId === null) return null
 
-  const running =
-    data.status === 'running' ||
-    data.status === 'queued' ||
-    data.status === 'cancelling'
+  const running = isActiveOperationStatus(data.status)
 
   return (
     <div className="flex flex-col gap-2">

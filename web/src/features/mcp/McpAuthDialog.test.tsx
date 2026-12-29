@@ -109,7 +109,7 @@ function removeAuthOperation(): Operation {
   }
 }
 
-function renderDialog() {
+function renderDialog(onCancelError?: (error: unknown) => void) {
   const onClose = vi.fn()
   const onAuthorized = vi.fn()
   const onAuthRemoved = vi.fn()
@@ -129,6 +129,7 @@ function renderDialog() {
           }}
           onAuthorized={onAuthorized}
           onAuthRemoved={onAuthRemoved}
+          onCancelError={onCancelError}
         />
       </QueryClientProvider>
     )
@@ -286,6 +287,35 @@ describe('McpAuthDialog', () => {
         name: 'Авторизация MCP-сервера: demo-remote',
       }),
     ).not.toBeInTheDocument()
+  })
+
+  it('сбой отмены при закрытии передаётся родителю для показа ошибки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'readAuthStatus').mockResolvedValue(authStatus())
+    vi.spyOn(api, 'startAuth').mockResolvedValue(runningAuthOperation())
+    vi.spyOn(api, 'getOperation').mockResolvedValue(runningAuthOperation())
+    const failure = new Error('network down')
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(failure)
+    const onCancelError = vi.fn()
+    renderDialog(onCancelError)
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Авторизация MCP-сервера: demo-remote',
+    })
+    await within(dialog).findByText('нужна авторизация')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Авторизовать' }),
+    )
+    await within(dialog).findByText('Авторизация идёт…')
+    await user.click(within(dialog).getByText('Закрыть'))
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Прервать авторизацию?',
+    })
+    await user.click(
+      within(confirm).getByRole('button', { name: 'Прервать и закрыть' }),
+    )
+
+    await waitFor(() => expect(onCancelError).toHaveBeenCalledWith(failure))
   })
 
   it('неотменяемую операцию нельзя прервать, пояснение показано', async () => {

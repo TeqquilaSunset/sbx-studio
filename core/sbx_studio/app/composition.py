@@ -699,6 +699,7 @@ def compose(
         demo=state.demo,
         kit_dir=render.kit_dir,
         builder=pipeline.service.builder,
+        publish=bridge.publish,
     )
 
     # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.

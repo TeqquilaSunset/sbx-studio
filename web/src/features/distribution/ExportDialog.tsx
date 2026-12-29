@@ -24,6 +24,7 @@ import { useSystemStatus } from '@/shared/api/queries'
 import { LoadingState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { useCancelOperation } from '@/features/operations/use-operations'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { messageText } from '@/features/shell/message-text'
 import { useStores } from '@/features/stores/use-stores'
@@ -240,6 +241,9 @@ export function ExportDialog({
     zipKit.isPending ||
     publishKit.isPending ||
     publishActive
+  const blockedHint = publishActive
+    ? t('tars.exportBlockedByPublish')
+    : undefined
 
   const loading = images.isPending || templates.isPending
   const loadError = images.isError
@@ -262,6 +266,9 @@ export function ExportDialog({
         onClose={handleClose}
         title={t('tars.exportDialogTitle')}
         size="md"
+        onPrimary={() => {
+          if (selected !== null && !busy) submit()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={handleClose}>
@@ -271,9 +278,8 @@ export function ExportDialog({
               variant="secondary"
               disabled={selected === null || busy}
               loading={zipKit.isPending}
-              title={
-                publishActive ? t('tars.exportBlockedByPublish') : undefined
-              }
+              title={blockedHint}
+              aria-description={blockedHint}
               onClick={submitZip}
             >
               {t('tars.zipKit')}
@@ -282,9 +288,8 @@ export function ExportDialog({
               variant="primary"
               disabled={selected === null || busy}
               loading={exportImage.isPending}
-              title={
-                publishActive ? t('tars.exportBlockedByPublish') : undefined
-              }
+              title={blockedHint}
+              aria-description={blockedHint}
               onClick={submit}
             >
               {t('tars.exportConfirm')}
@@ -607,6 +612,12 @@ export function ExportDialog({
                       </Button>
                     </div>
                   ) : null}
+                  {cancelOperation.error ? (
+                    <CancelErrorNotice
+                      error={cancelOperation.error}
+                      onDismiss={() => cancelOperation.reset()}
+                    />
+                  ) : null}
                   {currentPublish.status === 'failed' ? (
                     <ApiErrorCard
                       title={t('tars.kitPublishFailed')}
@@ -677,6 +688,12 @@ export function ExportDialog({
           image: selected ?? '',
           store: selectedStore?.title || selectedStore?.id || '',
         })}
+        consequences={[
+          t('tars.kitPublishConfirmConsequence', {
+            image: selected ?? '',
+            store: selectedStore?.title || selectedStore?.id || '',
+          }),
+        ]}
         confirmLabel={t('tars.kitPublishConfirm')}
       />
     </>

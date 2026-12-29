@@ -6,12 +6,13 @@
 // открыт.
 
 import { RefreshCw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import type { LogEntry } from '@/shared/api/domains/network-rules'
 import {
   useSystemStatus,
@@ -30,6 +31,7 @@ import { CopyableRow } from '@/shared/ui/copyable-row'
 import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
+import { Notification } from '@/shared/ui/notification'
 import { Select } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
 import {
@@ -52,6 +54,9 @@ type ImageNotice =
   | { kind: 'changed'; imageId: string }
   | { kind: 'exists'; imageId: string; outdated: boolean }
 
+/** Уведомление о действии закрывается само через 8 секунд */
+const NOTICE_MS = 8_000
+
 function stamp(iso: string, lang: string): string {
   if (!iso) return '—'
   const date = new Date(iso)
@@ -72,6 +77,7 @@ function hiddenMatches(key: string, host: string): boolean {
 export function BlockedLogPanel() {
   const { t } = useTranslation('network')
   const locale = useLocale()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const sandboxes = useSandboxes()
   const settings = useSettings()
@@ -86,10 +92,17 @@ export function BlockedLogPanel() {
   const [actionEntry, setActionEntry] = useState<LogEntry | null>(null)
   const [actionScope, setActionScope] = useState<HostActionScope>('sandbox')
   const [imageNotice, setImageNotice] = useState<ImageNotice | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  // Новая строка — новый объект: таймер автозакрытия перезапускается на каждом уведомлении
+  const [notice, setNotice] = useState<{ text: string } | null>(null)
   const [pendingOpId, setPendingOpId] = useState<string | null>(null)
-  const [hideError, setHideError] = useState<ApiError | null>(null)
+  const [hideError, setHideError] = useState<ErrorBody | null>(null)
   useRefreshOnRuleOperation(pendingOpId)
+
+  useEffect(() => {
+    if (notice === null) return
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   const log = useNetworkLog({
     ...(sandbox ? { sandbox } : {}),
@@ -129,15 +142,15 @@ export function BlockedLogPanel() {
       { hiddenHosts: next },
       {
         onSuccess: () => {
-          setNotice(
-            t(hide ? 'log.hiddenNotice' : 'log.unhiddenNotice', {
+          setNotice({
+            text: t(hide ? 'log.hiddenNotice' : 'log.unhiddenNotice', {
               host: entry.host,
             }),
-          )
+          })
           void queryClient.invalidateQueries({ queryKey: networkKeys.logAll })
         },
         onError: (error) => {
-          if (error instanceof ApiError) setHideError(error)
+          setHideError(toErrorBody(error))
         },
       },
     )
@@ -202,14 +215,16 @@ export function BlockedLogPanel() {
         </p>
       ) : null}
       {notice ? (
-        <p role="status" className="sbx-muted m-0 text-md">
-          {notice}
-        </p>
+        <Notification
+          tone="success"
+          title={notice.text}
+          onDismiss={() => setNotice(null)}
+        />
       ) : null}
       {hideError ? (
         <ApiErrorCard
           title={t('log.hideFailed')}
-          error={hideError.body}
+          error={hideError}
           namespaces={['network', 'settings']}
         />
       ) : null}
@@ -353,7 +368,7 @@ export function BlockedLogPanel() {
             setImageNotice({ kind: 'exists', imageId, outdated })
           }
           onGroupChanged={(title) => {
-            setNotice(t('log.groupAdded', { group: title }))
+            setNotice({ text: t('log.groupAdded', { group: title }) })
           }}
         />
       ) : null}
@@ -365,6 +380,16 @@ export function BlockedLogPanel() {
           imageNotice?.kind === 'exists'
             ? t('action.imageExistsTitle')
             : t('action.imageDoneTitle')
+        }
+        onPrimary={
+          imageNotice !== null &&
+          (imageNotice.kind === 'changed' || imageNotice.outdated)
+            ? () => {
+                const imageId = imageNotice.imageId
+                setImageNotice(null)
+                void navigate({ to: '/images', search: { image: imageId } })
+              }
+            : undefined
         }
         footer={
           <>

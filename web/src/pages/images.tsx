@@ -14,6 +14,7 @@ import { Banner, BannerAction } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { ImageEditor } from '@/features/images/ImageEditor'
 import { ImageList } from '@/features/images/ImageList'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 
 function imageIdFromSearch(search: Record<string, unknown>): string | null {
   const image = search.image
@@ -76,6 +77,7 @@ export function ImagesPage() {
       <p className="sbx-muted mt-0 mb-4 max-w-[65ch] text-md">
         {t('subtitle')}
       </p>
+      <LibraryBrokenWarning className="mb-4" />
       {draftExists ? (
         <Banner
           className="mb-4"

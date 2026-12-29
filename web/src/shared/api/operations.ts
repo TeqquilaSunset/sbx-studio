@@ -65,6 +65,11 @@ export function shareOperations(previous: unknown, next: unknown): unknown {
   return replaceEqualDeep(previous, mergeOperationLists(cached, next))
 }
 
+/** Активный статус: операция ещё выполняется или отменяется */
+export function isActiveOperationStatus(status: OperationStatus): boolean {
+  return status === 'queued' || status === 'running' || status === 'cancelling'
+}
+
 /** Терминальный статус: после него операция уже не меняется */
 export function isTerminalOperationStatus(status: OperationStatus): boolean {
   return (

@@ -54,16 +54,44 @@ test('i18n: словари ru и en полны и подставляют пар�
   const enKeys = Object.keys(i18n.SHELL_MESSAGES.en).sort();
   assert.deepEqual(enKeys, ruKeys);
   assert.equal(
-    i18n.t('ru', 'launchError.detail', { code: 'profile.not_found' }),
-    'Код ошибки: profile.not_found',
-  );
-  assert.equal(
     i18n.t('en', 'launchError.message', { profile: 'Demo' }),
     'Profile “Demo” was not launched.',
   );
   assert.equal(i18n.t('ru', 'tray.open'), 'Открыть sbx-studio');
   assert.equal(i18n.t('en', 'tray.open'), 'Open sbx-studio');
   assert.equal(i18n.t('ru', 'unsaved.message'), 'Есть несохранённые изменения. Выйти без сохранения?');
+});
+
+test('launchErrorDetail: известные коды переводятся, сырой код и текст ошибки не показываются', () => {
+  const codes = [
+    'request.failed',
+    'auth.required',
+    'request.invalid',
+    'request.not_found',
+    'internal.error',
+    'system.no_sbx',
+  ];
+  for (const code of codes) {
+    for (const lang of ['ru', 'en']) {
+      const detail = i18n.launchErrorDetail(lang, code);
+      assert.ok(!detail.includes(code), `${lang} / ${code}: код в диалоге`);
+      assert.match(detail, lang === 'ru' ? /журнале операций/ : /operations log/);
+    }
+  }
+  assert.equal(
+    i18n.launchErrorDetail('ru', 'auth.required').split('\n')[0],
+    'Нужно войти в приложение заново.',
+  );
+  assert.equal(
+    i18n.launchErrorDetail('en', 'system.no_sbx').split('\n')[0],
+    'sbx was not found on this machine.',
+  );
+  const unknown = i18n.launchErrorDetail('ru', 'profile.not_found');
+  assert.equal(unknown, i18n.launchErrorDetail('ru', null));
+  assert.ok(!unknown.includes('profile.not_found'));
+  const rawMessage = i18n.launchErrorDetail('ru', 'connect ECONNREFUSED 127.0.0.1:1');
+  assert.equal(rawMessage, unknown);
+  assert.ok(!rawMessage.includes('ECONNREFUSED'));
 });
 
 test('resolveShellLanguage: явный выбор побеждает язык ОС, auto и сбой — язык ОС', () => {
@@ -202,6 +230,7 @@ test('shell-settings: язык читается из settings.json ядра, с�
   }
 });
 
+// FR-APP-09: окно помнит размер, положение и масштаб; масштаб — клавишами и в меню трея.
 test('shell-settings: масштаб и границы окна переживают запись и чтение', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-settings-'));
   try {

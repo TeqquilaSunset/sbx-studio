@@ -9,6 +9,14 @@ import type { ErrorDetail } from '@/shared/api/contracts'
 
 const PLACE_KEYS = ['file', 'key', 'line', 'column'] as const
 
+/** Коды причины сбоя учётных данных хранилища: `store.credential_reason.<reason>` */
+const CREDENTIAL_REASONS: readonly string[] = [
+  'os_store_unavailable',
+  'sbx_unavailable',
+  'access_denied',
+  'unknown',
+]
+
 /** Текст одной подробности по коду и параметрам */
 export function issueText(
   i18n: I18nInstance,
@@ -41,6 +49,27 @@ export function issueText(
     }
   }
   return issue.code
+}
+
+/** Текст причины сбоя учётных данных хранилища отдельной строкой; нет причины — null */
+export function issueReasonText(
+  i18n: I18nInstance,
+  issue: Pick<ErrorDetail, 'code' | 'params'>,
+  namespaces: string[] = ['network'],
+): string | null {
+  if (issue.code !== 'store.credential_failed') return null
+  const raw = issue.params?.reason
+  const reason =
+    typeof raw === 'string' && CREDENTIAL_REASONS.includes(raw)
+      ? raw
+      : 'unknown'
+  const key = `store.credential_reason.${reason}`
+  for (const ns of [...namespaces, 'common']) {
+    if (i18n.exists(key, { ns, keySeparator: false })) {
+      return i18n.t(key, { ns, keySeparator: false })
+    }
+  }
+  return null
 }
 
 /** Текст подсказки подробности; неизвестный код — нейтральная строка */

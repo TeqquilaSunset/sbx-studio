@@ -103,6 +103,11 @@ function renderPage() {
       path: '/environment/providers',
       component: () => null,
     }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/library',
+      component: () => null,
+    }),
   ]
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -391,6 +396,34 @@ describe('CertificatesPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('карточка сертификата показывает предупреждение чтения (СИСТ-2)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([
+      certificate('corp-ca'),
+    ])
+    vi.spyOn(api, 'readCertificate').mockResolvedValue(
+      detail('corp-ca', {
+        warnings: [
+          {
+            code: 'library.history_failed',
+            params: { file: 'certs/corp-ca.pem' },
+          },
+        ],
+      }),
+    )
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Просмотреть' }))
+    const card = await screen.findByRole('region', {
+      name: 'Сертификат: corp-ca',
+    })
+    expect(
+      await within(card).findByText(
+        'Файл сохранён, но предыдущая версия не записана в историю: certs/corp-ca.pem',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('удаляет сертификат с подтверждением', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listCertificates')
@@ -449,5 +482,21 @@ describe('CertificatesPage', () => {
     expect(
       screen.getAllByText(/Сертификат «corp-ca» используется/).length,
     ).toBeGreaterThan(0)
+  })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 5,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('5 файлов библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
   })
 })

@@ -5,9 +5,15 @@
 // страховка для экранов без потока событий.
 
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { api, applyOperation, queryKeys } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isTerminalOperationStatus,
+  queryKeys,
+} from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
 
 /** Перечитать таблицу настроек sbx, «Доктора» (строки telemetry, proxy)
@@ -49,19 +55,7 @@ export function useUnsetSetting() {
 
 /** Ход операции над настройкой: опрос, пока идёт; события обновляют кеш */
 export function useSettingOperation(id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
-        ? 500
-        : false
-    },
-  })
+  return useTrackedOperation(id, { pollMs: 500, structuralSharing: true })
 }
 
 /**
@@ -86,13 +80,7 @@ export function useRefreshAfterSettingOperation(
   const type = operation?.type ?? ''
   useEffect(() => {
     if (type !== 'settings.apply' && type !== 'settings.unset') return
-    if (
-      status !== 'succeeded' &&
-      status !== 'failed' &&
-      status !== 'interrupted'
-    ) {
-      return
-    }
+    if (status === undefined || !isTerminalOperationStatus(status)) return
     refreshSbxSettings(queryClient)
   }, [type, status, queryClient])
 }

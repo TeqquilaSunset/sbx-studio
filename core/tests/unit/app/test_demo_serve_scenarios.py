@@ -276,7 +276,7 @@ def test_demo_long_render_streams_log_and_cancels_within_five_seconds(
                 while time.monotonic() < deadline and len(seen_lines) < 2:
                     message = json.loads(await asyncio.wait_for(ws.recv(), timeout=10))
                     if message.get("kind") == "op.log":
-                        seen_lines.append(message["data"]["text"])
+                        seen_lines.extend(line["text"] for line in message["data"]["lines"])
                     if message.get("kind") == "op.updated":
                         statuses.append(message["data"]["operation"]["status"])
                 assert len(seen_lines) >= 2, f"log did not stream live: {seen_lines}"

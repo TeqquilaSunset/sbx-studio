@@ -8,14 +8,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { i18n as I18nInstance } from 'i18next'
 import { Link } from '@tanstack/react-router'
-import {
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, applyOperation, queryKeys, shareOperation } from '@/shared/api'
+import { api, applyOperation, isActiveOperationStatus } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   ErrorBody,
   Operation,
@@ -31,13 +28,8 @@ import { Dialog } from '@/shared/ui/dialog'
 
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 
-const OPERATION_POLL_MS = 400
 const CHECK_STEP_IDS = ['dns', 'tls', 'auth', 'catalog'] as const
 const ISSUE_NAMESPACES = ['stores', 'network', 'common']
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
 
 /** Параметры пояснения шага: detail.params или плоские поля detail */
 function detailParams(detail: Record<string, unknown>): Params {
@@ -168,22 +160,12 @@ export function StoreCheckDialog({
   }, [queryClient, store.id])
 
   const opId = operation?.id ?? null
-  const initialActive = operation !== null && isActiveStatus(operation.status)
-  const tracked: UseQueryResult<Operation> = useQuery({
-    queryKey: queryKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null && initialActive,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status ?? operation?.status
-      return status !== undefined && isActiveStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const initialActive =
+    operation !== null && isActiveOperationStatus(operation.status)
+  const tracked = useTrackedOperation(initialActive ? opId : null)
 
   const current = operation ? (tracked.data ?? operation) : null
-  const active = current !== null && isActiveStatus(current.status)
+  const active = current !== null && isActiveOperationStatus(current.status)
   const steps = current?.steps ?? []
   const showLoading =
     submitting || (current !== null && active && steps.length === 0)

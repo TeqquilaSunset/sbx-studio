@@ -515,6 +515,11 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
         'Образ «dotnet10» уже есть в библиотеке. Заменить его образом из тара?',
       ),
     ).toBeInTheDocument()
+    expect(
+      within(confirm).getByText(
+        'Файл образа «dotnet10» и его описание заменятся образом из тара.',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(confirm).getByRole('button', { name: 'Заменить' }))
 
     await waitFor(() =>

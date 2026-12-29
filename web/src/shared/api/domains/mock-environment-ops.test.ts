@@ -39,7 +39,7 @@ describe('createMockCertificatesApi — редактируемый режим', 
     ])
     const restart = install.steps?.find((step) => step.id === 'restart')
     expect(restart?.status).toBe('skipped')
-    expect(restart?.detail?.reason).toBe('agent_restart_unverified')
+    expect(restart?.detail?.reason).toBe('no_agent_server')
 
     const listed = await api.sandboxCertificates('dotnet10')
     expect((listed.manual ?? []).map((item) => item.name)).toEqual(['e2e-ca'])

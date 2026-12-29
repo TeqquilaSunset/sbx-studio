@@ -1109,7 +1109,12 @@ class OciRegistryClient:
         current_url = str(response.url) if response.request is not None else url
         return response, dict(cast(Mapping[str, Any], payload)), current_url
 
-    async def _catalog_repositories(self, namespace: str | None) -> list[str]:
+    async def _catalog_repositories(
+        self,
+        namespace: str | None,
+        *,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> list[str]:
         ns_value = self._namespace if namespace is None else namespace
         prefix = f"{ns_value.strip('/')}/" if ns_value.strip("/") else ""
         url = self._v2_url("_catalog")
@@ -1117,6 +1122,7 @@ class OciRegistryClient:
         repositories: list[str] = []
         seen: set[str] = set()
         while True:
+            _ensure_not_cancelled(is_cancelled)
             if url in seen:
                 break
             seen.add(url)
@@ -1146,13 +1152,19 @@ class OciRegistryClient:
             params = None
         return repositories
 
-    async def _tags_for_repository(self, repo: str) -> list[str]:
+    async def _tags_for_repository(
+        self,
+        repo: str,
+        *,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> list[str]:
         repo_path = quote(repo, safe="/")
         url = self._v2_url(f"{repo_path}/tags/list")
         params: dict[str, str] | None = {"n": str(self._page_size)}
         tags: list[str] = []
         seen: set[str] = set()
         while True:
+            _ensure_not_cancelled(is_cancelled)
             if url in seen:
                 break
             seen.add(url)
@@ -1277,6 +1289,7 @@ class OciRegistryClient:
         namespace: str | None = None,
         *,
         is_cancelled: Callable[[], bool] | None = None,
+        on_progress: Callable[[int, int | None], None] | None = None,
     ) -> list[ReleaseInfo]:
         """Каталог выпусков реестра (FR-REG-05): `_catalog`, `tags/list`, манифест, конфиг.
 
@@ -1285,13 +1298,18 @@ class OciRegistryClient:
         подписей паспорта (`io.sbx-studio.image` и `io.sbx-studio.version`)
         пропускаются. `size` берётся из подписи паспорта, если она есть, иначе
         `None` (реестр размеров образа не отдаёт). Пустой каталог — пустой список.
+        `is_cancelled` проверяется между страницами каталога и тегов, между
+        репозиториями и тегами; отмена поднимает `store.transfer_cancelled`.
+        `on_progress` вызывается после каждого обработанного репозитория
+        числом прочитанных и общим числом репозиториев (если известно, иначе `None`).
         """
-        repositories = await self._catalog_repositories(namespace)
+        repositories = await self._catalog_repositories(namespace, is_cancelled=is_cancelled)
+        total = len(repositories)
         config_cache: dict[tuple[str, str], dict[str, Any]] = {}
         releases: list[ReleaseInfo] = []
-        for repo in repositories:
+        for index, repo in enumerate(repositories, start=1):
             _ensure_not_cancelled(is_cancelled)
-            tags = await self._tags_for_repository(repo)
+            tags = await self._tags_for_repository(repo, is_cancelled=is_cancelled)
             for tag in tags:
                 _ensure_not_cancelled(is_cancelled)
                 fetched = await self._fetch_manifest_for_catalog(repo, tag)
@@ -1327,6 +1345,8 @@ class OciRegistryClient:
                         passport=passport,
                     )
                 )
+            if on_progress is not None:
+                on_progress(index, total)
         releases.sort(
             key=lambda item: (item.repository, item.tag, item.image, item.version, item.digest),
         )

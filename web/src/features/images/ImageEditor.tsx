@@ -286,12 +286,7 @@ export function ImageEditor({
     return (
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onBack}
-            aria-label={t('editor.backAria')}
-          >
+          <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft aria-hidden />
             {t('ui:formBar.back')}
           </Button>
@@ -1013,7 +1008,7 @@ function ImageForm({
                     {issueText(
                       i18n,
                       { code: issue.code, params: issue.params },
-                      ['images', 'network', 'common'],
+                      ['images', 'network', 'settings', 'common'],
                     )}
                   </span>
                 </li>
@@ -1180,7 +1175,6 @@ function ImageForm({
 
         <FormActionBar
           onBack={onBack}
-          backAria={t('editor.backAria')}
           submitLabel={t('editor.save')}
           onSubmit={() => void save()}
           disabled={!dirty}

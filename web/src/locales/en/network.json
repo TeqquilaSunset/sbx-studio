@@ -32,8 +32,6 @@
     "cancel": "Cancel"
   },
   "editor": {
-    "back": "Back to groups",
-    "backAria": "Back to groups",
     "newTitle": "New group",
     "loading": "Loading group…",
     "loadFailed": "Group could not be read",
@@ -289,7 +287,6 @@
     "targetLabel": "Address",
     "targetPlaceholder": "api.example.com:443 or https://api.example.com/v1/models",
     "targetHint": "Host name, host:port, address or URL — a URL is checked as an HTTP request.",
-    "targetRequired": "Enter an address to check",
     "sandboxLabel": "Sandbox",
     "sandboxOptional": "optional",
     "sandboxAll": "global policy",
@@ -310,7 +307,6 @@
     "contextGlobal": "global policy",
     "contextSandbox": "sandbox {{sandbox}}",
     "resourceLabel": "Resource",
-    "methodLabelResult": "Method",
     "failed": "The check failed"
   },
   "ruleDetails": {
@@ -325,12 +321,10 @@
     "fieldStatus": "Status",
     "fieldEditable": "Editability",
     "fieldPolicy": "Policy",
-    "fieldName": "Name",
     "fieldSandbox": "Sandbox",
     "fieldMethod": "Method",
     "fieldPath": "Path",
     "fieldQuery": "Query parameters",
-    "fieldActions": "Actions",
     "editableYes": "editable — can be removed",
     "editableNo": "immutable — cannot be removed",
     "immutableHint": "The rule came with a kit or is set by the default policy: it cannot be removed from the app.",
@@ -340,8 +334,7 @@
     "removeDescription": "The local rule will be removed from the sandbox policy.",
     "removeConsequence": "access to {{resource}} via this rule stops immediately",
     "operationStarted": "Operation started — follow it in the operations panel.",
-    "close": "Close",
-    "httpBadge": "HTTP"
+    "close": "Close"
   },
   "profiles": {
     "title": "Management profiles",
@@ -353,8 +346,7 @@
     "selected": "selected",
     "editable": "editable",
     "readOnly": "read-only",
-    "policiesNone": "no policies",
-    "policyDecision": "{{decision}} · {{name}}"
+    "policiesNone": "no policies"
   },
   "policyMode": {
     "change": "Change mode…",
@@ -392,6 +384,7 @@
     "confirm": "Change the mode",
     "refreshTitle": "Apply the rules now?",
     "refreshDescription": "The daemon will fetch and apply the remote management rules immediately; no daemon restart — new connections only.",
+    "refreshConsequence": "Remote management rules will apply to new connections without restarting the daemon or stopping sandboxes.",
     "refreshConfirm": "Apply",
     "started": "Operation started — follow it in the operations panel.",
     "failed": "The action failed"

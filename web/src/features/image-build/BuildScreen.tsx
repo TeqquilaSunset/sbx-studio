@@ -8,7 +8,13 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
-import { ApiError, api, unknownOperationError } from '@/shared/api'
+import {
+  ApiError,
+  api,
+  isActiveOperationStatus,
+  isTerminalOperationStatus,
+  unknownOperationError,
+} from '@/shared/api'
 import type {
   BuildReport3,
   Operation,
@@ -21,6 +27,7 @@ import {
   formatNumber,
   formatSize,
 } from '@/shared/lib/format'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { useLocale } from '@/shared/lib/language'
 import {
   EmptyState,
@@ -32,6 +39,7 @@ import { messageText } from '@/features/shell/message-text'
 import { useImageBuild } from '@/features/images/use-image-build'
 import { StatusChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import {
   useCancelOperation,
   useNowLive,
@@ -47,15 +55,7 @@ import { Progress } from '@/shared/ui/progress'
 
 import { BuildChecks } from './BuildChecks'
 import { BuildSteps } from './BuildSteps'
-import {
-  buildKeys,
-  isTerminalOperation,
-  useImageReport,
-  useTrackedOperation,
-} from './use-build'
-
-const isLiveStatus = (status: Operation['status'] | undefined): boolean =>
-  status === 'queued' || status === 'running' || status === 'cancelling'
+import { buildKeys, useImageReport } from './use-build'
 
 function isMissingOperation(error: unknown): boolean {
   return (
@@ -72,7 +72,7 @@ function ImageNotFound() {
       hint={t('notFound.hint')}
       action={
         <Button asChild variant="secondary">
-          <Link to="/images">{t('notFound.toList')}</Link>
+          <Link to="/images">{t('ui:formBar.back')}</Link>
         </Button>
       }
     />
@@ -223,7 +223,7 @@ function OperationBuildView({
   const operationQuery = useTrackedOperation(operationId)
   const operation = operationQuery.data
   const status = operation?.status
-  const live = isLiveStatus(status)
+  const live = status !== undefined && isActiveOperationStatus(status)
   const now = useNowLive(1_000, live)
   const reportEnabled =
     status === 'succeeded' ||
@@ -316,7 +316,7 @@ function OperationBuildView({
     setDownloadBusy(false)
   }
 
-  const terminal = isTerminalOperation(operation.status)
+  const terminal = isTerminalOperationStatus(operation.status)
 
   return (
     <article className="flex flex-col gap-4">
@@ -348,6 +348,13 @@ function OperationBuildView({
           </Button>
         ) : null}
       </header>
+
+      {cancel.error ? (
+        <CancelErrorNotice
+          error={cancel.error}
+          onDismiss={() => cancel.reset()}
+        />
+      ) : null}
 
       <BuildSteps steps={steps} nowMs={live ? now : (finishedMs ?? now)} />
 

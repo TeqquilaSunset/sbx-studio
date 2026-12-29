@@ -62,6 +62,7 @@ import type {
   LibraryOut,
   OnboardingState,
   Operation,
+  OperationList,
   SbxEvent,
   Settings,
   SettingsPatch,
@@ -1377,6 +1378,17 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     references: map.get(base.id) ?? emptyReferences(),
   })
 
+  const listOperationsSorted = (limit: number): Operation[] => {
+    const all = [...store.values()].map((entry) => cloneOp(entry.op))
+    all.sort((a, b) => {
+      if (terminal(a) !== terminal(b)) return terminal(a) ? 1 : -1
+      return (b.finishedAt ?? b.createdAt).localeCompare(
+        a.finishedAt ?? a.createdAt,
+      )
+    })
+    return all.slice(0, limit)
+  }
+
   return {
     ...login,
     mode: 'mock',
@@ -1831,14 +1843,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     },
 
     async listOperations(limit = 50) {
-      const all = [...store.values()].map((entry) => cloneOp(entry.op))
-      all.sort((a, b) => {
-        if (terminal(a) !== terminal(b)) return terminal(a) ? 1 : -1
-        return (b.finishedAt ?? b.createdAt).localeCompare(
-          a.finishedAt ?? a.createdAt,
-        )
-      })
-      return all.slice(0, limit)
+      return listOperationsSorted(limit)
+    },
+
+    async listOperationsWithMeta(limit = 50): Promise<OperationList> {
+      return { items: listOperationsSorted(limit), unreadable: 0 }
     },
 
     async getOperation(id) {

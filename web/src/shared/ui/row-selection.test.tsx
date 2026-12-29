@@ -1,3 +1,4 @@
+// Выбор строк: флажки, Shift-клик и Shift+Space — диапазон от якоря (NFR-A11Y-04).
 import {
   act,
   createEvent,

@@ -199,6 +199,76 @@ describe('PolicyModeDialog — подтверждения', () => {
     await waitFor(() => expect(change).toHaveBeenCalledWith('allow-all'))
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled())
   })
+
+  it('Ctrl+Enter вызывает основное действие шага', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    const change = vi
+      .spyOn(api, 'changePolicyMode')
+      .mockResolvedValue(operation('policy.init'))
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="balanced"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+    await screen.findByText('Пропадут локальные правила песочниц: 2.')
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(change).toHaveBeenCalledWith('deny-all'))
+  })
+
+  it('Ctrl+Enter на шаге 2 не подтверждает, пока слово не совпало', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    const change = vi
+      .spyOn(api, 'changePolicyMode')
+      .mockResolvedValue(operation('policy.init'))
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="deny-all"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+    await user.click(
+      await screen.findByRole('radio', { name: 'разрешено всё' }),
+    )
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(await screen.findByTestId('policy-mode-step-2')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    screen.getByTestId('policy-mode-confirm-input').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(change).not.toHaveBeenCalled()
+  })
+
+  it('не-API сбой смены режима показывает карточку в диалоге', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    vi.spyOn(api, 'changePolicyMode').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="balanced"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+
+    await screen.findByText('Пропадут локальные правила песочниц: 2.')
+    await user.click(screen.getByRole('button', { name: 'Сменить режим' }))
+
+    expect(await screen.findByText('Действие не выполнено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('PolicyModeActions — режимы показа', () => {
@@ -237,6 +307,11 @@ describe('PolicyModeActions — режимы показа', () => {
     const dialog = screen.getByRole('dialog', {
       name: 'Применить правила сейчас?',
     })
+    expect(
+      within(dialog).getByText(
+        'Правила удалённого управления применятся к новым соединениям без перезапуска демона и остановки песочниц.',
+      ),
+    ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
@@ -244,6 +319,30 @@ describe('PolicyModeActions — режимы показа', () => {
       await screen.findByText(
         'Операция запущена — ход виден в панели операций.',
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('не-API сбой применения правил показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    vi.spyOn(api, 'refreshPolicy').mockRejectedValue(new Error('network down'))
+    vi.spyOn(api, 'getGlobalPolicy').mockResolvedValue({
+      mode: 'deny-all',
+      source: 'diagnose',
+    })
+    renderWith(<PolicyModeActions />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Применить правила сейчас' }),
+    )
+    const dialog = screen.getByRole('dialog', {
+      name: 'Применить правила сейчас?',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
+
+    expect(await screen.findByText('Действие не выполнено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
     ).toBeInTheDocument()
   })
 })

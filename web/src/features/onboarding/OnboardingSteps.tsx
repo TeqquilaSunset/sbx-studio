@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
 
-import { api } from '@/shared/api'
+import { api, isActiveOperationStatus } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
@@ -96,9 +96,8 @@ function useStepOperation(
   }, [])
 
   const running =
-    operation.data?.status === 'queued' ||
-    operation.data?.status === 'running' ||
-    operation.data?.status === 'cancelling'
+    operation.data !== undefined &&
+    isActiveOperationStatus(operation.data.status)
 
   return {
     operation: operation.data,
@@ -795,6 +794,7 @@ export function ImageStep({
         <Button
           variant="secondary"
           title={t('image.tarImportHint')}
+          aria-description={t('image.tarImportHint')}
           onClick={onOpenTarImport}
         >
           {t('image.tarImport')}
@@ -803,6 +803,7 @@ export function ImageStep({
           variant="secondary"
           disabled={selected === null}
           title={buildTitle}
+          aria-description={buildTitle}
           onClick={() => {
             if (selected !== null) onOpenBuild(selected.id)
           }}

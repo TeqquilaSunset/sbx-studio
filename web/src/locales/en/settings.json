@@ -10,7 +10,8 @@
     "theme": "Theme",
     "themeHint": "System follows the operating system setting",
     "accent": "Accent",
-    "accentHint": "Highlight color of the interface"
+    "accentHint": "Highlight color of the interface",
+    "saveFailed": "Could not save the appearance settings"
   },
   "logging": {
     "title": "Log",
@@ -27,8 +28,7 @@
     "retentionInvalid": "A number from 1 to 365",
     "maxOperations": "Operations kept in the log",
     "maxOperationsHint": "From 10 to 5000 recent operations; applied immediately, without restarting the core",
-    "maxOperationsInvalid": "A number from 10 to 5000",
-    "save": "Save"
+    "maxOperationsInvalid": "A number from 10 to 5000"
   },
   "libraries": {
     "title": "Image libraries",
@@ -45,7 +45,6 @@
     "remove": "Remove",
     "removeAria": "Remove library {{name}} from the list",
     "empty": "No libraries yet",
-    "emptyHint": "Add the first image library",
     "addButton": "Add library…",
     "addTitle": "New library",
     "pathLabel": "Folder",
@@ -71,15 +70,13 @@
   "workspaces": {
     "title": "Workspaces",
     "root": "Root folder for new workspaces",
-    "rootHint": "New sandbox workspace folders are created here; empty — default folders",
-    "save": "Save"
+    "rootHint": "New sandbox workspace folders are created here; empty — default folders"
   },
   "server": {
     "title": "Server",
     "port": "Port",
     "portHint": "Empty or 0 — chosen automatically; applies at the next start of the core",
     "auto": "auto",
-    "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
   },
   "daemon": {
@@ -101,15 +98,15 @@
       "keyring": "OS credential store",
       "memory": "Memory only",
       "file": "Profile file"
-    },
-    "save": "Save"
+    }
   },
   "approvals": {
     "systemNotifications": "System notifications for access requests",
     "systemNotificationsHint": "When a new access request arrives, a system notification appears — clicking it opens the «Incoming approvals» section on the «Network» screen",
     "permissionDenied": "The browser did not grant the notification permission — enable notifications in the browser settings and try again",
     "unsupported": "System notifications are not supported in this window",
-    "coreUnavailable": "The setting is unavailable: the core is not responding"
+    "coreUnavailable": "The setting is unavailable: the core is not responding",
+    "saveFailed": "Could not save the notification setting"
   },
   "shell": {
     "title": "Application",
@@ -174,7 +171,7 @@
   "library.path_invalid": "Path {{path}} is invalid: it is not a folder",
   "library.path_escape": "Path {{path}} is outside the library — relative paths must not leave the root",
   "library.comments_lost": "The source of image “{{name}}” cannot be reproduced without loss: the copy is built from the document data, comments are not carried over",
-  "library.history_failed": "The document is saved, but the previous version was not written to history: {{file}}",
+  "library.history_failed": "The file is saved, but the previous version was not written to history: {{file}}",
   "browse.access_denied": "Folder {{path}} is not accessible — no read permission",
   "browse.not_found": "Folder {{path}} not found",
   "library.validation_failed": "Validation failed: {{file}}",
@@ -224,6 +221,7 @@
       }
     },
     "cardPlaintextWarning": "sbx stores the proxy address on disk in plain text.",
+    "cardExclusionsPlaintextWarning": "sbx stores proxy exclusions on disk in plain text.",
     "table": {
       "title": "Other settings",
       "subtitle": "Settings that are not in the cards above.",
@@ -270,6 +268,7 @@
     "resetDialog": {
       "title": "Reset setting {{key}}?",
       "description": "The setting returns to its default value; the override is removed.",
+      "consequence": "The override of setting {{key}} in the sbx configuration",
       "confirm": "Reset"
     },
     "operation": {
@@ -301,8 +300,7 @@
       "httpStatus": "Response code: {{code}}",
       "elapsed": "Check time: {{ms}} ms",
       "openDiagnostics": "Open diagnostics",
-      "checkFailed": "The registry path check failed",
-      "demoNote": "No network probes are run in demo mode."
+      "checkFailed": "The registry path check failed"
     },
     "descriptions": {
       "browser_enabled": "Allow sandboxed processes to open URLs in the host browser. Disabling it also prevents in-sandbox OAuth logins that redirect to localhost.",

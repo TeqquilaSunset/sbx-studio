@@ -2,6 +2,7 @@
 // названия, две колонки, «Дополнительно», ошибки после ввода, полоса
 // действий, черновик, три клиента после запуска; сохранены сценарии
 // предупреждений о папках, занятости имени и портов, провайдеров и образов.
+// Требование: FR-PRF-14 — «Сохранить и запустить».
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -80,9 +81,7 @@ describe('ProfileForm', () => {
 
     const save = screen.getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: 'Назад к запускам' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Ошибк/ })).toBeNull()
   })
@@ -185,6 +184,41 @@ BROKEN
     expect(screen.getByLabelText('Ключ переменной 2')).toHaveValue('FOO')
     expect(screen.getByLabelText('Значение переменной 2')).toHaveValue('bar')
     expect(screen.queryByText('Переменная «EXISTING» уже задана')).toBeNull()
+  })
+
+  it('Ctrl+Enter в импорте переменных применяет строки, только когда они есть', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+    await user.click(
+      screen.getByRole('button', { name: 'Импортировать из файла…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импорт переменных из файла',
+    })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      screen.getByRole('dialog', { name: 'Импорт переменных из файла' }),
+    ).toBeInTheDocument()
+
+    const content = 'FOO=bar\n'
+    const file = new File([content], '.env', { type: 'text/plain' })
+    Object.defineProperty(file, 'text', { value: async () => content })
+    await user.upload(
+      within(dialog).getByLabelText('Выбрать файл…') as HTMLInputElement,
+      file,
+    )
+    await within(dialog).findByText('Строк к добавлению: 1')
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Импорт переменных из файла' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Ключ переменной 1')).toHaveValue('FOO')
   })
 
   it('«Дополнительно» раскрывается, если у профиля задана переменная', async () => {
@@ -492,7 +526,7 @@ BROKEN
     await user.type(screen.getByLabelText('Название'), 'Мой профиль')
     expect(screen.getByLabelText('Идентификатор')).toHaveValue('moi-profil')
 
-    await user.click(screen.getByRole('button', { name: 'Назад к запускам' }))
+    await user.click(screen.getByRole('button', { name: 'Назад' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
 
     await router.navigate({ to: '/runs/new' })

@@ -1784,7 +1784,6 @@ export function ProfileForm({
 
       <FormActionBar
         onBack={() => void navigate({ to: '/runs' })}
-        backAria={t('form.backAria')}
         submitLabel={launchAfterSave ? t('form.saveAndLaunch') : t('form.save')}
         onSubmit={submit}
         disabled={!canSubmit}
@@ -1850,6 +1849,9 @@ export function ProfileForm({
         onClose={closeEnvImport}
         title={t('form.env.importTitle')}
         size="md"
+        onPrimary={() => {
+          if (envImportRows.length > 0) applyEnvImport()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={closeEnvImport}>

@@ -176,6 +176,21 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     })
   })
 
+  it('сбой сохранения оформления виден в разделе «Оформление»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'patchSettings').mockRejectedValue(new Error('network down'))
+    renderPage()
+
+    await user.click(await screen.findByRole('radio', { name: 'Тёмная' }))
+
+    expect(
+      await screen.findByText('Не удалось сохранить оформление'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
   it('корневая папка рабочих папок сохраняется общей кнопкой; пустое значение — по умолчанию (FR-APP-02)', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -298,6 +313,59 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     expect(
       libraries.find((item) => item.name === 'Демо-библиотека')?.isCurrent,
     ).toBe(false)
+  })
+
+  it('«Сделать текущей»: индикатор только у строки запроса, остальные кнопки выключены', async () => {
+    const user = userEvent.setup()
+    await api.createOrAttachLibrary({
+      path: 'C:/one',
+      name: 'one',
+      create: true,
+    })
+    await api.createOrAttachLibrary({
+      path: 'C:/two',
+      name: 'two',
+      create: true,
+    })
+    const original = api.patchSettings.bind(api)
+    const pending: { release: (() => void) | null } = { release: null }
+    vi.spyOn(api, 'patchSettings').mockImplementation(async (body) => {
+      await new Promise<void>((resolve) => {
+        pending.release = resolve
+      })
+      return original(body)
+    })
+    renderPage()
+    await screen.findByText('one')
+
+    const oneButton = screen.getByRole('button', {
+      name: 'Сделать текущей библиотеку one',
+    })
+    const twoButton = screen.getByRole('button', {
+      name: 'Сделать текущей библиотеку two',
+    })
+    await user.click(oneButton)
+    await waitFor(() => expect(oneButton).toHaveAttribute('aria-busy', 'true'))
+    expect(twoButton).not.toHaveAttribute('aria-busy')
+    expect(twoButton).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Переименовать библиотеку one' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Убрать библиотеку two из списка' }),
+    ).toBeDisabled()
+
+    pending.release?.()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', {
+          name: 'Сделать текущей библиотеку one',
+        }),
+      ).toBeNull(),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Сделать текущей библиотеку two' }),
+    ).toBeEnabled()
   })
 
   it('переименование, удаление; последнюю из списка убрать нельзя', async () => {
@@ -427,5 +495,98 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     expect(within(reopened).getByLabelText('Папка')).toHaveValue(
       'C:/broken/library',
     )
+  })
+
+  it('не-API сбои действий с библиотеками показываются карточкой с причиной', async () => {
+    const user = userEvent.setup()
+    const second = await api.createOrAttachLibrary({
+      path: 'C:/second/library',
+      create: true,
+    })
+    renderPage()
+    await screen.findByText('Демо-библиотека')
+
+    // «Сделать текущей»: карточка под таблицей
+    vi.spyOn(api, 'patchSettings').mockRejectedValue(new Error('network down'))
+    await user.click(
+      await screen.findByRole('button', {
+        name: `Сделать текущей библиотеку ${second.name}`,
+      }),
+    )
+    expect(await screen.findByText('Действие не выполнено')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('Неизвестная ошибка — подробности в журнале операций')
+        .length,
+    ).toBeGreaterThan(0)
+
+    // Переименование: карточка в диалоге
+    vi.spyOn(api, 'renameLibrary').mockRejectedValue(new Error('network down'))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Переименовать библиотеку Демо-библиотека',
+      }),
+    )
+    const renameDialog = screen.getByRole('dialog')
+    await user.click(
+      within(renameDialog).getByRole('button', { name: 'Переименовать' }),
+    )
+    expect(
+      await within(renameDialog).findByText('Действие не выполнено'),
+    ).toBeInTheDocument()
+    expect(
+      within(renameDialog).getByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(renameDialog).getByRole('button', { name: 'Отменить' }),
+    )
+
+    // Удаление из списка: карточка в подтверждении
+    vi.spyOn(api, 'removeLibrary').mockRejectedValue(new Error('network down'))
+    await user.click(
+      screen.getByRole('button', {
+        name: `Убрать библиотеку ${second.name} из списка`,
+      }),
+    )
+    const removeDialog = screen.getByRole('dialog')
+    await user.click(
+      within(removeDialog).getByRole('button', { name: 'Убрать' }),
+    )
+    expect(
+      await within(removeDialog).findByText('Действие не выполнено'),
+    ).toBeInTheDocument()
+    expect(
+      within(removeDialog).getByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(removeDialog).getByRole('button', { name: 'Отменить' }),
+    )
+
+    // Добавление: карточка в диалоге
+    vi.spyOn(api, 'createOrAttachLibrary').mockRejectedValue(
+      new Error('network down'),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const addDialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(
+      within(addDialog).getByLabelText('Папка'),
+      'C:/another/library',
+    )
+    await user.click(
+      within(addDialog).getByRole('button', { name: 'Создать новую' }),
+    )
+    expect(
+      await within(addDialog).findByText('Библиотека не добавлена'),
+    ).toBeInTheDocument()
+    expect(
+      within(addDialog).getByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
   })
 })

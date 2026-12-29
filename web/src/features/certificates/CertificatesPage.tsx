@@ -18,7 +18,13 @@ import type {
 } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
-import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  WarningList,
+} from '@/features/shell/states'
 import { formatDate, formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -191,6 +197,8 @@ function CertificateDetailCard({
           {t('detail.close')}
         </Button>
       </div>
+      {/* Предупреждения чтения: файл записан, но история не сохранена (СИСТ-2) */}
+      <WarningList items={detail.warnings ?? []} />
 
       <div className="flex flex-col gap-2">
         <h3 className="m-0 text-md font-medium">{t('detail.chainTitle')}</h3>
@@ -464,6 +472,8 @@ export function CertificatesPage() {
           {t('actions.import')}
         </Button>
       </header>
+
+      <LibraryBrokenWarning />
 
       {importSuccess ? (
         <p role="status" className="m-0 text-sm text-success">

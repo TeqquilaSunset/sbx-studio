@@ -6,6 +6,7 @@
   "healthLoading": "Reading the environment state…",
   "healthError": "Could not read the environment state",
   "healthRetry": "Retry",
+  "healthRefreshFailed": "The check was not completed",
   "summary": {
     "sbx": "sbx {{version}}",
     "virtualizationOk": "virtualization available",
@@ -42,11 +43,11 @@
     "stopped": "stopped"
   },
   "sandboxSystem": "system",
-  "warningTitle": "Core warning",
   "operations": "Recent operations",
   "operationsSlowLoading": "This section is taking longer than usual…",
   "operationsEmpty": "No operations yet",
   "operationsEmptyHint": "Builds, runs and downloads will appear here",
+  "operationsEmptyAction": "All operations",
   "alerts": {
     "title": "Needs attention",
     "titleCount": "Needs attention ({{count}})",

@@ -170,15 +170,32 @@ describe('ProviderEditor — создание', () => {
     expect(screen.getByText('Сеанс')).toBeInTheDocument()
   })
 
+  it('службы хоста: пустое состояние содержит суть описания и не дублирует подсказку', async () => {
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    const empty = screen.getByText(/Службы хоста не заданы/)
+    expect(empty).toHaveTextContent(
+      'Укажите порты служб на этой машине, к которым подключается песочница.',
+    )
+    expect(
+      screen.queryByText(
+        'Порты служб на этой машине, к которым подключается песочница.',
+      ),
+    ).not.toBeInTheDocument()
+  })
+
   it('на только что открытой форме нет ошибок; «Сохранить» выключена без изменений и включается после ввода', async () => {
     const user = userEvent.setup()
     mockLookups()
     renderEditor('/environment/providers/new')
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
-    expect(
-      screen.getByRole('link', { name: 'К списку провайдеров' }),
-    ).toHaveAttribute('href', '/environment/providers')
+    expect(screen.getByRole('link', { name: 'Назад' })).toHaveAttribute(
+      'href',
+      '/environment/providers',
+    )
     expect(saveButton()).toBeDisabled()
     expect(screen.queryByText('Укажите имя провайдера')).toBeNull()
     expect(screen.queryByText('Укажите название')).toBeNull()
@@ -722,7 +739,7 @@ describe('ProviderEditor — правка', () => {
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
     await user.type(titleInput(), 'Черновик')
-    await user.click(screen.getByRole('link', { name: 'К списку провайдеров' }))
+    await user.click(screen.getByRole('link', { name: 'Назад' }))
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/environment/providers'),
     )

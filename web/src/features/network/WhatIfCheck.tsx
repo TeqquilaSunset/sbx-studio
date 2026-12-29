@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type {
   PolicyCheckBody,
   PolicyCheckView,
@@ -155,10 +155,10 @@ export function WhatIfCheck() {
         </div>
       </fieldset>
 
-      {check.error instanceof ApiError ? (
+      {check.error ? (
         <ApiErrorCard
           title={t('check.failed')}
-          error={check.error.body}
+          error={toErrorBody(check.error)}
           namespaces={['network']}
         />
       ) : null}

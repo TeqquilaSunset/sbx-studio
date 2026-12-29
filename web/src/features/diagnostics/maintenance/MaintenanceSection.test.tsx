@@ -531,6 +531,35 @@ describe('MaintenanceSection (T-3.6.5, T-3.6.8, T-3.6.6)', () => {
     ).toBeInTheDocument()
   })
 
+  it('мастер сброса: Ctrl+Enter ведёт на шаг 2 и не сбрасывает до совпадения слова', async () => {
+    const user = userEvent.setup()
+    const submitReset = vi
+      .spyOn(api, 'submitReset')
+      .mockResolvedValue(operation('system.reset'))
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation('system.reset'))
+    mockBase([])
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(EMPTY_SECRETS)
+    renderSection()
+
+    const card = await screen.findByTestId('maintenance-card')
+    await user.click(within(card).getByRole('button', { name: 'Сбросить sbx' }))
+    await screen.findByTestId('reset-step-1')
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(await screen.findByTestId('reset-step-2')).toBeInTheDocument()
+    expect(submitReset).not.toHaveBeenCalled()
+
+    screen.getByTestId('reset-confirm-input').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(submitReset).not.toHaveBeenCalled()
+
+    await user.type(screen.getByTestId('reset-confirm-input'), 'сбросить')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(submitReset).toHaveBeenCalledWith({ preserveSecrets: false }),
+    )
+  })
+
   it('без sbx блока нет: строка проверки объясняет ограниченный режим', async () => {
     const health = healthFixture(true)
     renderSection({ ...health, sbx: null })

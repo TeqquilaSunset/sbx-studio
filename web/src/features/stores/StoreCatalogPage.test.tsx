@@ -2,7 +2,7 @@
 // поиск, наличие и публикация, импорт с подтверждением, прогресс и отмена
 // операции, успех и обновление каталога, ошибки и демо-режим.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -18,6 +18,9 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
+import type { EventBridge } from '@/shared/api'
+import { StoreCatalogProgressBus } from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   CatalogItem,
   ErrorBody,
@@ -204,16 +207,25 @@ function operation(
   }
 }
 
-function renderPage(storeId = 'corp-nexus') {
+function renderPage(storeId = 'corp-nexus', bridge?: EventBridge) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={client}>
-        <StoreCatalogPage storeId={storeId} />
-      </QueryClientProvider>
-    ),
+    component: () => {
+      const content = (
+        <QueryClientProvider client={client}>
+          <StoreCatalogPage storeId={storeId} />
+        </QueryClientProvider>
+      )
+      return bridge ? (
+        <BridgeContext.Provider value={bridge}>
+          {content}
+        </BridgeContext.Provider>
+      ) : (
+        content
+      )
+    },
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([
@@ -307,7 +319,21 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(within(current).getByText('Опубликован')).toBeInTheDocument()
     expect(
       within(current).getByRole('button', { name: 'Импортировать' }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Шаблон этого выпуска уже есть на этой машине',
+    )
+    expect(
+      within(current).getByRole('button', { name: 'Импортировать' }),
     ).toBeDisabled()
+    expect(
+      within(current).getByRole('button', {
+        name: 'Использовать без загрузки',
+      }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Шаблон этого выпуска уже есть на этой машине',
+    )
     expect(
       within(current).getByRole('button', {
         name: 'Использовать без загрузки',
@@ -317,6 +343,9 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     const old = row('dotnet10:0.9.0')
     expect(within(old).getByText('Нет на машине')).toBeInTheDocument()
     expect(within(old).queryByText('Опубликован')).not.toBeInTheDocument()
+    expect(
+      within(old).getByRole('button', { name: 'Импортировать' }),
+    ).toHaveAttribute('aria-description', 'Импортировать выпуск dotnet10 0.9.0')
     expect(
       within(old).getByRole('button', { name: 'Импортировать' }),
     ).toBeEnabled()
@@ -357,6 +386,58 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     await waitFor(() => {
       expect(catalogSpy.mock.calls.length).toBeGreaterThan(callsBefore)
     })
+  })
+
+  it('показывает ход чтения каталога по событию и убирает его после ответа', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    let resolveCatalog: (value: StoreCatalog) => void = () => {}
+    const pending = new Promise<StoreCatalog>((resolve) => {
+      resolveCatalog = resolve
+    })
+    vi.spyOn(api, 'catalog').mockReturnValue(pending)
+    const catalogProgressBus = new StoreCatalogProgressBus()
+    renderPage('corp-nexus', {
+      catalogProgressBus,
+    } as unknown as EventBridge)
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    expect(screen.getByRole('status')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'corp-nexus',
+        repositories: 2,
+        total: 5,
+      })
+    })
+    expect(screen.getByText('2 из 5')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'other',
+        repositories: 9,
+        total: 9,
+      })
+    })
+    expect(screen.getByText('2 из 5')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'corp-nexus',
+        repositories: 5,
+        total: null,
+      })
+    })
+    expect(screen.getByText('Репозиториев прочитано: 5')).toBeInTheDocument()
+
+    act(() => {
+      resolveCatalog(catalog())
+    })
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Репозиториев прочитано: 5')).toBeNull()
   })
 
   it('пустой каталог и ошибка чтения с повтором', async () => {
@@ -744,6 +825,12 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
       digest: ITEM_OLD.digest,
       created: true,
       updated: false,
+      warnings: [
+        {
+          code: 'registry.launch_record_failed',
+          params: { image: 'dotnet10', version: '0.9.0', store: 'corp-nexus' },
+        },
+      ],
     })
     renderPage()
 
@@ -773,6 +860,12 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
         version: '0.9.0',
       }),
     )
+    // Побочная запись не сохранена — предупреждение рядом с успехом (СИСТ-2)
+    expect(
+      await screen.findByText(
+        'Образ dotnet10:0.9.0 создан, запись о запуске в хранилище corp-nexus не сохранена',
+      ),
+    ).toBeInTheDocument()
     expect(
       await screen.findByText('Образ dotnet10:0.9.0 создан по выпуску'),
     ).toBeInTheDocument()

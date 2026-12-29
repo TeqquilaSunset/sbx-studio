@@ -263,7 +263,7 @@ class AlertsService:
                         severity="warn",
                         message=Localized(
                             code="alert.certificate_expiring",
-                            params={"file": finding.file, "days": finding.days_left or 0},
+                            params={"file": finding.file, "count": finding.days_left or 0},
                         ),
                         action=AlertAction(code="alert.action.open_certificates", params={}),
                     )
