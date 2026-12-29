@@ -43,7 +43,6 @@
     "stopped": "stopped"
   },
   "sandboxSystem": "system",
-  "warningTitle": "Core warning",
   "operations": "Recent operations",
   "operationsSlowLoading": "This section is taking longer than usual…",
   "operationsEmpty": "No operations yet",

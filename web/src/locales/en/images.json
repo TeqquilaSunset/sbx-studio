@@ -18,7 +18,6 @@
     "searchLabel": "Search images",
     "searchPlaceholder": "Title, identifier or tool",
     "filter": {
-      "label": "Image filter",
       "stateLabel": "State",
       "placementLabel": "Placement",
       "all": "All",
@@ -64,15 +63,6 @@
     "draftText": "The wizard is not finished. What you entered is kept until the tab is closed.",
     "draftContinue": "Continue",
     "draftDiscard": "Discard"
-  },
-  "new": {
-    "title": "New image",
-    "idLabel": "File name",
-    "idHint": "Letters, digits and hyphens, 2–41 characters; becomes images/<name>.yaml",
-    "idInvalid": "Name: 2–41 characters, letters, digits and hyphens",
-    "idExists": "Image {{id}} already exists",
-    "create": "Create",
-    "cancel": "Cancel"
   },
   "tabs": {
     "aria": "Image editor sections",
@@ -159,14 +149,8 @@
     "serverPortLabel": "Agent server port",
     "serverPortHint": "1–65535; 4096 by default.",
     "toolsHint": "Tool order is the layer order in the image: each next tool is installed on top of the previous one. Applied after saving and building.",
-    "toolNameLabel": "Tool {{number}}",
     "toolDuplicate": "Tool {{name}} is already in the list",
-    "toolAddParams": "Parameters",
     "toolRemove": "Remove tool {{name}} (position {{number}})",
-    "toolParamsLabel": "{{name}} parameters",
-    "toolParamsHint": "JSON object of parameters; checked by the tool catalog.",
-    "toolParamsInvalid": "Parameters are not a JSON object",
-    "toolCustom": "Other tool",
     "groupsLabel": "Network groups",
     "groupsHint": "Groups from the library whose hosts are reachable by the image.",
     "networkWhen": "Applied after the image is saved and rebuilt.",
@@ -401,7 +385,6 @@
     "create": "Create",
     "createAndBuild": "Create and build",
     "extraTitle": "Extra — optional",
-    "cancel": "Cancel",
     "createFailed": "Could not create the image",
     "generalTitle": "General",
     "idLabel": "File name",

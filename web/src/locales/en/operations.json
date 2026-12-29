@@ -48,11 +48,7 @@
     "filterEmpty": "Nothing found",
     "filterEmptyHint": "Change the query or reset the filters",
     "clearFilters": "Reset filters",
-    "showMore": "Show more",
-    "count_one": "{{count}} operation",
-    "count_few": "{{count}} operations",
-    "count_many": "{{count}} operations",
-    "count_other": "{{count}} operations"
+    "showMore": "Show more"
   },
   "detail": {
     "object": "Object",
@@ -93,12 +89,6 @@
     "linesCount_few": "{{count}} lines",
     "linesCount_many": "{{count}} lines",
     "linesCount_other": "{{count}} lines"
-  },
-  "units": {
-    "byte": "B",
-    "kb": "KB",
-    "mb": "MB",
-    "gb": "GB"
   },
   "queueNames": {
     "render": "Render",
@@ -203,7 +193,6 @@
   "sbx.demo_no_record": "No demo record for these arguments",
   "message.unknown": "Core message: {{code}}",
   "error.unknownHint": "Core hint: {{code}}",
-  "error.unknown": "Error: {{code}}",
   "step.render.load": "Reading the description",
   "step.render.resolve": "Resolving versions",
   "step.render.render": "Rendering kit files",
@@ -336,8 +325,6 @@
   "pipeline.checks_script_missing": "The kit has no checks script checks.sh — render the image again",
   "op.image.check": "Checking image {{name}}",
   "op.sandbox.cleanup": "Cleaning up stopped sandboxes",
-  "step.create": "Creating",
-  "step.remove": "Removing",
   "step.cleanup": "Cleaning up",
   "op.skills.add": "Adding skills from repository {{repository}}",
   "op.skills.import": "Importing skills from this computer",

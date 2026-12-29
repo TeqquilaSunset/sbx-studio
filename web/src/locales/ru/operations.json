@@ -48,11 +48,7 @@
     "filterEmpty": "Ничего не найдено",
     "filterEmptyHint": "Измените запрос или сбросьте фильтры",
     "clearFilters": "Сбросить фильтры",
-    "showMore": "Показать ещё",
-    "count_one": "{{count}} операция",
-    "count_few": "{{count}} операции",
-    "count_many": "{{count}} операций",
-    "count_other": "{{count}} операций"
+    "showMore": "Показать ещё"
   },
   "detail": {
     "object": "Объект",
@@ -93,12 +89,6 @@
     "linesCount_few": "{{count}} строки",
     "linesCount_many": "{{count}} строк",
     "linesCount_other": "{{count}} строк"
-  },
-  "units": {
-    "byte": "Б",
-    "kb": "КБ",
-    "mb": "МБ",
-    "gb": "ГБ"
   },
   "queueNames": {
     "render": "Рендер",
@@ -203,7 +193,6 @@
   "sbx.demo_no_record": "В записях демо-режима нет ответа для этих аргументов",
   "message.unknown": "Сообщение ядра: {{code}}",
   "error.unknownHint": "Подсказка ядра: {{code}}",
-  "error.unknown": "Ошибка: {{code}}",
   "step.render.load": "Чтение описания",
   "step.render.resolve": "Разрешение версий",
   "step.render.render": "Рендер файлов кита",
@@ -336,8 +325,6 @@
   "pipeline.checks_script_missing": "В каталоге кита нет сценария проверок checks.sh — выполните рендер заново",
   "op.image.check": "Проверка образа {{name}}",
   "op.sandbox.cleanup": "Очистка остановленных песочниц",
-  "step.create": "Создание",
-  "step.remove": "Удаление",
   "step.cleanup": "Очистка",
   "op.skills.add": "Добавление навыков из репозитория {{repository}}",
   "op.skills.import": "Импорт навыков с компьютера",

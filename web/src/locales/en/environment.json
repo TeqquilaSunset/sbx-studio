@@ -89,8 +89,7 @@
       "show": "Show",
       "hide": "Hide",
       "showAria": "Show the value of variable {{name}}",
-      "hideAria": "Hide the value of variable {{name}}",
-      "emptyError": "Empty name"
+      "hideAria": "Hide the value of variable {{name}}"
     }
   },
   "keys": {
@@ -134,7 +133,6 @@
       "hostsHint": "One or more hosts separated by commas or newlines: a domain, IP or *.domain pattern.",
       "hostsPlaceholder": "api.example.com, *.example.org",
       "hostsRequired": "Specify at least one host",
-      "hostInvalid": "Host entry “{{value}}” is invalid: use a domain, IP or pattern without a scheme",
       "envLabel": "Variable name",
       "envHint": "The environment variable where sbx will substitute the placeholder: Latin letters, digits and underscore, not starting with a digit.",
       "envPlaceholder": "API_KEY",
@@ -153,12 +151,8 @@
       "sandboxHint": "The secret will be available only to the selected sandbox.",
       "sandboxRequired": "Choose a sandbox",
       "noSandboxes": "No sandboxes",
-      "valueLabel": "Value",
-      "valueHint": "Password field: the value is not saved in the app and does not reach logs. The field is cleared after submission.",
-      "valueRequired": "Enter the secret value",
       "submit": "Save",
       "submitAndCheck": "Save and check",
-      "saving": "Saving…",
       "cancel": "Cancel",
       "submitted": "Secret saved to the sbx store: {{env}} → {{hosts}}. The value is not saved in the app.",
       "submitFailed": "Could not save the secret"
@@ -220,14 +214,12 @@
       "oauthManual": "To sign in manually, run sbx secret set openai --oauth in a terminal.",
       "oauthSubmitted": "OAuth sign-in complete — service key {{service}} saved.",
       "oauthFailed": "OAuth sign-in failed",
-      "servicesLoading": "Reading the service catalog…",
-      "servicesLoadFailed": "Could not read the service catalog"
+      "servicesLoading": "Reading the service catalog…"
     },
     "hostEnv": {
       "title": "Keys in the host environment",
       "intro": "This machine's environment variables named after builtin services.",
       "loading": "Looking for environment variables…",
-      "loadFailed": "Could not read the environment variables",
       "empty": "No matching variables",
       "columnEnv": "Variable",
       "columnService": "Service",
@@ -285,9 +277,6 @@
       "confirm": "Delete",
       "failed": "Could not delete the secret",
       "removed": "Secret removed from the sbx store"
-    },
-    "operation": {
-      "openLog": "Open operation log"
     },
     "check": {
       "button": "Check",

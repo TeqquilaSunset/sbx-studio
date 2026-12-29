@@ -123,7 +123,6 @@
     "repositoryHint": "A non-empty repository path without .., spaces or control characters, for example sbx-images.",
     "repositoryRequired": "Enter the repository",
     "save": "Save",
-    "saving": "Saving…",
     "cancel": "Cancel",
     "saveFailed": "Could not save the store",
     "fixBeforeSave": "Fix the errors — saving is unavailable until the fields pass validation.",
