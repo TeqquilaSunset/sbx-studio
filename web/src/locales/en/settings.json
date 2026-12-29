@@ -28,8 +28,7 @@
     "retentionInvalid": "A number from 1 to 365",
     "maxOperations": "Operations kept in the log",
     "maxOperationsHint": "From 10 to 5000 recent operations; applied immediately, without restarting the core",
-    "maxOperationsInvalid": "A number from 10 to 5000",
-    "save": "Save"
+    "maxOperationsInvalid": "A number from 10 to 5000"
   },
   "libraries": {
     "title": "Image libraries",
@@ -46,7 +45,6 @@
     "remove": "Remove",
     "removeAria": "Remove library {{name}} from the list",
     "empty": "No libraries yet",
-    "emptyHint": "Add the first image library",
     "addButton": "Add library…",
     "addTitle": "New library",
     "pathLabel": "Folder",
@@ -72,15 +70,13 @@
   "workspaces": {
     "title": "Workspaces",
     "root": "Root folder for new workspaces",
-    "rootHint": "New sandbox workspace folders are created here; empty — default folders",
-    "save": "Save"
+    "rootHint": "New sandbox workspace folders are created here; empty — default folders"
   },
   "server": {
     "title": "Server",
     "port": "Port",
     "portHint": "Empty or 0 — chosen automatically; applies at the next start of the core",
     "auto": "auto",
-    "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
   },
   "daemon": {
@@ -102,8 +98,7 @@
       "keyring": "OS credential store",
       "memory": "Memory only",
       "file": "Profile file"
-    },
-    "save": "Save"
+    }
   },
   "approvals": {
     "systemNotifications": "System notifications for access requests",
@@ -305,8 +300,7 @@
       "httpStatus": "Response code: {{code}}",
       "elapsed": "Check time: {{ms}} ms",
       "openDiagnostics": "Open diagnostics",
-      "checkFailed": "The registry path check failed",
-      "demoNote": "No network probes are run in demo mode."
+      "checkFailed": "The registry path check failed"
     },
     "descriptions": {
       "browser_enabled": "Allow sandboxed processes to open URLs in the host browser. Disabling it also prevents in-sandbox OAuth logins that redirect to localhost.",

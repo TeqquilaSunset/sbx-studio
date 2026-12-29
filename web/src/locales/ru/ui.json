@@ -19,7 +19,6 @@
     "sectionProgress": "Прогресс",
     "sectionNotifications": "Уведомления",
     "sectionTabs": "Вкладки",
-    "sectionKeyValue": "Пары «ключ — значение»",
     "openConfirm": "Подтверждение…",
     "openDestructive": "Разрушающее действие…",
     "countOf": "{{done}} из {{total}}",
@@ -29,9 +28,6 @@
     "logRule": "правило 21 из 35 выдано",
     "logDaemon": "Error: daemon is restarting: request refused",
     "logLeftRunning": "песочница dotnet10 оставлена работающей"
-  },
-  "status": {
-    "aria": "Состояние: {{label}}"
   },
   "selection": {
     "barLabel": "Действия над выбранными",
@@ -96,8 +92,7 @@
     "state": "Состояние",
     "loading": "Загружаю список…",
     "empty": "Песочниц ещё нет",
-    "error": "Список не получен",
-    "rowSelected": "Строка {{name}} выбрана"
+    "error": "Список не получен"
   },
   "empty": {
     "title": "Здесь появятся шаблоны",
@@ -190,7 +185,6 @@
     "settings": "Настройки",
     "network": "Сеть",
     "log": "Журнал",
-    "logError": "Журнал: ошибка",
     "panelSettings": "Настройки песочницы",
     "panelNetwork": "Правила сети песочницы",
     "dirty": "есть несохранённые изменения"

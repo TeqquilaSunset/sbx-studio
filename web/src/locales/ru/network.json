@@ -287,7 +287,6 @@
     "targetLabel": "Адрес",
     "targetPlaceholder": "api.example.com:443 или https://api.example.com/v1/models",
     "targetHint": "Имя хоста, host:порт, адрес или URL — по URL проверится HTTP-запрос.",
-    "targetRequired": "Укажите адрес для проверки",
     "sandboxLabel": "Песочница",
     "sandboxOptional": "необязательно",
     "sandboxAll": "глобальная политика",
@@ -308,7 +307,6 @@
     "contextGlobal": "глобальная политика",
     "contextSandbox": "песочница {{sandbox}}",
     "resourceLabel": "Ресурс",
-    "methodLabelResult": "Метод",
     "failed": "Проверка не выполнена"
   },
   "ruleDetails": {
@@ -323,12 +321,10 @@
     "fieldStatus": "Статус",
     "fieldEditable": "Изменяемость",
     "fieldPolicy": "Политика",
-    "fieldName": "Название",
     "fieldSandbox": "Песочница",
     "fieldMethod": "Метод",
     "fieldPath": "Путь",
     "fieldQuery": "Параметры запроса",
-    "fieldActions": "Действия",
     "editableYes": "изменяемое — можно удалить",
     "editableNo": "неизменяемое — удалить нельзя",
     "immutableHint": "Правило пришло с китом или задано политикой по умолчанию: удалить его из приложения нельзя.",
@@ -338,8 +334,7 @@
     "removeDescription": "Локальное правило будет удалено из политики песочницы.",
     "removeConsequence": "доступ к {{resource}} по этому правилу прекратится сразу",
     "operationStarted": "Операция запущена — ход виден в панели операций.",
-    "close": "Закрыть",
-    "httpBadge": "HTTP"
+    "close": "Закрыть"
   },
   "profiles": {
     "title": "Профили управления",
@@ -351,8 +346,7 @@
     "selected": "выбран",
     "editable": "можно менять",
     "readOnly": "только чтение",
-    "policiesNone": "политик нет",
-    "policyDecision": "{{decision}} · {{name}}"
+    "policiesNone": "политик нет"
   },
   "policyMode": {
     "change": "Сменить режим…",

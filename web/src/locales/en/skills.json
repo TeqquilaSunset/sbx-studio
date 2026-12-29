@@ -30,7 +30,6 @@
     "skillsPlaceholder": "pdf, docx",
     "force": "Replace existing",
     "submit": "Add",
-    "submitting": "Adding…",
     "cancel": "Cancel",
     "failed": "Could not add skills",
     "availableTitle": "Skill “{{skill}}” was not found in the repository. Available skills:",
@@ -43,7 +42,6 @@
     "title": "Import skills from this computer",
     "intro": "Skills from agent folders on this machine; the first found copy of each skill wins.",
     "loading": "Checking agent folders…",
-    "actionFailed": "Action failed",
     "loadFailed": "Could not preview the import",
     "directories": "Checked folders",
     "directoryFound": "found",
@@ -56,7 +54,6 @@
     "columnStatus": "Status",
     "force": "Replace existing",
     "submit": "Import",
-    "submitting": "Importing…",
     "cancel": "Cancel",
     "failed": "Could not import skills",
     "sources": {

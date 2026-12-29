@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "sbx-studio"
-  },
   "sections": {
     "overview": "Overview",
     "launches": "Launches",
@@ -38,22 +35,19 @@
     "copyFailed": "Could not copy — copy the text manually",
     "show": "Show",
     "hide": "Hide",
-    "keep": "Keep as is",
     "openLog": "Open log",
     "openOperations": "Open operation log"
   },
   "states": {
     "running": "running",
     "stopped": "stopped",
-    "notCreated": "not created",
     "creating": "creating…",
     "downloading": "downloading",
     "warning": "expiring",
     "error": "error",
     "passed": "passed",
     "failed": "failed",
-    "idle": "idle",
-    "ready": "ready"
+    "idle": "idle"
   },
   "theme": {
     "system": "System",

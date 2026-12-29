@@ -167,7 +167,6 @@
     "description": "The saved OAuth authorization will be removed; you will need to sign in again.",
     "consequence": "Saved OAuth authorization of MCP server “{{name}}”",
     "confirm": "Remove authorization",
-    "done": "Authorization of MCP server “{{name}}” removed",
     "failed": "Could not remove the authorization"
   },
   "success": {
@@ -192,7 +191,6 @@
     "unloadFailed": "Could not unload the MCP server",
     "serversFailed": "Could not read the MCP server list",
     "loading": "Reading MCP servers…",
-    "demo": "Demo mode: loading MCP servers is unavailable without a real sbx.",
     "loaded": "MCP server “{{name}}” loaded into sandbox “{{sandbox}}”",
     "unloaded": "MCP server “{{name}}” unloaded from sandbox “{{sandbox}}”"
   }

@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "sbx-studio"
-  },
   "sections": {
     "overview": "Обзор",
     "launches": "Запуски",
@@ -38,22 +35,19 @@
     "copyFailed": "Не удалось скопировать — скопируйте вручную",
     "show": "Показать",
     "hide": "Скрыть",
-    "keep": "Оставить как есть",
     "openLog": "Открыть журнал",
     "openOperations": "Открыть журнал операций"
   },
   "states": {
     "running": "работает",
     "stopped": "остановлена",
-    "notCreated": "не создана",
     "creating": "создаю…",
     "downloading": "качается",
     "warning": "истекает",
     "error": "ошибка",
     "passed": "пройдено",
     "failed": "провалено",
-    "idle": "стоит",
-    "ready": "готово"
+    "idle": "стоит"
   },
   "theme": {
     "system": "Системная",
