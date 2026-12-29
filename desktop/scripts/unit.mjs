@@ -230,6 +230,24 @@ test('shell-settings: язык читается из settings.json ядра, с�
   }
 });
 
+test('shell-settings: сворачивание в трей читается из settings.json ядра, сбой — null', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-tray-'));
+  try {
+    assert.equal(shellSettings.readCoreCloseToTray(dir), null);
+    writeFileSync(
+      path.join(dir, 'settings.json'),
+      JSON.stringify({ shell: { autostart: false, closeToTray: false } }),
+    );
+    assert.equal(shellSettings.readCoreCloseToTray(dir), false);
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ shell: { closeToTray: 'no' } }));
+    assert.equal(shellSettings.readCoreCloseToTray(dir), null);
+    writeFileSync(path.join(dir, 'settings.json'), '{not json');
+    assert.equal(shellSettings.readCoreCloseToTray(dir), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // FR-APP-09: окно помнит размер, положение и масштаб; масштаб — клавишами и в меню трея.
 test('shell-settings: масштаб и границы окна переживают запись и чтение', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-settings-'));
@@ -552,6 +570,41 @@ test('isShellPageUrl: страницы каталога сборки разре�
   // Сетевой адрес общего доступа и адрес ядра
   assert.equal(navigation.isShellPageUrl('file://server/share/x.html', shellDir), false);
   assert.equal(navigation.isShellPageUrl('http://127.0.0.1:52341/', shellDir), false);
+});
+
+test('isCorePageUrl: страница состояния запуска — не страница ядра, адрес ядра — страница', () => {
+  const shellDir = path.join(os.tmpdir(), 'sbx-shell-test', 'out');
+  const starting = navigation.shellPageUrl('restarting.html#starting', shellDir);
+  assert.equal(navigation.isCorePageUrl(starting, shellDir), false);
+  assert.equal(navigation.isCorePageUrl('http://127.0.0.1:52341/#t=abc', shellDir), true);
+});
+
+// Окно, закрытое на странице состояния запуска (до готовности ядра), уходило в
+// трей вопреки выключенной настройке: значение известно только после запроса
+// к ядру. Метки dom-ready и first-screen относились к странице запуска.
+test('сворачивание в трей читается до первого окна; метки первого экрана — только страница ядра', () => {
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  const ready = main.indexOf('void app.whenReady()');
+  const readTray = main.indexOf('closeToTray = readCoreCloseToTray(dataDir) ?? true;');
+  const firstWindow = main.indexOf('mainWindow = createWindow(', ready);
+  assert.ok(ready >= 0 && readTray > ready, 'настройка сворачивания читается при старте');
+  assert.ok(readTray < firstWindow, 'настройка сворачивания читается до создания первого окна');
+  for (const [event, mark] of [
+    ['dom-ready', 'dom-ready'],
+    ['did-finish-load', 'first-screen'],
+  ]) {
+    const openings = [...main.matchAll(new RegExp(`webContents\\.on\\('${event}', \\(\\) => \\{`, 'g'))];
+    assert.equal(openings.length, 1, `обработчик ${event} один`);
+    const body = handlerBody(main, openings[0].index + openings[0][0].length - 1);
+    assert.match(
+      body,
+      new RegExp(`if \\(isCorePageUrl\\(.*\\)\\) \\{\\s*markStartup\\('${mark}'\\);`),
+      `метка ${mark} ставится только на странице ядра`,
+    );
+  }
 });
 
 test('shellPageUrl: адрес страницы с фрагментом состояния и без', () => {

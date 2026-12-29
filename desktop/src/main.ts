@@ -43,6 +43,7 @@ import {
 } from './dialog-bridge';
 
 import {
+  isCorePageUrl,
   isExternalUrl,
   isSameDocumentUrl,
   isShellPageUrl,
@@ -72,6 +73,7 @@ import { launchErrorDetail, resolveShellLanguage, t, type ShellLanguage } from '
 import {
   defaultShellSettings,
   normalizeWindowBounds,
+  readCoreCloseToTray,
   readCoreLanguage,
   readShellSettings,
   resolveDataDir,
@@ -238,12 +240,20 @@ function createWindow(target: string, show = true): BrowserWindow {
   if (window.isVisible()) {
     markStartup('window-shown');
   }
-  window.webContents.once('dom-ready', () => markStartup('dom-ready'));
-  window.webContents.once('did-finish-load', () => markStartup('first-screen'));
+  // Метки dom-ready и first-screen — страница ядра, а не страница состояния
+  // запуска: первым экраном считается экран приложения (tools/checks/app_start.py).
+  window.webContents.on('dom-ready', () => {
+    if (isCorePageUrl(window.webContents.getURL(), __dirname)) {
+      markStartup('dom-ready');
+    }
+  });
   // Масштаб окна (NFR-A11Y-02): клавиши Ctrl/Cmd + =, +, -, 0 и меню трея;
   // уровень действует на текущий документ, поэтому ставится после загрузки.
   window.webContents.on('did-finish-load', () => {
     window.webContents.setZoomLevel(zoomLevel);
+    if (isCorePageUrl(window.webContents.getURL(), __dirname)) {
+      markStartup('first-screen');
+    }
   });
   window.webContents.on('before-input-event', (event, input) => {
     const action = zoomActionFromInput(input);
@@ -1369,6 +1379,10 @@ if (!hasLock) {
     shellLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
     shellSettings = readShellSettings(dataDir);
     zoomLevel = shellSettings.zoomLevel;
+    // Сворачивание в трей известно до первого окна: значение из settings.json
+    // ядра. Иначе окно, закрытое на странице запуска — до готовности ядра,
+    // уходило бы в трей вопреки выключенной настройке.
+    closeToTray = readCoreCloseToTray(dataDir) ?? true;
     ensureSettingsWatcher();
     denyPermissions();
     installDialogBridge();

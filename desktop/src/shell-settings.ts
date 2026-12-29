@@ -38,18 +38,35 @@ export function resolveDataDir(
   return defaultDataDir(env, home);
 }
 
-/** Значение ключа `language` из settings.json ядра; null — файла нет или не читается. */
-export function readCoreLanguage(dataDir: string): unknown {
+/** settings.json ядра как объект; null — файла нет или он не разбирается. */
+function readCoreSettings(dataDir: string): Record<string, unknown> | null {
   try {
     const text = readFileSync(path.join(dataDir, CORE_SETTINGS_FILE), 'utf8');
     const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return null;
-    }
-    return (parsed as Record<string, unknown>)['language'];
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+/** Значение ключа `language` из settings.json ядра; null — файла нет или не читается. */
+export function readCoreLanguage(dataDir: string): unknown {
+  const settings = readCoreSettings(dataDir);
+  return settings === null ? null : settings['language'];
+}
+
+/**
+ * Значение `shell.closeToTray` из settings.json ядра — тем же правилом, что
+ * читает ядро (логическое значение или значение по умолчанию); null — файла
+ * нет или ключ не логический.
+ */
+export function readCoreCloseToTray(dataDir: string): boolean | null {
+  const settings = readCoreSettings(dataDir);
+  if (settings === null) {
+    return null;
+  }
+  const shell = settings['shell'];
+  return isRecord(shell) && typeof shell['closeToTray'] === 'boolean' ? shell['closeToTray'] : null;
 }
 
 export interface WindowBounds {
