@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -19,7 +20,7 @@ from pydantic import JsonValue
 from sbx_studio.diagnostics.daemon import version_running
 from sbx_studio.diagnostics.health import EnvironmentHealth, HealthCheck, HealthService
 from sbx_studio.diagnostics.policy_mode import NOT_INITIALIZED, policy_mode_from_message
-from sbx_studio.library.service import LibraryService
+from sbx_studio.library.service import LibraryInfo, LibraryService
 from sbx_studio.network.policy_mode import PolicyInitCodes, run_policy_init
 from sbx_studio.onboarding.state import (
     ONBOARDING_STEPS,
@@ -51,6 +52,9 @@ _logger = logging.getLogger("sbx_studio.onboarding.service")
 #: Разрешающий список настроек `settings.apply` для версии 0.1.
 ALLOWED_SETTINGS_KEYS: frozenset[str] = frozenset({"telemetry.disabled"})
 TELEMETRY_KEY = "telemetry.disabled"
+
+#: Каталог стартовой библиотеки режима сотрудника внутри каталога данных (10.83).
+EMPLOYEE_LIBRARY_DIRNAME = "library"
 
 #: Заголовки шагов `policy.apply` мастера — те же коды, что были до общего
 #: обработчика (T-3.2.4); шаг `check` мастер делает сам.
@@ -109,6 +113,7 @@ class OnboardingService:
         engine: OperationEngine,
         profiles: ProfileService | None = None,
         providers: ProviderService | None = None,
+        data_dir: Path | None = None,
     ) -> None:
         self._settings = settings
         self._health = health
@@ -117,6 +122,10 @@ class OnboardingService:
         self._engine = engine
         self._profiles = profiles
         self._providers = providers
+        # Каталог данных: стартовая библиотека режима сотрудника по умолчанию
+        # лежит рядом с settings.json (10.83); параметр — для явной передачи.
+        self._data_dir = data_dir if data_dir is not None else settings.path.parent
+        self._ensure_lock = threading.Lock()
 
     # --- состояние ---
 
@@ -130,6 +139,7 @@ class OnboardingService:
         """Меняет статус шага; неизвестный шаг — ``onboarding.step_unknown``."""
         if step_id not in ONBOARDING_STEPS:
             raise _step_unknown(step_id)
+        self.ensure_employee_library()
         saved: list[OnboardingState] = []
 
         def mutate(data: Settings) -> None:
@@ -166,6 +176,33 @@ class OnboardingService:
         self._settings.update(mutate)
         return saved[0]
 
+    def ensure_employee_library(self) -> LibraryInfo | None:
+        """Режим сотрудника: стартовая библиотека создаётся сама, если подключённых нет.
+
+        Библиотека появляется в ``<каталог данных>/library`` — рядом с
+        ``settings.json`` по конвенции демо-библиотеки (10.12) — без вопроса
+        пользователя (FR-ONB-12). В полном режиме и при любой уже подключённой
+        библиотеке (в том числе выбранной пользователем) ничего не меняется.
+        Ошибка создания не роняет приложение и мастер: пишется в журнал,
+        подключённых библиотек не прибавляется (живой факт — ``connected: false``,
+        сохранение хранилища вернёт кодированную ошибку).
+        """
+        with self._ensure_lock:
+            if not self._settings.data.simple_interface:
+                return None
+            if self._settings.data.libraries:
+                return None
+            root = self._data_dir / EMPLOYEE_LIBRARY_DIRNAME
+            try:
+                info = self._library.create_library(root)
+            except (CodeError, OSError) as error:
+                code = error.body.code if isinstance(error, CodeError) else type(error).__name__
+                _logger.warning("employee starter library was not created: %s", code)
+                return None
+            self._health.invalidate()
+            _logger.info("employee starter library created: %s", info.id)
+            return info
+
     def create_library(self, path: Path) -> LibraryRef:
         """Создаёт стартовую библиотеку в пустой папке и делает её текущей."""
         info = self._library.create_library(path)
@@ -178,8 +215,11 @@ class OnboardingService:
 
         Шаги отдаются по составу текущего режима (`steps_for_mode`): полный
         режим — десять шагов, режим сотрудника — пять (FR-ONB-12); статусы
-        хранятся общим словарём в `settings.onboarding`.
+        хранятся общим словарём в `settings.onboarding`. Перед чтением фактов
+        в режиме сотрудника создаётся стартовая библиотека, если её ещё нет
+        (`ensure_employee_library`).
         """
+        await asyncio.to_thread(self.ensure_employee_library)
         state = self.state()
         mode_steps = steps_for_mode(self._settings.data.simple_interface)
         report = await self._health.health()
@@ -659,6 +699,7 @@ async def _run_ssh_remove(
 
 __all__ = [
     "ALLOWED_SETTINGS_KEYS",
+    "EMPLOYEE_LIBRARY_DIRNAME",
     "TELEMETRY_KEY",
     "OnboardingService",
     "OnboardingStepView",

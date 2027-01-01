@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter
 
@@ -40,6 +41,7 @@ def build_onboarding_part(
     engine: OperationEngine,
     profiles: ProfileService | None = None,
     providers: ProviderService | None = None,
+    data_dir: Path | None = None,
 ) -> OnboardingPart:
     """Собирает службу мастера и её роутер; зависимости переданы готовыми."""
     service = OnboardingService(
@@ -50,6 +52,7 @@ def build_onboarding_part(
         engine=engine,
         profiles=profiles,
         providers=providers,
+        data_dir=data_dir,
     )
     return OnboardingPart(service=service, router=build_onboarding_router(service))
 

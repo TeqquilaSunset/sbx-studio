@@ -665,6 +665,7 @@ def compose(
         engine=engine,
         profiles=profiles.service,
         providers=providers.service,
+        data_dir=state.config.data_dir,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -836,6 +837,9 @@ def compose(
             await asyncio.to_thread(_ensure_demo_library, state)
             # В демо мастер не открывается сам: пустое состояние — завершённое.
             await asyncio.to_thread(_ensure_demo_onboarding, state)
+        # Режим сотрудника (FR-ONB-12): стартовая библиотека создаётся сама до
+        # первого обращения к ней; ошибка не валит старт (10.83).
+        await asyncio.to_thread(onboarding.service.ensure_employee_library)
         # Восстановление операций — синхронно и быстро (файл истории), до готовности.
         engine.restore()
         await history.start()  # очистка журналов уводится в поток самой историей
