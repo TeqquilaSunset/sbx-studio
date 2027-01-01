@@ -55,6 +55,8 @@
     "useDisabled": "The image is already downloaded to this machine",
     "useUnsupported": "Run without download is supported only for an OCI registry",
     "settings": "Launch settings",
+    "switchProfile": "Switch profile…",
+    "switchProfileHint": "Pin version {{version}} to the profile",
     "remove": "Remove from machine",
     "removeDisabled": "There is no local copy of this image — nothing to remove",
     "busy": "Wait for the current operation to finish"

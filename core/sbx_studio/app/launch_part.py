@@ -46,7 +46,6 @@ def build_launch_part(
     passports: StorePassportService | None = None,
 ) -> LaunchPart:
     """Собирает службу запуска и роутер; зависимости пришли из композиции."""
-    del state  # состояние нужно корню композиции; службе запуска оно не требуется
     service = LaunchService(
         profiles=profiles,
         client=client,
@@ -56,6 +55,7 @@ def build_launch_part(
         transport=transport,
         registry_releases=registry_releases,
         passports=passports,
+        demo=state.demo,
     )
     return LaunchPart(service=service, router=build_launch_router(service))
 

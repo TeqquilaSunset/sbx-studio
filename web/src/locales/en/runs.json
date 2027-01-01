@@ -434,5 +434,27 @@
     "close": "Close",
     "openLog": "Open operation log",
     "cancelFailed": "Could not cancel the launch"
+  },
+  "update": {
+    "available": "Version {{version}} is available",
+    "switch": "Switch"
+  },
+  "switch": {
+    "title": "Switch profile “{{title}}”?",
+    "profileLabel": "Profile",
+    "versionLabel": "Version",
+    "sandboxRecreate": "Sandbox “{{name}}” will be deleted and recreated on the new version.",
+    "versionOnly": "The profile version will be changed; the sandbox will be created on the next launch.",
+    "agentDataKept": "Agent data is preserved: the image declares an agent data volume.",
+    "agentDataLost": "The agent history and settings in the sandbox will be lost: the image does not declare an agent data volume.",
+    "agentDataChecking": "Checking the image…",
+    "confirm": "Switch",
+    "cancel": "Cancel",
+    "failed": "Could not switch the profile version",
+    "interrupted": "The operation was interrupted",
+    "operationTitle": "Switching profile “{{title}}” to version {{version}}",
+    "stepsLabel": "Version switch steps",
+    "done": "Profile “{{title}}” switched to version {{version}}",
+    "doneHint": "The sandbox will be created on the next profile launch."
   }
 }

@@ -6,7 +6,8 @@
 `GET /images/{id}/hosts`), имена переменных окружения (без значений), провайдер,
 имена сертификатов, версии `sbx` и схемы, дата, размер и сумма тара; схема 2
 добавляет описание провайдера образа, открытые сертификаты (PEM) сертификатов
-образа и провайдера и рекомендуемые ресурсы. Значений ключей в паспорте нет:
+образа и провайдера, рекомендуемые ресурсы и постоянные тома образа. Значений
+ключей в паспорте нет:
 `env` — только имена, описание провайдера хранит лишь ссылку `auth.secret.host`/
 `env`, а сертификаты — открытые части.
 
@@ -21,8 +22,9 @@
 шаблоном, отбрасываются, чтобы документ прошёл проверку. Паспорт схемы 2
 переносит провайдера (когда он один или явно назван), имена сертификатов из
 `certificatePems` (или `certificates`), имена `env` с пустыми значениями
-(`env.empty_value` — предупреждение, а не ошибка) и ресурсы. Схема 1 читается
-как прежде: провайдер, сертификаты и `env` не переносятся. `ensure_image_from_passport`
+(`env.empty_value` — предупреждение, а не ошибка), ресурсы и тома (`volumes`).
+Схема 1 читается как прежде: провайдер, сертификаты, `env` и тома не
+переносятся. `ensure_image_from_passport`
 создаёт недостающие документы провайдеров и файлы сертификатов из паспорта
 (существующие не перезаписываются), затем пишет документ образа и не
 перезаписывает существующий образ.
@@ -135,6 +137,7 @@ def release_passport_for_image(
         ),
         certificate_pems=_certificate_pems(bound, _passport_certificate_names(image, provider)),
         resources=image.resources.model_copy() if image.resources is not None else None,
+        volumes=[volume.model_copy(deep=True) for volume in image.volumes],
     )
 
 
@@ -297,12 +300,13 @@ def image_document_from_passport(passport: ReleasePassport) -> dict[str, Any]:
 
 
 def _is_schema2(passport: ReleasePassport) -> bool:
-    """Паспорт схемы 2 или с заполненными новыми полями (T-3.14.7)."""
+    """Паспорт схемы 2 или с заполненными новыми полями (T-3.14.7, T-3.14.11)."""
     return (
         passport.schema >= PASSPORT_SCHEMA_VERSION
         or bool(passport.providers)
         or bool(passport.certificate_pems)
         or passport.resources is not None
+        or bool(passport.volumes)
     )
 
 
@@ -318,6 +322,10 @@ def _apply_schema2_content(document: dict[str, Any], passport: ReleasePassport) 
         document["env"] = env
     if passport.resources is not None:
         document["resources"] = passport.resources.model_dump(by_alias=True, exclude_none=True)
+    if passport.volumes:
+        document["volumes"] = [
+            volume.model_dump(by_alias=True, exclude_none=True) for volume in passport.volumes
+        ]
 
 
 def _provider_id_from_passport(passport: ReleasePassport) -> str | None:

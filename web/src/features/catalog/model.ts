@@ -367,3 +367,76 @@ export function releaseTitle(item: {
 export function storeLabel(store: Pick<StoreSummary, 'id' | 'title'>): string {
   return store.title || store.id
 }
+
+/** Папка данных агента OpenCode внутри песочницы (FR-SBX-17) */
+export const AGENT_DATA_VOLUME_PATH = '/home/agent/.local/share/opencode'
+
+/**
+ * Объявляет ли документ образа постоянный том данных агента (FR-SBX-17):
+ * том с путём папки данных агента и не в оперативной памяти (`tmpfs`).
+ * Нет документа — считаем, что данные агента не сохраняются.
+ */
+export function imagePersistsAgentData(
+  document: Record<string, unknown> | null | undefined,
+): boolean {
+  if (document === null || document === undefined) return false
+  const volumes = document['volumes']
+  if (!Array.isArray(volumes)) return false
+  return volumes.some((volume: unknown) => {
+    if (volume === null || typeof volume !== 'object') return false
+    const record = volume as Record<string, unknown>
+    return record['path'] === AGENT_DATA_VOLUME_PATH && record['tmpfs'] !== true
+  })
+}
+
+/** Самая новая версия образа в каталогах, если она новее закреплённой */
+export function latestNewerVersion(
+  entries: readonly CatalogEntry[],
+  image: string,
+  currentVersion: string,
+): string | null {
+  const current = currentVersion.trim()
+  if (current === '') return null
+  let latest: string | null = null
+  for (const entry of entries) {
+    if (entry.item.image !== image) continue
+    if (compareVersions(entry.item.version, current) <= 0) continue
+    if (latest === null || compareVersions(entry.item.version, latest) > 0) {
+      latest = entry.item.version
+    }
+  }
+  return latest
+}
+
+/** Есть ли для профиля более новая версия его образа в каталогах хранилищ */
+export interface ReleaseUpdate {
+  profile: ProfileView
+  image: string
+  currentVersion: string
+  latestVersion: string
+}
+
+/** Профили с закреплённой версией, для которых в каталогах есть версия новее */
+export function releaseUpdatesFor(
+  entries: readonly CatalogEntry[],
+  profiles: readonly ProfileView[],
+): ReleaseUpdate[] {
+  const updates: ReleaseUpdate[] = []
+  for (const view of profiles) {
+    const currentVersion = view.profile.imageVersion?.trim() ?? ''
+    if (currentVersion === '') continue
+    const latestVersion = latestNewerVersion(
+      entries,
+      view.profile.image,
+      currentVersion,
+    )
+    if (latestVersion === null) continue
+    updates.push({
+      profile: view,
+      image: view.profile.image,
+      currentVersion,
+      latestVersion,
+    })
+  }
+  return updates
+}

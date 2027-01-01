@@ -1679,3 +1679,94 @@ describe('CatalogPage — 401 хранилища и истёкший вход в
     ).toBeInTheDocument()
   })
 })
+
+describe('CatalogPage — переключение профиля на новую версию (T-3.14.10)', () => {
+  it('пункт «Переключить профиль…» у старой версии с профилем открывает диалог и вызывает операцию', async () => {
+    const user = userEvent.setup()
+    const switchOp = operation('op-switch', 'succeeded', {
+      type: 'profile.switch_release',
+      title: {
+        code: 'op.profile.switch_release',
+        params: { id: 'profile-dotnet', title: 'Мой профиль' },
+      },
+      object: 'dotnet10',
+      queueClass: 'sandbox:dotnet10',
+      steps: [
+        {
+          id: 'profile',
+          title: { code: 'step.switch.profile', params: {} },
+          status: 'succeeded',
+          detail: { id: 'profile-dotnet', version: '2.0.0' },
+          startedAt: '2026-12-16T10:00:00.000Z',
+          finishedAt: '2026-12-16T10:00:01.000Z',
+        },
+        {
+          id: 'sandbox',
+          title: { code: 'step.switch.sandbox', params: {} },
+          status: 'skipped',
+          detail: { sandbox: 'dotnet10', reason: 'absent' },
+          startedAt: '2026-12-16T10:00:00.000Z',
+          finishedAt: '2026-12-16T10:00:01.000Z',
+        },
+      ],
+    })
+    mockApi({
+      stores: [NEXUS],
+      catalogs: {
+        'corp-nexus': catalog('corp-nexus', [
+          catalogItem({ image: 'dotnet10', version: '1.0.0' }),
+          catalogItem({ image: 'dotnet10', version: '2.0.0' }),
+        ]),
+      },
+      profiles: [
+        profileView('profile-dotnet', 'dotnet10', '1.0.0', null, 'Мой профиль'),
+      ],
+      operations: { 'op-switch': switchOp },
+    })
+    const switchSpy = vi
+      .spyOn(api, 'switchProfileRelease')
+      .mockResolvedValue(switchOp)
+    renderCatalog()
+
+    const oldRow = await findRow('corp-nexus:dotnet10:1.0.0')
+    const menu = await openRowMenu(user, oldRow)
+    const switchItem = within(menu).getByRole('menuitem', {
+      name: 'Переключить профиль…',
+    })
+    expect(switchItem).toHaveAttribute(
+      'aria-description',
+      'Закрепить за профилем версию 2.0.0',
+    )
+    await user.click(switchItem)
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Переключить профиль «Мой профиль»?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Версия профиля будет изменена; песочница создастся при следующем запуске.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Переключить' }),
+    )
+
+    await waitFor(() =>
+      expect(switchSpy).toHaveBeenCalledWith('profile-dotnet', {
+        version: '2.0.0',
+      }),
+    )
+    expect(
+      await screen.findByText(
+        'Профиль «Мой профиль» переключён на версию 2.0.0',
+      ),
+    ).toBeInTheDocument()
+
+    // На новейшей версии и без профилей пункта нет
+    const newRow = await findRow('corp-nexus:dotnet10:2.0.0')
+    const newMenu = await openRowMenu(user, newRow)
+    expect(
+      within(newMenu).queryByRole('menuitem', { name: 'Переключить профиль…' }),
+    ).not.toBeInTheDocument()
+  })
+})

@@ -4,9 +4,9 @@
 `io.sbx-studio.<поле>`, значение — строка; списки кодируются компактным JSON.
 Скалярные поля пишутся как есть, отсутствующие необязательные поля не пишутся.
 Схема 1 занимает 15-16 меток (CH-24: 202 метки ~18 КБ читаются без потерь).
-Схема 2 добавляет необязательные `providers`, `certificatePems` и `resources`
-(компактный JSON, пишутся только когда поле непустое); значения ключей не
-хранятся ни в одном поле.
+Схема 2 добавляет необязательные `providers`, `certificatePems`, `resources` и
+`volumes` (компактный JSON, пишутся только когда поле непустое); значения
+ключей не хранятся ни в одном поле.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any, cast
 
 from pydantic import Field, ValidationError
 
-from sbx_studio.library.models import ImageResources, Provider
+from sbx_studio.library.models import ImageResources, ImageVolume, Provider
 from sbx_studio.shared.models import CamelModel
 
 PASSPORT_LABEL_PREFIX = "io.sbx-studio."
@@ -66,6 +66,7 @@ with warnings.catch_warnings():
         providers: list[PassportProvider] = Field(default_factory=list)
         certificate_pems: list[PassportCertificate] = Field(default_factory=list)
         resources: ImageResources | None = None
+        volumes: list[ImageVolume] = Field(default_factory=list)
 
 
 def _compact_json_list(values: list[str]) -> str:
@@ -119,6 +120,10 @@ def passport_to_labels(passport: ReleasePassport) -> dict[str, str]:
     if passport.resources is not None:
         labels[f"{PASSPORT_LABEL_PREFIX}resources"] = _compact_json(
             passport.resources.model_dump(by_alias=True, exclude_none=True)
+        )
+    if passport.volumes:
+        labels[f"{PASSPORT_LABEL_PREFIX}volumes"] = _compact_json(
+            [volume.model_dump(by_alias=True, exclude_none=True) for volume in passport.volumes]
         )
     return labels
 
@@ -198,6 +203,23 @@ def _decode_resources(prefixed: Mapping[str, str]) -> ImageResources | None:
         raise _label_error("resources") from error
 
 
+def _decode_volumes(prefixed: Mapping[str, str]) -> list[ImageVolume]:
+    value = _decode_json_label(prefixed, "volumes")
+    if value is _MISSING:
+        return []
+    if not isinstance(value, list):
+        raise _label_error("volumes")
+    volumes: list[ImageVolume] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise _label_error("volumes")
+        try:
+            volumes.append(ImageVolume.model_validate(cast(dict[str, Any], item)))
+        except ValidationError as error:
+            raise _label_error("volumes") from error
+    return volumes
+
+
 def passport_from_labels(labels: Mapping[str, str]) -> ReleasePassport | None:
     """Читает паспорт из меток; без `image` и `version` возвращает `None`.
 
@@ -234,6 +256,7 @@ def passport_from_labels(labels: Mapping[str, str]) -> ReleasePassport | None:
         providers=_decode_providers(prefixed),
         certificate_pems=_decode_certificate_pems(prefixed),
         resources=_decode_resources(prefixed),
+        volumes=_decode_volumes(prefixed),
     )
 
 

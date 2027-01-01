@@ -11,6 +11,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   ArrowDown,
+  ArrowRightLeft,
   ArrowUp,
   Download,
   Play,
@@ -45,13 +46,17 @@ import { StatusChip } from '@/features/operations/status'
 import { AlertsSection } from '@/features/overview/AlertsSection'
 import { KeyNeededPanel } from '@/features/runs/KeyNeededPanel'
 import { keyNeededOf } from '@/features/runs/key-needed'
+import {
+  SwitchReleaseDialog,
+  type SwitchReleaseTarget,
+} from '@/features/runs/SwitchReleaseDialog'
 import { useProfiles } from '@/features/runs/use-profiles'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { EmptyState, LoadingState, WarningList } from '@/features/shell/states'
 import { StoreFormDialog } from '@/features/stores/StoreForm'
 import { StoreOperationProgress } from '@/features/stores/StoreOperationProgress'
 import { StorePasswordDialog } from '@/features/stores/StorePasswordDialog'
-import { storeKeys, useStores } from '@/features/stores/use-stores'
+import { storeKeys } from '@/features/stores/use-stores'
 import { formatDate, formatSize } from '@/shared/lib/format'
 import { ActionMenu, type ActionMenuItem } from '@/shared/ui/action-menu'
 import { Button } from '@/shared/ui/button'
@@ -72,6 +77,7 @@ import {
 
 import {
   buildCatalogRows,
+  latestNewerVersion,
   parseCatalogSearch,
   parseCatalogSort,
   parseCatalogSortDir,
@@ -80,7 +86,6 @@ import {
   runSettingsTarget,
   sortCatalogRows,
   storeLabel,
-  type CatalogEntry,
   type CatalogReleaseRow,
   type CatalogRowState,
   type CatalogSort,
@@ -88,6 +93,7 @@ import {
 } from './model'
 import { ImportReleaseDialog, UseReleaseDialog } from './ReleaseDialogs'
 import { isStoreTrusted, trustStore } from './trust'
+import { useStoreCatalogs } from './use-release-catalogs'
 
 const STICKY_ACTIONS = 'sticky right-0 z-10 bg-surface'
 const STICKY_ACTIONS_CELL =
@@ -150,17 +156,10 @@ export function CatalogPage() {
   const { query, sort, dir } = parseCatalogSearch(routeSearch)
   const lang = i18n.language
 
-  const storesQuery = useStores()
-  const storeList = useMemo(() => storesQuery.data ?? [], [storesQuery.data])
+  const { storesQuery, storeList, catalogQueries, entries } = useStoreCatalogs()
   const health = useHealth()
   const authCheck = health.data?.checks.find((check) => check.id === 'auth')
   const loginExpired = authCheck?.status === 'fail'
-  const catalogQueries = useQueries({
-    queries: storeList.map((store) => ({
-      queryKey: storeKeys.catalog(store.id),
-      queryFn: () => api.catalog(store.id),
-    })),
-  })
   const templatesQuery = useTemplates()
   const sandboxesQuery = useSandboxes()
   const profilesQuery = useProfiles()
@@ -172,23 +171,6 @@ export function CatalogPage() {
     queryKey: ['library', 'images', 'list'],
     queryFn: () => api.listImages(),
   })
-
-  const entries = useMemo<CatalogEntry[]>(() => {
-    const result: CatalogEntry[] = []
-    storeList.forEach((store, index) => {
-      const data = catalogQueries[index]?.data
-      if (!data) return
-      for (const item of data.items) {
-        result.push({
-          storeId: store.id,
-          storeTitle: storeLabel(store),
-          storeKind: store.kind,
-          item,
-        })
-      }
-    })
-    return result
-  }, [storeList, catalogQueries])
 
   const catalogImageIds = useMemo(
     () => [...new Set(entries.map((entry) => entry.item.image))],
@@ -255,6 +237,9 @@ export function CatalogPage() {
   const [removeTarget, setRemoveTarget] = useState<CatalogReleaseRow | null>(
     null,
   )
+  const [switchTargets, setSwitchTargets] = useState<
+    SwitchReleaseTarget[] | null
+  >(null)
   const [submitting, setSubmitting] = useState<{
     kind: TrustedAction | 'remove'
     rowKey: string
@@ -911,6 +896,14 @@ export function CatalogPage() {
                       : busy
                         ? t('menu.busy')
                         : undefined
+                  const newerVersion =
+                    row.newer && row.profiles.length > 0
+                      ? latestNewerVersion(
+                          entries,
+                          row.item.image,
+                          row.item.version,
+                        )
+                      : null
                   const menuItems: ActionMenuItem[] = [
                     {
                       id: 'download',
@@ -934,6 +927,26 @@ export function CatalogPage() {
                       icon: SlidersHorizontal,
                       onSelect: () => openSettings(row),
                     },
+                    ...(newerVersion !== null
+                      ? [
+                          {
+                            id: 'switch-profile',
+                            label: t('menu.switchProfile'),
+                            icon: ArrowRightLeft,
+                            description: t('menu.switchProfileHint', {
+                              version: newerVersion,
+                            }),
+                            onSelect: () => {
+                              setSwitchTargets(
+                                row.profiles.map((view) => ({
+                                  profile: view,
+                                  version: newerVersion,
+                                })),
+                              )
+                            },
+                          },
+                        ]
+                      : []),
                     {
                       id: 'remove',
                       label: t('menu.remove'),
@@ -1094,6 +1107,14 @@ export function CatalogPage() {
           storeId={profileTarget.id}
           storeTitle={profileTarget.title}
           onClose={() => setProfileTarget(null)}
+        />
+      ) : null}
+
+      {switchTargets !== null ? (
+        <SwitchReleaseDialog
+          open
+          targets={switchTargets}
+          onClose={() => setSwitchTargets(null)}
         />
       ) : null}
 

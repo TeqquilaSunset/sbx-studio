@@ -12,9 +12,13 @@ import type {
 } from '@/shared/api/contracts'
 
 import {
+  AGENT_DATA_VOLUME_PATH,
   buildCatalogRows,
   compareVersions,
+  imagePersistsAgentData,
+  latestNewerVersion,
   parseCatalogSearch,
+  releaseUpdatesFor,
   rowMatchesQuery,
   rowStateOf,
   runSettingsTarget,
@@ -354,5 +358,65 @@ describe('адрес настроек запуска и разбор адрес�
       sort: 'name',
       dir: 'asc',
     })
+  })
+})
+
+describe('обновления выпусков и данные агента (FR-REG-17, FR-SBX-17)', () => {
+  const entries: CatalogEntry[] = [
+    entry('corp', { image: 'app', version: '1.0.0' }),
+    entry('corp', { image: 'app', version: '2.0.0' }),
+    entry('backup', { image: 'app', version: '1.5.0' }),
+    entry('corp', { image: 'other', version: '9.0.0' }),
+  ]
+
+  it('находит самую новую версию образа новее закреплённой', () => {
+    expect(latestNewerVersion(entries, 'app', '1.0.0')).toBe('2.0.0')
+    expect(latestNewerVersion(entries, 'app', '1.5.0')).toBe('2.0.0')
+    expect(latestNewerVersion(entries, 'app', '2.0.0')).toBeNull()
+    expect(latestNewerVersion(entries, 'app', '2.1.0')).toBeNull()
+    expect(latestNewerVersion(entries, 'other', '1.0.0')).toBe('9.0.0')
+    expect(latestNewerVersion(entries, 'missing', '1.0.0')).toBeNull()
+    expect(latestNewerVersion(entries, 'app', '')).toBeNull()
+  })
+
+  it('перечень обновлений: только профили с закреплённой версией и версией новее', () => {
+    const profiles = [
+      profileView({ id: 'old', image: 'app', imageVersion: '1.0.0' }),
+      profileView({ id: 'latest', image: 'app', imageVersion: '2.0.0' }),
+      profileView({ id: 'unpinned', image: 'app', imageVersion: null }),
+      profileView({ id: 'other', image: 'other', imageVersion: '8.0.0' }),
+      profileView({ id: 'unknown', image: 'missing', imageVersion: '1.0.0' }),
+    ]
+    const updates = releaseUpdatesFor(entries, profiles)
+    expect(
+      updates.map((item) => [
+        item.profile.profile.id,
+        item.currentVersion,
+        item.latestVersion,
+      ]),
+    ).toEqual([
+      ['old', '1.0.0', '2.0.0'],
+      ['other', '8.0.0', '9.0.0'],
+    ])
+  })
+
+  it('данные агента сохраняются только томом на папку агента и не в tmpfs', () => {
+    expect(
+      imagePersistsAgentData({
+        volumes: [{ path: AGENT_DATA_VOLUME_PATH, size: '2g' }],
+      }),
+    ).toBe(true)
+    expect(
+      imagePersistsAgentData({
+        volumes: [{ path: AGENT_DATA_VOLUME_PATH, tmpfs: true }],
+      }),
+    ).toBe(false)
+    expect(imagePersistsAgentData({ volumes: [{ path: '/data/other' }] })).toBe(
+      false,
+    )
+    expect(imagePersistsAgentData({ volumes: [] })).toBe(false)
+    expect(imagePersistsAgentData({} as Record<string, unknown>)).toBe(false)
+    expect(imagePersistsAgentData(undefined)).toBe(false)
+    expect(imagePersistsAgentData(null)).toBe(false)
   })
 })
