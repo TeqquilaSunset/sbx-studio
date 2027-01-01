@@ -40,6 +40,7 @@ from sbx_studio.api.system import DaemonControl, SbxInfo, SbxInfoProvider
 from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
+from sbx_studio.app.company_part import build_company_part
 from sbx_studio.app.demo import (
     DemoAssetFetcher,
     demo_sbx_api,
@@ -528,6 +529,7 @@ def compose(
         approvals=late_approvals.pending,
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
+        settings=state.settings,
         scrubber=state.scrubber,
     )
 
@@ -772,6 +774,20 @@ def compose(
     )
     state.sbx_settings = sbx_settings.service
 
+    # Часть «Профиль компании» (T-3.14.16): чтение артефакта из хранилища,
+    # предпросмотр и операция `company.apply`.
+    company = build_company_part(
+        library=library,
+        settings=state.settings,
+        engine=engine,
+        client=client,
+        sbx_settings=sbx_settings.service,
+        health=diagnostics.service,
+        credentials=stores_credentials,
+        scrubber=state.scrubber,
+        demo=state.demo,
+    )
+
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
     repeats = _build_repeat_registry(
         render=render,
@@ -927,6 +943,8 @@ def compose(
                 maintenance_router,
                 # --- пакет 3.3: встроенный терминал ---
                 pty.router,
+                # --- пакет 3.14: профиль компании ---
+                company.router,
             ),
         ),
         startup=startup,

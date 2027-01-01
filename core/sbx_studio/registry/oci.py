@@ -54,6 +54,7 @@ from pydantic import Field
 
 from sbx_studio.platform.http import DEFAULT_TIMEOUT, create_client, is_loopback
 from sbx_studio.registry.oci_layout import (
+    DOCKER_MANIFEST_MEDIA_TYPE,
     MANIFEST_ACCEPT,
     OCI_MANIFEST_MEDIA_TYPE,
     BlobDescriptor,
@@ -103,6 +104,15 @@ _TLS_MARKERS = (
     "self signed",
     "unknown certificate",
 )
+
+#: Артефакт профиля компании (5.12, FR-REG-14, T-3.14.16): репозиторий в том
+#: же docker-хранилище, что и выпуски (namespace хранилища), тег `latest`.
+COMPANY_PROFILE_IMAGE = "sbx-studio-company-profile"
+COMPANY_PROFILE_TAG = "latest"
+#: Медиатип слоя с YAML-профилем и метка роли в конфигурации образа.
+COMPANY_PROFILE_LAYER_MEDIA_TYPE = "application/vnd.sbx-studio.company-profile.v1+yaml"
+COMPANY_PROFILE_ROLE_LABEL = "io.sbx-studio.role"
+COMPANY_PROFILE_ROLE = "company-profile"
 
 
 class StepStatus(StrEnum):
@@ -170,6 +180,18 @@ class FetchResult(CamelModel):
     size: int
     tar_size: int
     passport: ReleasePassport | None = None
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+class CompanyProfileArtifact(CamelModel):
+    """Прочитанный артефакт профиля компании (5.12, T-3.14.16).
+
+    `digest` — digest манифеста, `text` — текст YAML-слоя, `labels` — метки
+    конфигурации образа (`io.sbx-studio.role` и подписи профиля).
+    """
+
+    digest: str
+    text: str
     labels: dict[str, str] = Field(default_factory=dict)
 
 
@@ -1366,6 +1388,95 @@ class OciRegistryClient:
         )
         return releases
 
+    # --- профиль компании ---------------------------------------------------
+
+    async def fetch_company_profile(
+        self,
+        namespace: str | None = None,
+    ) -> CompanyProfileArtifact | None:
+        """Читает артефакт профиля компании из `<namespace>/sbx-studio-company-profile:latest`.
+
+        Артефакт — обычный OCI/Docker-манифест образа (5.12): конфигурация с
+        меткой роли `company-profile` и один слой
+        `application/vnd.sbx-studio.company-profile.v1+yaml` с текстом YAML.
+        Нет репозитория или тега (404) — `None`; ошибка входа — существующая
+        `store.unauthorized`; не тот манифест, метка роли или слой —
+        `company.profile_invalid`.
+        """
+        repo = self._repo_for(COMPANY_PROFILE_IMAGE, namespace)
+        url = self._v2_url(
+            f"{quote(repo, safe='/')}/manifests/{quote(COMPANY_PROFILE_TAG, safe='')}",
+        )
+        scope = f"repository:{repo}:pull"
+        response = await self._request(
+            "GET",
+            url,
+            headers={"Accept": MANIFEST_ACCEPT},
+            scope=scope,
+        )
+        if response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise self._error_for_response(
+                response,
+                operation="company profile manifest",
+                failure_code="store.catalog_failed",
+            )
+        raw = response.content
+        header_digest = response.headers.get("Docker-Content-Digest")
+        digest = (
+            header_digest.strip().lower()
+            if header_digest and header_digest.strip()
+            else digest_bytes(raw)
+        )
+        try:
+            manifest_data, config_descriptor, layers = parse_image_manifest(raw)
+        except OciLayoutError as error:
+            raise _company_profile_invalid(
+                f"company profile manifest is invalid: {error.reason}"
+            ) from error
+        if manifest_data.get("schemaVersion") != 2:
+            raise _company_profile_invalid("company profile manifest schemaVersion must be 2")
+        media_type = manifest_data.get("mediaType")
+        if media_type not in (None, OCI_MANIFEST_MEDIA_TYPE, DOCKER_MANIFEST_MEDIA_TYPE):
+            raise _company_profile_invalid(
+                f"unsupported company profile manifest mediaType: {media_type}"
+            )
+        if len(layers) != 1 or layers[0].media_type != COMPANY_PROFILE_LAYER_MEDIA_TYPE:
+            raise _company_profile_invalid(
+                "company profile artifact must contain one profile layer"
+            )
+        try:
+            config_data = await self._fetch_config_for_catalog(repo, config_descriptor)
+        except CodeError as error:
+            if error.body.code in ("store.release_not_found", "store.catalog_failed"):
+                raise _company_profile_invalid(
+                    f"company profile config is unreadable: {error.body.technical}"
+                ) from error
+            raise
+        labels = config_labels(config_data)
+        if labels.get(COMPANY_PROFILE_ROLE_LABEL) != COMPANY_PROFILE_ROLE:
+            raise _company_profile_invalid(
+                f"company profile config has no {COMPANY_PROFILE_ROLE_LABEL}="
+                f"{COMPANY_PROFILE_ROLE} label"
+            )
+        try:
+            blob = await self._download_blob_bytes(
+                repo,
+                layers[0],
+                scope=scope,
+                is_cancelled=None,
+            )
+        except CodeError as error:
+            if error.body.code == "store.release_not_found":
+                raise _company_profile_invalid("company profile layer is missing") from error
+            raise
+        try:
+            text = blob.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise _company_profile_invalid("company profile layer is not UTF-8 text") from error
+        return CompanyProfileArtifact(digest=digest, text=text, labels=labels)
+
     # --- наличие тега и digest ----------------------------------------------
 
     async def get_manifest_digest(
@@ -2155,10 +2266,20 @@ class OciRegistryClient:
         )
 
 
+def _company_profile_invalid(technical: str) -> CodeError:
+    return CodeError(ErrorBody(code="company.profile_invalid", technical=technical))
+
+
 #: Псевдоним имени класса для кода, использующего термин «хранилище».
 OciStoreClient = OciRegistryClient
 
 __all__ = [
+    "COMPANY_PROFILE_IMAGE",
+    "COMPANY_PROFILE_LAYER_MEDIA_TYPE",
+    "COMPANY_PROFILE_ROLE",
+    "COMPANY_PROFILE_ROLE_LABEL",
+    "COMPANY_PROFILE_TAG",
+    "CompanyProfileArtifact",
     "FetchResult",
     "OciRegistryClient",
     "OciStoreClient",

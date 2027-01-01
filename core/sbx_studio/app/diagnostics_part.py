@@ -38,6 +38,7 @@ from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Params
+from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger("sbx_studio.diagnostics.part")
 
@@ -91,6 +92,7 @@ def build_diagnostics_part(
     network: bool | None = None,
     sandboxes_busy: Callable[[], bool] | None = None,
     stores: Callable[[], list[StoreHealth]] | None = None,
+    settings: SettingsStore | None = None,
     scrubber: SecretScrubber | None = None,
 ) -> DiagnosticsPart:
     """Собирает службу здоровья, роутер и слежение за журналом демона.
@@ -117,6 +119,7 @@ def build_diagnostics_part(
         demo=demo,
         sandboxes_busy=sandboxes_busy,
         stores=stores,
+        settings=settings,
     )
     watcher: DaemonLogWatcher | None = None
     if client is not None and not demo:

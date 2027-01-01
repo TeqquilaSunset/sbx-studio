@@ -79,7 +79,9 @@ async def test_health_without_client_reports_sbx_null(tmp_path: Path) -> None:
     assert report.cached is False
     assert report.sbx is None
     ids = [check.id for check in report.checks]
-    assert ids[0] == "sbx-path" and len(ids) == 22  # log_level добавлен в конец (T-3.6.4)
+    # log_level добавлен в конец (T-3.6.4), company-profile — тоже (T-3.14.18)
+    assert ids[0] == "sbx-path" and len(ids) == 23
+    assert ids[-2:] == ["log_level", "company-profile"]
     total = report.summary.ok + report.summary.warn + report.summary.fail
     assert total + report.summary.unknown + report.summary.skipped == len(report.checks)
 

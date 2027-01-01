@@ -398,5 +398,10 @@
       "not_dir": "This path is not a folder",
       "not_writable": "This folder is not writable"
     }
-  }
+  },
+  "health.detail.company_profile_none": "The company profile has not been applied",
+  "health.detail.company_profile_ok": "Company profile “{{title}}” ({{version}}) is applied",
+  "health.detail.company_profile_diverged": "Settings differ from the company profile “{{title}}” ({{version}})",
+  "health.problem.company_profile": "Settings do not match the company profile: {{fields}} — apply the profile again",
+  "health.action.apply_company_profile": "Apply again"
 }

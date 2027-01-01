@@ -7882,6 +7882,135 @@
           }
         }
       }
+    },
+    "/api/v1/stores/{store_id}/company-profile": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Company Profile Summary",
+        "description": "Сведения о профиле компании в хранилище: есть ли он и какой версии.",
+        "operationId": "company_profile_summary_api_v1_stores__store_id__company_profile_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyProfileSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{store_id}/company-profile/preview": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Company Profile Preview",
+        "description": "Предпросмотр «что изменится» без применения профиля.",
+        "operationId": "company_profile_preview_api_v1_stores__store_id__company_profile_preview_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyApplyPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{store_id}/company-profile/apply": {
+      "post": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Company Profile Apply",
+        "description": "Подать операцию `company.apply`: применить настройки профиля компании.",
+        "operationId": "company_profile_apply_api_v1_stores__store_id__company_profile_apply_post",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8081,6 +8210,93 @@
         ],
         "title": "AlertsView",
         "description": "Оповещения обзора: строки, непроверенные виды и момент расчёта."
+      },
+      "AppliedAppSettings": {
+        "properties": {
+          "proxyBypass": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxybypass"
+          },
+          "defaultResources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DefaultResources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AppliedAppSettings",
+        "description": "Применённые настройки приложения из профиля компании (5.4, 5.12)."
+      },
+      "AppliedSbxSettings": {
+        "properties": {
+          "proxy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxy"
+          },
+          "noProxy": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noproxy"
+          },
+          "telemetry": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telemetry"
+          },
+          "policyMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policymode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AppliedSbxSettings",
+        "description": "Применённые значения настроек `sbx` из профиля компании (5.4, 5.12).\n\n`None` — поле в профиле не задано и не менялось; значения хранятся в\nтерминах профиля (`telemetry: true` — телеметрия включена, в `sbx` ей\nсоответствует `telemetry.disabled=false`), чтобы «Доктор» сверял их без\nобратного пересчёта."
       },
       "ApprovalDetailView": {
         "properties": {
@@ -9512,6 +9728,222 @@
         "title": "CleanupPreview",
         "description": "Предпросмотр очистки: остановленные песочницы и признак защиты."
       },
+      "CompanyApplied": {
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "title": "Storeid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "appliedAt": {
+            "type": "string",
+            "title": "Appliedat"
+          },
+          "sbx": {
+            "$ref": "#/components/schemas/AppliedSbxSettings"
+          },
+          "app": {
+            "$ref": "#/components/schemas/AppliedAppSettings"
+          },
+          "certificates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Certificates"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "storeId",
+          "title",
+          "version",
+          "digest",
+          "appliedAt"
+        ],
+        "title": "CompanyApplied",
+        "description": "Запись о применении профиля компании (5.4, 5.12, T-3.14.16).\n\nХранится вместо самого профиля: при следующем чтении хранилища профиль\nсверяется с применёнными значениями (T-3.14.18). `digest` — digest\nманифеста артефакта; `sbx`, `app`, `certificates`, `providers` — что\nименно применено, для «Доктора»."
+      },
+      "CompanyApplyPreview": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "storeId": {
+            "type": "string",
+            "title": "Storeid"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "found",
+          "storeId"
+        ],
+        "title": "CompanyApplyPreview",
+        "description": "Предпросмотр применения профиля компании (`GET .../preview`).\n\n`applied` — уже применён ли именно этот профиль (совпадают `storeId`,\n`version` и `digest` записи `Settings.companyProfile`). `stores[]` профиля\nв `changes` не входят: подключение хранилищ не выполняется."
+      },
+      "CompanyChange": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "current": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "target": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "CompanyChange",
+        "description": "Одно изменение предпросмотра профиля компании (SC-35).\n\n`id` — стабильный код (`sbx.proxy`, `sbx.noProxy`, `sbx.telemetry`,\n`sbx.policyMode`, `app.proxyBypass`, `app.defaultResources`,\n`certificates`, `providers`); `current` и `target` — JSON-значения\n(наборы — списки, сертификаты и провайдеры — имена и идентификаторы);\n`changed` — изменится ли значение при применении."
+      },
+      "CompanyProfileSummary": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "found"
+        ],
+        "title": "CompanyProfileSummary",
+        "description": "Сведения о профиле компании в хранилище (`GET .../company-profile`).\n\n`found=False` — профиля в хранилище нет (`digest`, `title`, `version`,\n`updatedAt` пусты), это не ошибка."
+      },
       "CredentialRef": {
         "type": "string",
         "enum": [
@@ -9707,6 +10139,37 @@
         ],
         "title": "DaemonLogTail",
         "description": "Хвост журнала демона: строки окна, его первая строка и метка усечения."
+      },
+      "DefaultResources": {
+        "properties": {
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DefaultResources",
+        "description": "Ресурсы песочниц по умолчанию (5.4, FR-REG-14).\n\nСвоя копия `ImageResources` (5.2.5): `store` не импортирует `library`\n(обратная зависимость `library.service` → `store.settings`), а поля и\nограничения те же — `cpus` ≥ 1, `memory` строкой вида `2g`, пустой блок\nне значил бы ничего и отклоняется."
       },
       "DiagnoseCheckOut": {
         "properties": {
@@ -17151,6 +17614,26 @@
             },
             "type": "array",
             "title": "Proxybypass"
+          },
+          "defaultResources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DefaultResources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "companyProfile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyApplied"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "advancedMode": {
             "type": "boolean",

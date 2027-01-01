@@ -419,5 +419,12 @@
   "op.volume.remove": "Удаление тома {{name}}",
   "step.volume.check": "Проверка тома",
   "step.volume.remove": "Удаление тома",
-  "step.volume.verify": "Проверка удаления"
+  "step.volume.verify": "Проверка удаления",
+  "op.company.apply": "Применение профиля компании «{{store}}»",
+  "step.company.profile": "Чтение профиля компании из хранилища",
+  "step.company.sbx": "Применение настроек sbx",
+  "step.company.app": "Применение настроек приложения",
+  "step.company.certificates": "Добавление сертификатов удостоверяющих центров",
+  "step.company.providers": "Добавление провайдеров",
+  "step.company.applied": "Запись о применении профиля"
 }
