@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-router'
 
 import { AppRoot } from '@/app/root'
+import { CatalogRoute } from '@/pages/catalog'
+import { catalogSearchSchema } from '@/features/catalog/model'
 import { CertificatesPage } from '@/features/certificates/CertificatesPage'
 import {
   ProviderEditPage,
@@ -65,6 +67,14 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/',
     component: OverviewPage,
+  })
+
+  // Каталог готовых образов (SC-34, T-3.14.5): поиск и сортировка в адресе
+  const catalogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/catalog',
+    validateSearch: catalogSearchSchema,
+    component: CatalogRoute,
   })
 
   const settingsRoute = createRoute({
@@ -402,6 +412,7 @@ function buildRouteTree() {
 
   const children = [
     overviewRoute,
+    catalogRoute,
     settingsRoute,
     sbxSettingsRoute,
     ...(import.meta.env.DEV ? [galleryRoute] : []),

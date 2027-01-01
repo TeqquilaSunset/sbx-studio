@@ -184,6 +184,7 @@ export type {
   StoreUseBody,
   StoreUseResult,
   CatalogItem,
+  CatalogLaunchBody,
   ReleasePassport,
   PublicationView,
   ImportDirectory,
