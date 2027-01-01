@@ -14,7 +14,7 @@ import {
   queryKeys,
 } from '@/shared/api'
 import { useTrackedOperation } from '@/shared/api/queries'
-import type { ErrorBody } from '@/shared/api/contracts'
+import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { openOperationLog, showMainWindow } from '@/shared/desktop'
 import { Button } from '@/shared/ui/button'
 import { Notification } from '@/shared/ui/notification'
@@ -37,25 +37,29 @@ export function LaunchStatusPage() {
   const queryClient = useQueryClient()
   const [interacted, setInteracted] = useState(false)
   const [cancelError, setCancelError] = useState<ErrorBody | null>(null)
+  // Запуск, поданный заново из панели «Нужен ключ» после записи ключа
+  const [adopted, setAdopted] = useState<Operation | null>(null)
 
   useEffect(() => {
     document.title = t('launchStatus.windowTitle')
   }, [t])
 
-  const operation = useTrackedOperation(operationId === '' ? null : operationId)
+  const effectiveId = adopted?.id ?? (operationId === '' ? null : operationId)
+  const operation = useTrackedOperation(effectiveId)
   const profile = useQuery({
     queryKey: queryKeys.profile(profileId),
     queryFn: () => api.readProfile(profileId),
     enabled: profileId !== '',
   })
 
-  const current = operation.data
+  const current = operation.data ?? adopted ?? undefined
   const succeeded = current?.status === 'succeeded'
   const active =
     current !== undefined && isActiveOperationStatus(current.status)
   const createdMs =
     current === undefined ? 0 : new Date(current.createdAt).getTime()
   const startedAt = Number.isNaN(createdMs) ? 0 : createdMs
+  const activeOperationId = current?.id ?? operationId
 
   useEffect(() => {
     if (!succeeded || interacted) return
@@ -67,15 +71,15 @@ export function LaunchStatusPage() {
 
   const cancel = useMemo(
     () => async () => {
-      if (operationId === '') return
+      if (activeOperationId === '') return
       try {
-        const next = await api.cancelOperation(operationId)
+        const next = await api.cancelOperation(activeOperationId)
         applyOperation(queryClient, next)
       } catch (error) {
         setCancelError(profileErrorBody(error))
       }
     },
-    [operationId, queryClient],
+    [activeOperationId, queryClient],
   )
 
   const controller = useMemo<LaunchController>(
@@ -84,8 +88,16 @@ export function LaunchStatusPage() {
       profile: profile.data?.profile ?? null,
       active,
       busyId: null,
-      // Панель в окне только показывает поданную операцию, подача не нужна.
+      // Панель в окне показывает поданную операцию; подача заново — только
+      // из панели «Нужен ключ» (запись ключа и повторный запуск).
       launch: () => Promise.resolve(),
+      relaunch: async (target) => {
+        const next = await api.launchProfile(target.id)
+        applyOperation(queryClient, next)
+        setCancelError(null)
+        setAdopted(next)
+        return next
+      },
       retry: () => Promise.resolve(),
       cancel,
       close: () => {
@@ -93,7 +105,7 @@ export function LaunchStatusPage() {
         window.close()
       },
     }),
-    [active, cancel, current, profile.data?.profile],
+    [active, cancel, current, profile.data?.profile, queryClient],
   )
 
   if (profileId === '' || operationId === '') {
@@ -106,7 +118,7 @@ export function LaunchStatusPage() {
     )
   }
 
-  if (operation.isPending || profile.isPending) {
+  if ((adopted === null && operation.isPending) || profile.isPending) {
     return (
       <section className="flex flex-col gap-4 p-4">
         <LoadingState label={t('launchStatus.loading')} />
@@ -114,7 +126,7 @@ export function LaunchStatusPage() {
     )
   }
 
-  if (operation.isError) {
+  if (adopted === null && operation.isError) {
     return (
       <section className="flex flex-col gap-4 p-4">
         <ErrorState
@@ -150,8 +162,10 @@ export function LaunchStatusPage() {
   }
   const openLog = () => {
     setInteracted(true)
-    if (!openOperationLog(operationId)) {
-      window.location.assign(`/operations/${encodeURIComponent(operationId)}`)
+    if (!openOperationLog(activeOperationId)) {
+      window.location.assign(
+        `/operations/${encodeURIComponent(activeOperationId)}`,
+      )
     }
   }
 

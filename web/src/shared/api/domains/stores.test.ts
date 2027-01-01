@@ -564,6 +564,42 @@ describe('createMockStoresApi', () => {
         error.body.code === 'system.demo',
     )
   })
+
+  it('запуск из каталога: сценарий «нужен ключ» падает provider.key_missing', async () => {
+    const stores = createMockStoresApi({
+      interactive: true,
+      launchKeyMissing: (body) =>
+        body.image === 'dotnet10' && body.version === '0.9.0'
+          ? { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' }
+          : null,
+    })
+
+    const failed = await stores.launchCatalogRelease({
+      storeId: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(failed.status).toBe('failed')
+    expect(failed.error?.code).toBe('provider.key_missing')
+    expect(failed.error?.params).toEqual({
+      provider: 'demo-cloud',
+      env: 'DEMO_CLOUD_API_KEY',
+    })
+    expect(failed.error?.hints).toEqual(['provider.hint.add_key'])
+    expect(failed.steps?.find((step) => step.id === 'key')?.status).toBe(
+      'failed',
+    )
+    expect(failed.steps?.find((step) => step.id === 'launch')?.status).toBe(
+      'succeeded',
+    )
+
+    const launched = await stores.launchCatalogRelease({
+      storeId: 'corp-nexus',
+      image: 'dotnet10',
+      version: '1.0.0',
+    })
+    expect(launched.status).toBe('succeeded')
+  })
 })
 
 interface CallResult {

@@ -39,6 +39,8 @@ import {
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { AlertsSection } from '@/features/overview/AlertsSection'
+import { KeyNeededPanel } from '@/features/runs/KeyNeededPanel'
+import { keyNeededOf } from '@/features/runs/key-needed'
 import { useProfiles } from '@/features/runs/use-profiles'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { EmptyState, LoadingState, WarningList } from '@/features/shell/states'
@@ -242,6 +244,10 @@ export function CatalogPage() {
     rowKey: string
     body: ErrorBody
   } | null>(null)
+  const [keyContext, setKeyContext] = useState<{
+    provider: string
+    env: string
+  } | null>(null)
   const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
   const [useError, setUseError] = useState<ErrorBody | null>(null)
   const [removeError, setRemoveError] = useState<ErrorBody | null>(null)
@@ -334,6 +340,7 @@ export function CatalogPage() {
 
   async function startLaunch(row: CatalogReleaseRow) {
     setLaunchError(null)
+    setKeyContext(null)
     setSubmitting({ kind: 'launch', rowKey: row.key })
     try {
       const operation = await api.launchCatalogRelease({
@@ -469,6 +476,34 @@ export function CatalogPage() {
       ? (current.error ??
         unknownOperationError(`catalog operation ${current.id} failed`))
       : null
+  const keyNeeded =
+    active?.kind === 'launch' ? keyNeededOf(operationError) : null
+  // Панель «Нужен ключ» переживает повторный запуск: контекст запоминается
+  // при нажатии «Записать и запустить», когда новая операция приходит уже без
+  // ошибки, и панель ведёт запись ключа и проверку до закрытия операции.
+  const activeKeyContext =
+    active?.kind === 'launch' ? (keyContext ?? keyNeeded) : null
+  const closeOperation = () => {
+    setActive(null)
+    setKeyContext(null)
+  }
+  const relaunchActive = async (): Promise<Operation> => {
+    if (active === null) {
+      throw new Error('catalog launch is not active')
+    }
+    if (keyNeeded !== null) {
+      setKeyContext(keyNeeded)
+    }
+    const row = active.row
+    const operation = await api.launchCatalogRelease({
+      storeId: row.storeId,
+      image: row.item.image,
+      version: row.item.version,
+    })
+    applyOperation(queryClient, operation)
+    setActive({ kind: 'launch', row, operation })
+    return operation
+  }
 
   const renderContent = () => {
     if (storesQuery.isPending) {
@@ -662,7 +697,13 @@ export function CatalogPage() {
                 }
               />
             ) : null}
-            {operationError ? (
+            {activeKeyContext ? (
+              <KeyNeededPanel
+                provider={activeKeyContext.provider}
+                env={activeKeyContext.env}
+                relaunch={relaunchActive}
+              />
+            ) : operationError ? (
               <ApiErrorCard
                 title={t('operation.failed')}
                 error={operationError}
@@ -676,11 +717,7 @@ export function CatalogPage() {
             ) : null}
             {!operationActive ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setActive(null)}
-                >
+                <Button variant="secondary" size="sm" onClick={closeOperation}>
                   {t('operation.close')}
                 </Button>
               </div>

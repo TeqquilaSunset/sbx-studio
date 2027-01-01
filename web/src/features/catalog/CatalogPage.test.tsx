@@ -837,6 +837,122 @@ describe('CatalogPage — запуск из каталога', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('provider.key_missing: панель «Нужен ключ» вместо карточки, запись ключа и повторный запуск', async () => {
+    const user = userEvent.setup()
+    const keyError: ErrorBody = {
+      code: 'provider.key_missing',
+      params: { provider: 'corp', env: 'CORP_API_KEY' },
+      technical: 'no key',
+      details: [],
+      hints: ['provider.hint.add_key'],
+      output: '',
+    }
+    const failed = operation('op-key-fail', 'failed', {
+      error: keyError,
+      steps: [step('key', 'failed')],
+    })
+    const succeeded = operation('op-key-ok', 'succeeded', {
+      steps: [
+        step('image', 'succeeded'),
+        step('launch', 'succeeded'),
+        step('open', 'succeeded'),
+      ],
+    })
+    mockApi({
+      catalogs: {
+        'corp-nexus': catalog('corp-nexus', [OPENCODE]),
+        'backup-tars': catalog('backup-tars', []),
+      },
+      operations: { 'op-key-fail': failed, 'op-key-ok': succeeded },
+    })
+    const launchSpy = vi
+      .spyOn(api, 'launchCatalogRelease')
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(succeeded)
+    vi.spyOn(api, 'listProviders').mockResolvedValue([
+      {
+        name: 'corp',
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        local: false,
+        secretEnv: 'CORP_API_KEY',
+        keyPresent: false,
+        defaultModel: null,
+        models: [],
+        images: [],
+        certificates: [],
+      },
+    ])
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        auth: { secret: { host: 'corp.example.test', env: 'CORP_API_KEY' } },
+      },
+      hash: 'h-provider',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const setSecret = vi
+      .spyOn(api, 'setSecret')
+      .mockResolvedValue(operation('op-secret', 'succeeded'))
+    const checkKey = vi.spyOn(api, 'checkKey').mockResolvedValue(
+      operation('op-check', 'succeeded', {
+        steps: [
+          {
+            ...step('verdict', 'succeeded'),
+            detail: { verdict: 'ok', httpCode: 200 },
+          },
+        ],
+      }),
+    )
+    renderCatalog()
+
+    const row = await findRow('corp-nexus:opencode:0.1.0')
+    await user.click(within(row).getByRole('button', { name: 'Запустить' }))
+    const trustDialog = await screen.findByRole('dialog', {
+      name: 'Доверять хранилищу «Корпоративный Nexus»?',
+    })
+    await user.click(
+      within(trustDialog).getByRole('button', {
+        name: 'Доверять и продолжить',
+      }),
+    )
+
+    const panel = await screen.findByTestId('catalog-operation-status')
+    expect(within(panel).getByTestId('key-needed-panel')).toBeInTheDocument()
+    expect(
+      within(panel).queryByText('Операция не выполнена'),
+    ).not.toBeInTheDocument()
+    const input = await within(panel).findByLabelText('Значение ключа')
+    await user.type(input, 'key-marker')
+    await user.click(
+      within(panel).getByRole('button', { name: 'Записать и запустить' }),
+    )
+
+    await waitFor(() => expect(setSecret).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(2))
+    expect(launchSpy).toHaveBeenNthCalledWith(1, {
+      storeId: 'corp-nexus',
+      image: 'opencode',
+      version: '0.1.0',
+    })
+    expect(launchSpy).toHaveBeenNthCalledWith(2, {
+      storeId: 'corp-nexus',
+      image: 'opencode',
+      version: '0.1.0',
+    })
+    await waitFor(() =>
+      expect(checkKey).toHaveBeenCalledWith('opencode', { provider: 'corp' }),
+    )
+    expect(
+      await within(panel).findByTestId('key-needed-verdict'),
+    ).toHaveTextContent('Ключ работает')
+    expect(
+      await within(panel).findByText('Образ opencode 0.1.0 запущен'),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('CatalogPage — меню «Ещё»', () => {

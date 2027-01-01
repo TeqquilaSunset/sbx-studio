@@ -11,7 +11,10 @@ import { useTrackedOperation } from '@/shared/api/queries'
 import { unknownOperationError } from '@/shared/api/error-body'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { isValidEnvName } from '@/features/images/model'
-import { useProviderCards } from '@/features/providers/use-providers'
+import {
+  providerSecretHost,
+  useProviderCards,
+} from '@/features/providers/use-providers'
 import { Button } from '@/shared/ui/button'
 import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
@@ -25,14 +28,6 @@ export interface KeyEntryDialogProps {
   onClose: () => void
   /** Ключ записан операцией — родитель закрывает диалог и обновляет мастер */
   onSaved: () => void
-}
-
-function hostFromEndpoint(endpoint: string): string {
-  try {
-    return new URL(endpoint).hostname
-  } catch {
-    return ''
-  }
 }
 
 export function KeyEntryDialog({ onClose, onSaved }: KeyEntryDialogProps) {
@@ -68,11 +63,7 @@ export function KeyEntryDialog({ onClose, onSaved }: KeyEntryDialogProps) {
     if (card === null) return
     if (lastProvider.current === card.name) return
     lastProvider.current = card.name
-    setHost(
-      card.secretHost !== ''
-        ? card.secretHost
-        : hostFromEndpoint(card.endpoint),
-    )
+    setHost(providerSecretHost(card))
     setEnv(card.secretEnv ?? '')
   }, [card])
 

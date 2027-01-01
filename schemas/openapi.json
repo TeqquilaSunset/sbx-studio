@@ -6374,6 +6374,45 @@
         }
       }
     },
+    "/api/v1/catalog/launch": {
+      "post": {
+        "summary": "Launch Catalog",
+        "description": "Запустить выпуск каталога одной операцией (``profile.launch``).",
+        "operationId": "launch_catalog_api_v1_catalog_launch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogLaunchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/providers": {
       "get": {
         "summary": "List Providers",
@@ -9077,6 +9116,34 @@
         ],
         "title": "CatalogItem",
         "description": "Выпуск каталога хранилища с отметками наличия и публикации (FR-REG-05)."
+      },
+      "CatalogLaunchRequest": {
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Storeid"
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "storeId",
+          "image",
+          "version"
+        ],
+        "title": "CatalogLaunchRequest",
+        "description": "Тело POST /catalog/launch: хранилище, образ и версия выпуска (FR-REG-15)."
       },
       "CertInfo": {
         "properties": {

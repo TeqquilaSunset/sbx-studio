@@ -46,6 +46,7 @@ class StoresPart:
 
     service: StoreService
     operations: RegistryOperations | None
+    passports: StorePassportService
     router: APIRouter
 
 
@@ -127,6 +128,7 @@ def build_stores_part(
     return StoresPart(
         service=service,
         operations=operations,
+        passports=passports,
         router=build_stores_router(service, operations, passports),
     )
 

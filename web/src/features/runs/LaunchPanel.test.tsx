@@ -689,4 +689,123 @@ describe('LaunchPanel', () => {
       within(dialog).getByTestId('launch-cache-warning'),
     ).toHaveTextContent('Запущено из кеша — реестр недоступен')
   })
+
+  it('provider.key_missing с add_key: панель «Нужен ключ», запись ключа и проверка после запуска', async () => {
+    const user = userEvent.setup()
+    const keyError: ErrorBody = {
+      code: 'provider.key_missing',
+      params: { provider: 'corp', env: 'CORP_API_KEY' },
+      technical: 'no secret',
+      details: [],
+      hints: ['provider.hint.add_key'],
+      output: '',
+    }
+    const failed = operation({
+      status: 'failed',
+      finishedAt: '2026-12-16T10:00:01.000Z',
+      cancellable: false,
+      error: keyError,
+      steps: [
+        step('check', 'failed', { provider: 'corp', env: 'CORP_API_KEY' }),
+        ...STEP_IDS.slice(1).map((id) => step(id, 'pending')),
+      ],
+    })
+    const relaunched = operation({
+      id: 'op-launch-2',
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:04.000Z',
+      cancellable: false,
+      steps: STEP_IDS.map((id) =>
+        step(
+          id,
+          'succeeded',
+          id === 'done'
+            ? {
+                address: 'http://127.0.0.1:4096',
+                sandbox: 'demo-opencode',
+                protected: true,
+              }
+            : undefined,
+        ),
+      ),
+    })
+    const launch = vi
+      .spyOn(api, 'launchProfile')
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(relaunched)
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === 'op-launch-2' ? relaunched : failed,
+    )
+    vi.spyOn(api, 'listProviders').mockResolvedValue([
+      {
+        name: 'corp',
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        local: false,
+        secretEnv: 'CORP_API_KEY',
+        keyPresent: false,
+        defaultModel: null,
+        models: [],
+        images: [],
+        certificates: [],
+      },
+    ])
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        auth: { secret: { host: 'corp.example.test', env: 'CORP_API_KEY' } },
+      },
+      hash: 'h',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const setSecret = vi
+      .spyOn(api, 'setSecret')
+      .mockResolvedValue(operation({ id: 'op-secret', status: 'succeeded' }))
+    const checkKey = vi.spyOn(api, 'checkKey').mockResolvedValue(
+      operation({
+        id: 'op-check',
+        status: 'succeeded',
+        steps: [step('verdict', 'succeeded', { verdict: 'ok', httpCode: 200 })],
+      }),
+    )
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(within(dialog).getByTestId('key-needed-panel')).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText('Запуск не выполнен'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Повторить' }),
+    ).not.toBeInTheDocument()
+
+    const input = await within(dialog).findByLabelText('Значение ключа')
+    await user.type(input, 'key-marker')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Записать и запустить' }),
+    )
+
+    await waitFor(() => expect(setSecret).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(launch).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(checkKey).toHaveBeenCalledWith('demo-opencode', {
+        provider: 'corp',
+      }),
+    )
+    expect(
+      await within(dialog).findByTestId('key-needed-verdict'),
+    ).toHaveTextContent('Ключ работает')
+    expect(
+      await within(dialog).findByTestId('launch-success'),
+    ).toBeInTheDocument()
+  })
 })
