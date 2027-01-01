@@ -1025,6 +1025,8 @@ function publishSpec(
 export interface MockStoresApi extends StoresApi {
   /** Образ изменён (заглушка): его публикации помечаются устаревшими */
   markImageStale(imageId: string): void
+  /** Число подключённых хранилищ (заглушка): живой факт шага мастера */
+  storeCount(): number
 }
 
 export interface MockStoresOptions {
@@ -1427,6 +1429,10 @@ export function createMockStoresApi(
       for (const item of publicationState) {
         if (item.image === imageId) item.stale = true
       }
+    },
+
+    storeCount() {
+      return state.length
     },
   }
 }

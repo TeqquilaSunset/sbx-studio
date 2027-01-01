@@ -3,7 +3,9 @@
 // шаг не выполнен), справа текущий шаг; внизу слева «Далее», «Пропустить шаг»
 // и «Завершить». Открывается на первом незавершённом шаге (nextStep);
 // статусы сохраняются в ядре, цвет решает живое состояние машины.
-// В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
+// В режиме сотрудника (FR-ONB-12) ядро отдаёт пять шагов — sbx, установка,
+// вход, хранилище и ключ; список шагов приходит от ядра, а скрытые режимом
+// (`SIMPLE_MODE_HIDDEN_STEPS`) отсекаются на случай полного ответа.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -50,6 +52,7 @@ import {
 } from './OnboardingSteps'
 import { KeyStep } from './KeyStep'
 import { SshStep } from './SshStep'
+import { StoreStep } from './StoreStep'
 import { useFinishOnboarding, useSetOnboardingStep } from './use-onboarding'
 
 export interface OnboardingWizardProps {
@@ -69,8 +72,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const setStep = useSetOnboardingStep()
   const { mutateAsync: setStepAsync } = setStep
   const finish = useFinishOnboarding()
+  const visibleSteps = simple
+    ? view.steps.filter((step) => !hidden(step.id))
+    : view.steps
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
-    initialStepId(view),
+    initialStepId({ ...view, steps: visibleSteps }),
   )
   const [selectedImageId, setSelectedImageId] = useState('')
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
@@ -319,8 +325,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
             onOpenKeys={() => {
               void navigate({ to: '/environment/keys' })
             }}
+            onDone={markDone}
           />
         )
+      case 'store':
+        return <StoreStep step={current} onDone={markDone} />
       case 'profile':
         return (
           <ProfileStep
@@ -420,6 +429,17 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
       {/* Колонка шага ограничена, как на «Настройках»: длинный текст и кнопки
           не растягиваются на весь экран */}
       <div className="flex min-w-0 max-w-[680px] flex-col gap-4">
+        {current ? (
+          <p
+            className="sbx-subtle m-0 text-sm"
+            data-testid="onboarding-step-counter"
+          >
+            {t('stepCounter', {
+              current: currentIndex + 1,
+              total: steps.length,
+            })}
+          </p>
+        ) : null}
         <h2 className="m-0 text-lg font-medium">
           {current ? stepLabel(current.id) : ''}
         </h2>

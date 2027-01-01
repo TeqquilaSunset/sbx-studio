@@ -96,12 +96,15 @@ export interface StoreCheckDialogProps {
   onClose: () => void
   /** Перейти к правке хранилища; без обработчика кнопки нет */
   onEdit?: (store: StoreSummary) => void
+  /** Итог проверки: операция дошла до терминального статуса (истина — успех) */
+  onFinished?: (ok: boolean) => void
 }
 
 export function StoreCheckDialog({
   store,
   onClose,
   onEdit,
+  onFinished,
 }: StoreCheckDialogProps) {
   const { t, i18n } = useTranslation(['stores', 'common'])
   const queryClient = useQueryClient()
@@ -166,6 +169,18 @@ export function StoreCheckDialog({
 
   const current = operation ? (tracked.data ?? operation) : null
   const active = current !== null && isActiveOperationStatus(current.status)
+  const onFinishedRef = useRef(onFinished)
+  const finishedRef = useRef<string | null>(null)
+  useEffect(() => {
+    onFinishedRef.current = onFinished
+  })
+  // Итог проверки сообщается один раз на операцию: повторная проверка — новый id
+  useEffect(() => {
+    if (current === null || active) return
+    if (finishedRef.current === current.id) return
+    finishedRef.current = current.id
+    onFinishedRef.current?.(current.status === 'succeeded')
+  }, [current, active])
   const steps = current?.steps ?? []
   const showLoading =
     submitting || (current !== null && active && steps.length === 0)

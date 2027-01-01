@@ -17,11 +17,13 @@ import type {
 } from '../contracts'
 import type { paths } from '../schema'
 
-/** Порядок шагов мастера (SC-23, FR-ONB-11); key — FR-ONB-09, T-3.8.7 */
+/** Полный состав шагов мастера — объединение режимов (SC-23, FR-ONB-11,
+ * FR-ONB-12); `store` стоит после `login`, по нему хранится состояние шагов */
 export const ONBOARDING_STEP_IDS = [
   'sbx',
   'install',
   'login',
+  'store',
   'ssh',
   'policy',
   'telemetry',
@@ -32,6 +34,28 @@ export const ONBOARDING_STEP_IDS = [
 ] as const
 
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number]
+
+/** Шаги режима сотрудника (FR-ONB-12): короткий путь до рабочей песочницы */
+export const EMPLOYEE_ONBOARDING_STEP_IDS: readonly OnboardingStepId[] = [
+  'sbx',
+  'install',
+  'login',
+  'store',
+  'key',
+]
+
+/** Шаги полного режима: прежние десять, без шага `store` */
+export const FULL_ONBOARDING_STEP_IDS: readonly OnboardingStepId[] =
+  ONBOARDING_STEP_IDS.filter((id) => id !== 'store')
+
+/** Состав шагов мастера по режиму интерфейса (FR-ONB-12) */
+export function onboardingStepIdsForMode(
+  simpleInterface: boolean,
+): readonly OnboardingStepId[] {
+  return simpleInterface
+    ? EMPLOYEE_ONBOARDING_STEP_IDS
+    : FULL_ONBOARDING_STEP_IDS
+}
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface OnboardingApi {
@@ -136,8 +160,11 @@ export interface MockOnboardingDeps {
   getState(): OnboardingState
   /** Сохранить состояние (как settings.onboarding) */
   setState(state: OnboardingState): void
-  /** Живые факты шага: sbx, virtualization, auth, ssh, policy, telemetry, library, image, profile */
+  /** Живые факты шага: sbx, virtualization, auth, store, ssh, policy,
+   *  telemetry, library, image, key, profile */
   getStepData(stepId: OnboardingStepId): unknown
+  /** Включён ли режим сотрудника: состав шагов и nextStep — как у ядра */
+  isSimpleMode?: () => boolean
   /** Создать и запомнить операцию заглушки */
   createOperation(
     type:
@@ -193,7 +220,8 @@ function buildView(
   deps: MockOnboardingDeps,
 ): OnboardingView {
   const normalized = normalizeState(state)
-  const steps: OnboardingStepView[] = ONBOARDING_STEP_IDS.map((id) => ({
+  const stepIds = onboardingStepIdsForMode(deps.isSimpleMode?.() === true)
+  const steps: OnboardingStepView[] = stepIds.map((id) => ({
     id,
     status: normalized.steps?.[id]?.status ?? 'pending',
     data: deps.getStepData(id) as OnboardingStepView['data'],
@@ -201,9 +229,7 @@ function buildView(
   let nextStep: string | null = null
   if (!normalized.completed) {
     nextStep =
-      ONBOARDING_STEP_IDS.find(
-        (id) => normalized.steps?.[id]?.status === 'pending',
-      ) ?? null
+      stepIds.find((id) => normalized.steps?.[id]?.status === 'pending') ?? null
   }
   return { state: normalized, nextStep, steps }
 }

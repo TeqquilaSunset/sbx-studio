@@ -82,11 +82,17 @@ describe('interface-mode (FR-APP-08)', () => {
     }
   })
 
-  it('в мастере скрыты шаги про образ, SSH и ключ модели', () => {
+  it('в мастере режима сотрудника скрыты шаги про образ, SSH, политику, телеметрию, библиотеку и профиль', () => {
     expect([...SIMPLE_MODE_HIDDEN_STEPS].sort()).toEqual([
       'image',
-      'key',
+      'library',
+      'policy',
+      'profile',
       'ssh',
+      'telemetry',
     ])
+    // Ключ модели и подключение хранилища в режиме сотрудника видны
+    expect(SIMPLE_MODE_HIDDEN_STEPS.has('key')).toBe(false)
+    expect(SIMPLE_MODE_HIDDEN_STEPS.has('store')).toBe(false)
   })
 })

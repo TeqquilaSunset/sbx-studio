@@ -956,6 +956,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
+  // Заглушка хранилищ создаётся до мастера: шаг «Хранилище» считает подключённые
+  const storesMock = createMockStoresApi({
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
+
   let mockProfileCount = editable ? 0 : 1
   const onboardingMock = createMockOnboardingApi({
     getState: () =>
@@ -964,6 +970,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     setState: (next) => {
       settingsStore = { ...settingsStore, onboarding: next }
     },
+    isSimpleMode: () => settingsStore.simpleInterface === true,
     getStepData: (stepId: OnboardingStepId): unknown => {
       const current = (settingsStore.libraries ?? []).find(
         (library) => library.id === settingsStore.currentLibrary,
@@ -1007,6 +1014,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
             total: 2,
             withKey: 0,
           }
+        case 'store':
+          return { count: storesMock.storeCount() }
         case 'profile':
           return {
             profiles: mockProfileCount,
@@ -1272,10 +1281,6 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   })
   const providersMock = createMockProvidersApi({
     noSbx,
-    interactive: editable,
-    runOperation: runMockOperation,
-  })
-  const storesMock = createMockStoresApi({
     interactive: editable,
     runOperation: runMockOperation,
   })

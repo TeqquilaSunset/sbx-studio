@@ -403,3 +403,79 @@ async def test_view_reports_ssh_not_configured_when_check_is_not_pass(tmp_path: 
     view = await service.view()
     by_id = {step.id: step for step in view.steps}
     assert by_id["ssh"].data == {"configured": False}
+
+
+async def test_view_employee_mode_has_five_steps_and_store_count(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    fake = FakeSbx(RecordStore(FIXTURES))
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=fake,
+            client_path="C:/tools/sbx.exe",
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=fake,
+        engine=_engine(tmp_path),
+    )
+    settings.update(lambda data: setattr(data, "simple_interface", True))
+    stores_dir = tmp_path / "starter" / "stores"
+    stores_dir.mkdir(parents=True, exist_ok=True)
+    (stores_dir / "corp.yaml").write_text(
+        "schema: 1\n"
+        "title: Корпоративный Nexus\n"
+        "kind: oci\n"
+        'endpoint: "nexus.corp.local:8443"\n'
+        'namespace: "sbx"\n'
+        "auth:\n"
+        "  method: anonymous\n",
+        encoding="utf-8",
+    )
+
+    view = await service.view()
+
+    assert [step.id for step in view.steps] == ["sbx", "install", "login", "store", "key"]
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["store"].status == "pending"
+    assert by_id["store"].data == {"count": 1}
+    assert view.next_step == "sbx"
+    assert "store" in view.state.steps
+
+
+async def test_employee_mode_store_step_marked_done_advances_to_key(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=None,
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+    settings.update(lambda data: setattr(data, "simple_interface", True))
+    for step_id in ("sbx", "install", "login"):
+        service.set_step(step_id, "done")
+    state = service.set_step("store", "done")
+    assert state.steps["store"].status == "done"
+    assert state.steps["store"].at is not None
+    view = await service.view()
+    assert view.next_step == "key"

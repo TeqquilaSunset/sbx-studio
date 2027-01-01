@@ -285,3 +285,107 @@ def test_onboarding_state_persists_across_store_restart(
     assert restored.started is True
     assert restored.steps["sbx"].status == "done"
     assert next_step(restored) == "install"
+
+
+def _enable_employee_mode(client: TestClient) -> None:
+    response = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": True},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+
+
+def test_onboarding_employee_mode_returns_five_steps(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    response = client.get("/api/v1/onboarding")
+    assert response.status_code == 200
+    body = response.json()
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    assert body["nextStep"] == "sbx"
+    by_id = {step["id"]: step for step in body["steps"]}
+    assert by_id["store"]["status"] == "pending"
+    assert by_id["store"]["data"] == {"count": 0}
+    # Общий словарь состояния знает все шаги обоих режимов
+    assert "store" in body["state"]["steps"]
+    assert "ssh" in body["state"]["steps"]
+
+
+def test_onboarding_store_step_is_marked_done_and_advances(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    updated: dict[str, Any] = {}
+    for step_id in ("sbx", "install", "login"):
+        response = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert response.status_code == 200, step_id
+        updated = response.json()
+    assert updated["nextStep"] == "store"
+
+    marked = client.post(
+        "/api/v1/onboarding/steps/store",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+    assert marked.status_code == 200
+    body = marked.json()
+    assert body["state"]["steps"]["store"]["status"] == "done"
+    assert body["state"]["steps"]["store"]["at"] is not None
+    assert body["nextStep"] == "key"
+
+
+def test_onboarding_full_mode_skips_store_step_and_keeps_statuses(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    for step_id in ("sbx", "install", "login", "store"):
+        response = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert response.status_code == 200, step_id
+
+    # Переключение в полный режим: состав прежний, шаг store не показывается,
+    # а сохранённый статус остаётся в общем словаре
+    disabled = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": False},
+        headers=POST_HEADERS,
+    )
+    assert disabled.status_code == 200
+    full = client.get("/api/v1/onboarding")
+    assert full.status_code == 200
+    body = full.json()
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "ssh",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+        "key",
+        "profile",
+    ]
+    assert body["nextStep"] == "ssh"
+    assert body["state"]["steps"]["store"]["status"] == "done"
+
+    # Обратно в режим сотрудника: шаг store уже выполнен, следующий — key
+    _enable_employee_mode(client)
+    back = client.get("/api/v1/onboarding").json()
+    assert [step["id"] for step in back["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    assert back["nextStep"] == "key"

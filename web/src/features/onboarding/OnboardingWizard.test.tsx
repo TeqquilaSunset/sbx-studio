@@ -12,7 +12,13 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { ApiError, api } from '@/shared/api'
-import type { OnboardingView, SystemStatus } from '@/shared/api/contracts'
+import type {
+  OnboardingStepView,
+  OnboardingView,
+  Operation,
+  StoreSummary,
+  SystemStatus,
+} from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderAt(path = '/onboarding') {
@@ -46,6 +52,63 @@ function withStepData(
 }
 
 type StepStatus = OnboardingView['steps'][number]['status']
+
+const EMPLOYEE_STEP_IDS = ['sbx', 'install', 'login', 'store', 'key'] as const
+
+/** Ответ мастера в режиме сотрудника: пять шагов по составу из ядра (FR-ONB-12) */
+function employeeView(
+  base: OnboardingView,
+  overrides: Record<string, StepStatus> = {},
+  data: Record<string, unknown> = {},
+): OnboardingView {
+  const byId = new Map(base.steps.map((step) => [step.id, step]))
+  const statusOf = (id: string): StepStatus => overrides[id] ?? 'pending'
+  const steps: OnboardingStepView[] = EMPLOYEE_STEP_IDS.map((id) => ({
+    id,
+    status: statusOf(id),
+    data:
+      id in data
+        ? (data[id] as OnboardingStepView['data'])
+        : id === 'store'
+          ? { count: 0 }
+          : (byId.get(id)?.data ?? null),
+  }))
+  const stepsState = { ...base.state.steps }
+  for (const step of steps) {
+    stepsState[step.id] = { status: step.status, at: null }
+  }
+  return {
+    ...base,
+    state: { ...base.state, steps: stepsState },
+    nextStep: steps.find((step) => step.status === 'pending')?.id ?? null,
+    steps,
+  }
+}
+
+function succeededOperation(
+  id: string,
+  type: Operation['type'],
+  object: string | null = null,
+): Operation {
+  const at = '2027-01-01T10:00:00.000Z'
+  return {
+    id,
+    type,
+    status: 'succeeded',
+    title: { code: `op.${type}`, params: {} },
+    object,
+    queueClass: 'store',
+    createdAt: at,
+    startedAt: at,
+    finishedAt: at,
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
 
 /** Все шаги мастера уже отмечены выполненными (кроме перечисленных) — как
  *  после пройденного мастера: автопереход по живым данным не переписывает
@@ -173,13 +236,25 @@ describe('OnboardingWizard: ход мастера', () => {
     expect(router.state.location.pathname).not.toBe('/onboarding')
   })
 
-  it('упрощённый режим: шагов про образ, SSH и ключ нет, «Далее» перепрыгивает SSH (FR-APP-08)', async () => {
+  it('режим сотрудника: пять шагов от ядра, счётчик «Шаг N из 5», «Далее» ведёт к хранилищу и ключу (FR-ONB-12)', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getSettings').mockResolvedValue({
       ...(await api.getSettings()),
       simpleInterface: true,
     })
-    let view = await unstartedView()
+    const full = await unstartedView()
+    const keyProviders = {
+      providers: [
+        { name: 'demo-cloud', title: 'Демо-облако', keyPresent: true },
+      ],
+      total: 1,
+      withKey: 1,
+    }
+    let view = employeeView(
+      full,
+      {},
+      { store: { count: 1 }, key: keyProviders },
+    )
     vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
     vi.spyOn(api, 'setOnboardingStep').mockImplementation(
       async (stepId, status) => {
@@ -195,20 +270,30 @@ describe('OnboardingWizard: ход мастера', () => {
     renderAt()
 
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
-    // Из десяти шагов скрыты «Первый образ», «SSH-доступ» и «Ключ модели»
-    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('data-step-id')),
+    ).toEqual(['sbx', 'install', 'login', 'store', 'key'])
     expect(document.querySelector('[data-step-id="ssh"]')).toBeNull()
+    expect(document.querySelector('[data-step-id="policy"]')).toBeNull()
     expect(document.querySelector('[data-step-id="image"]')).toBeNull()
-    expect(document.querySelector('[data-step-id="key"]')).toBeNull()
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByTestId('onboarding-step-counter')).toHaveTextContent(
+      'Шаг 1 из 5',
+    )
 
-    // После входа в Docker следующий шаг — политика, а не SSH
     await user.click(screen.getByRole('button', { name: 'Далее' }))
     expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
     await user.click(screen.getByRole('button', { name: 'Далее' }))
     expect(stepButton('login')).toHaveAttribute('aria-current', 'step')
     await user.click(screen.getByRole('button', { name: 'Далее' }))
-    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+    expect(stepButton('store')).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByTestId('onboarding-step-counter')).toHaveTextContent(
+      'Шаг 4 из 5',
+    )
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('key')).toHaveAttribute('aria-current', 'step')
   })
 
   it('перечень показывает результат: обязательный шаг без условия — красный, необязательный — серый', async () => {
@@ -1026,33 +1111,6 @@ describe('шаг первого профиля запуска', () => {
       expect(router.state.location.pathname).toBe('/distribution/stores'),
     )
   })
-
-  it('без образов в упрощённом режиме подсказка не посылает в скрытые «Образы»', async () => {
-    const user = userEvent.setup()
-    vi.spyOn(api, 'getSettings').mockResolvedValue({
-      ...(await api.getSettings()),
-      simpleInterface: true,
-    })
-    const base = await currentView()
-    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      allStepsDone(withStepData(base, 'profile', { profiles: 0, images: 0 })),
-    )
-    renderAt()
-    await screen.findByRole('navigation', { name: 'Шаги мастера' })
-    await user.click(stepButton('profile'))
-
-    expect(
-      (
-        await screen.findAllByText(
-          'В библиотеке нет образов — импорт выпуска из хранилища создаёт запись образа',
-        )
-      ).length,
-    ).toBeGreaterThan(0)
-    expect(screen.queryByText(/разделе «Образы»/)).toBeNull()
-    expect(
-      screen.getByRole('button', { name: 'Открыть хранилища' }),
-    ).toBeInTheDocument()
-  })
 })
 
 describe('автопереход по живым данным (T-3.12.42)', () => {
@@ -1305,5 +1363,256 @@ describe('ошибки действий и запросов шагов (T-3.13.5
     expect(
       within(alert).getByRole('button', { name: 'Повторить' }),
     ).toBeEnabled()
+  })
+})
+
+describe('шаг хранилища в режиме сотрудника (FR-ONB-12)', () => {
+  it('открывает форму подключения поверх мастера, после сохранения и проверки отмечает шаг и остаётся на нём', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const full = await unstartedView()
+    let view = employeeView(full, {
+      sbx: 'done',
+      install: 'done',
+      login: 'done',
+      store: 'pending',
+      key: 'done',
+    })
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    const setStep = vi
+      .spyOn(api, 'setOnboardingStep')
+      .mockImplementation(async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId
+              ? {
+                  ...step,
+                  status,
+                  ...(stepId === 'store' ? { data: { count: 1 } } : {}),
+                }
+              : step,
+          ),
+        }
+        return view
+      })
+    let stores: StoreSummary[] = []
+    vi.spyOn(api, 'listStores').mockImplementation(async () =>
+      stores.map((store) => ({ ...store })),
+    )
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    const saveStore = vi
+      .spyOn(api, 'saveStore')
+      .mockImplementation(async (id, document) => {
+        const doc = document as Record<string, unknown>
+        stores = [
+          {
+            id,
+            title: String(doc.title ?? ''),
+            kind: 'oci',
+            endpoint: String(doc.endpoint ?? ''),
+            namespace: String(doc.namespace ?? ''),
+            auth: { method: 'credentials', username: 'sbx-deploy' },
+            baseHash: 'h1',
+            pathPrefix: null,
+            ca: null,
+            file: null,
+            publicationCount: 0,
+            credentialPresent: true,
+          },
+        ]
+        return {
+          document: { schema: 1, ...doc },
+          hash: 'h1',
+          modifiedAt: '2027-01-01T10:00:00.000Z',
+        }
+      })
+    vi.spyOn(api, 'checkStore').mockResolvedValue(
+      succeededOperation('op-check', 'store.check', 'corp-nexus'),
+    )
+    renderAt()
+
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await waitFor(() =>
+      expect(stepButton('store')).toHaveAttribute('aria-current', 'step'),
+    )
+    expect(await screen.findByText('Хранилищ пока нет')).toBeInTheDocument()
+    await user.click(
+      await screen.findByRole('button', { name: 'Подключить хранилище' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Новое хранилище',
+    })
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный Nexus',
+    )
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(saveStore).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(stepButton('store')).toHaveAttribute('data-status', 'done'),
+    )
+    expect(stepButton('store')).toHaveTextContent('выполнен')
+    expect(stepButton('store')).toHaveAttribute('aria-current', 'step')
+    expect(
+      await screen.findByText('Хранилище «Корпоративный Nexus» подключено'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(setStep).toHaveBeenCalledWith('store', 'done'))
+    const next = screen.getByRole('button', { name: 'Далее' })
+    expect(next).toBeEnabled()
+    await user.click(next)
+    expect(stepButton('key')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('уже подключённое хранилище показывает название, адрес и состояние, шаг можно пройти сразу', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const full = await unstartedView()
+    const view = employeeView(
+      full,
+      {
+        sbx: 'done',
+        install: 'done',
+        login: 'done',
+        store: 'done',
+        key: 'done',
+      },
+      {
+        store: { count: 1 },
+        key: { providers: [], total: 0, withKey: 0 },
+      },
+    )
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    vi.spyOn(api, 'listStores').mockResolvedValue([
+      {
+        id: 'corp-nexus',
+        title: 'Корпоративный Nexus',
+        kind: 'oci',
+        endpoint: 'nexus.corp.local:8443',
+        namespace: 'sbx',
+        auth: { method: 'credentials', username: 'sbx-deploy' },
+        baseHash: 'h1',
+        pathPrefix: null,
+        ca: null,
+        file: null,
+        publicationCount: 1,
+        credentialPresent: true,
+      },
+    ])
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('store'))
+    const list = await screen.findByTestId('store-step-stores')
+    expect(within(list).getByText('Корпоративный Nexus')).toBeInTheDocument()
+    expect(within(list).getByText('nexus.corp.local:8443')).toBeInTheDocument()
+    expect(within(list).getByText('Учётные данные заданы')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Хранилище подключено — можно перейти к следующему шагу',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled()
+  })
+})
+
+describe('шаг ключа модели в режиме сотрудника (FR-ONB-12)', () => {
+  it('«Добавить ключ» открывает ввод поверх мастера и возвращает к шагу', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const full = await unstartedView()
+    let view = employeeView(
+      full,
+      {
+        sbx: 'done',
+        install: 'done',
+        login: 'done',
+        store: 'done',
+        key: 'pending',
+      },
+      {
+        store: { count: 1 },
+        key: {
+          providers: [
+            { name: 'demo-cloud', title: 'Демо-облако', keyPresent: false },
+          ],
+          total: 1,
+          withKey: 0,
+        },
+      },
+    )
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    const setStep = vi
+      .spyOn(api, 'setOnboardingStep')
+      .mockImplementation(async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      })
+    vi.spyOn(api, 'refreshHealth').mockResolvedValue(await api.getHealth())
+    const operation = succeededOperation(
+      'op-secret',
+      'secret.set',
+      'DEMO_CLOUD_API_KEY',
+    )
+    const setSecret = vi.spyOn(api, 'setSecret').mockResolvedValue(operation)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('key'))
+    await user.click(
+      await screen.findByRole('button', { name: 'Добавить ключ' }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Ключ модели' })
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Переменная ключа')).toHaveValue(
+        'DEMO_CLOUD_API_KEY',
+      ),
+    )
+    expect(within(dialog).getByLabelText('Провайдер')).toHaveDisplayValue(
+      'Демо-облако (demo-cloud)',
+    )
+    expect(within(dialog).getByLabelText('Домен API')).toHaveValue(
+      'api.demo-cloud.test',
+    )
+    await user.type(within(dialog).getByLabelText('Значение ключа'), 'sk-test')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Сохранить ключ' }),
+    )
+
+    await waitFor(() =>
+      expect(setSecret).toHaveBeenCalledWith(
+        {
+          hosts: ['api.demo-cloud.test'],
+          env: 'DEMO_CLOUD_API_KEY',
+          source: 'value',
+        },
+        'sk-test',
+      ),
+    )
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(setStep).toHaveBeenCalledWith('key', 'done'))
+    expect(stepButton('key')).toHaveAttribute('aria-current', 'step')
   })
 })

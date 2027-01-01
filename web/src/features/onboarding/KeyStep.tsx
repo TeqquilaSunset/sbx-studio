@@ -1,26 +1,57 @@
-// Шаг мастера «Ключ модели» (FR-ONB-09, SC-23, T-3.8.7): необязательный
-// шаг после «Первого образа». Показывает провайдеров библиотеки и состояние
-// ключа у каждого (задан / не задан / неизвестно без sbx); «Добавить ключ»
-// ведёт в раздел ключей, шаг можно пропустить.
+// Шаг мастера «Ключ модели» (FR-ONB-09, SC-23, T-3.8.7; FR-ONB-12): необязательный
+// шаг. Показывает провайдеров библиотеки и состояние ключа у каждого (задан /
+// не задан / неизвестно без sbx). В полном режиме «Добавить ключ» ведёт в
+// раздел ключей, в режиме сотрудника — открывает ввод ключа поверх мастера
+// (FR-ONB-12, 13.6): после сохранения мастер остаётся на шаге.
 
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2 } from 'lucide-react'
 
-import type { OnboardingStepView } from '@/shared/api/contracts'
+import type { ErrorBody, OnboardingStepView } from '@/shared/api/contracts'
+import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
-import { readKeyData } from './model'
+import { KeyEntryDialog } from './KeyEntryDialog'
+import { readKeyData, toErrorBody } from './model'
+import { StepErrorCard } from './StepErrorCard'
+import { useRefreshOnboardingEnvironment } from './use-onboarding'
 
 export interface KeyStepProps {
   step: OnboardingStepView
-  /** Перейти в раздел ключей за записью ключа провайдера */
+  /** Перейти в раздел ключей за записью ключа провайдера (полный режим) */
   onOpenKeys: () => void
+  /** Отметить шаг выполненным после записи ключа (режим сотрудника) */
+  onDone?: (stepId: OnboardingStepId) => void
 }
 
-export function KeyStep({ step, onOpenKeys }: KeyStepProps) {
+export function KeyStep({ step, onOpenKeys, onDone }: KeyStepProps) {
   const { t } = useTranslation('onboarding')
   const data = readKeyData(step.data)
+  const simple = useSimpleInterface()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [refreshError, setRefreshError] = useState<ErrorBody | null>(null)
+  const { mutateAsync: refreshEnvironment } = useRefreshOnboardingEnvironment()
+
+  const handleSaved = () => {
+    setRefreshError(null)
+    void refreshEnvironment()
+      .then(() => {
+        setDialogOpen(false)
+        onDone?.('key')
+      })
+      .catch((error: unknown) => {
+        setDialogOpen(false)
+        setRefreshError(toErrorBody(error))
+      })
+  }
+
+  const startAddKey = () => {
+    if (simple) setDialogOpen(true)
+    else onOpenKeys()
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -87,12 +118,26 @@ export function KeyStep({ step, onOpenKeys }: KeyStepProps) {
         </section>
       )}
 
+      {refreshError ? (
+        <StepErrorCard
+          title={t('key.refreshFailed')}
+          error={refreshError}
+          onRetry={handleSaved}
+        />
+      ) : null}
+
       <p className="sbx-muted m-0 max-w-2xl text-sm">{t('key.skipHint')}</p>
       <div>
-        <Button variant="primary" onClick={onOpenKeys}>
+        <Button variant="primary" onClick={startAddKey}>
           {t('key.addKey')}
         </Button>
       </div>
+      {dialogOpen ? (
+        <KeyEntryDialog
+          onClose={() => setDialogOpen(false)}
+          onSaved={handleSaved}
+        />
+      ) : null}
     </div>
   )
 }
