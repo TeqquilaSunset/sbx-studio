@@ -89,7 +89,9 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
     .getByLabel(t.primaryFolder, { exact: true })
     .fill('C:/work/e2e-export')
   await page.getByRole('button', { name: t.save, exact: true }).click()
-  await expect(page).toHaveURL(/\/runs$/)
+  // Сохранение остаётся на странице профиля (T-3.14.25), в список — по меню
+  await expect(page).toHaveURL(/\/runs\/e2e-export$/)
+  await page.goto('/runs')
 
   const card = page.locator(
     '[data-testid="profile-card"][data-profile-id="e2e-export"]',

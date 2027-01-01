@@ -26,6 +26,7 @@ await build({
     i18n: 'src/i18n.ts',
     'shell-page': 'src/shell-page.ts',
     'shell-settings': 'src/shell-settings.ts',
+    'history-keys': 'src/history-keys.ts',
     zoom: 'src/zoom.ts',
     'tray-icon': 'src/tray-icon.ts',
   },
@@ -46,6 +47,7 @@ const dialogBridge = await import(pathToFileURL(path.join(outDir, 'dialog-bridge
 const i18n = await import(pathToFileURL(path.join(outDir, 'i18n.cjs')).href);
 const shellPage = await import(pathToFileURL(path.join(outDir, 'shell-page.cjs')).href);
 const shellSettings = await import(pathToFileURL(path.join(outDir, 'shell-settings.cjs')).href);
+const historyKeys = await import(pathToFileURL(path.join(outDir, 'history-keys.cjs')).href);
 const zoom = await import(pathToFileURL(path.join(outDir, 'zoom.cjs')).href);
 const trayIcon = await import(pathToFileURL(path.join(outDir, 'tray-icon.cjs')).href);
 
@@ -297,6 +299,83 @@ test('zoom: шаг 0,5 и пределы уровня −3…+3', () => {
   assert.equal(zoom.zoomFactorForLevel(0), 1);
   assert.ok(zoom.zoomFactorForLevel(-3) < 1);
   assert.ok(zoom.zoomFactorForLevel(3) > 1);
+});
+
+// FR-NAV-02: окно приложения — Alt+←/→ и боковые кнопки мыши двигают историю.
+test('history-keys: Alt+←/→ — назад и вперёд; с Ctrl, Shift или Meta не срабатывает', () => {
+  const key = (overrides) =>
+    historyKeys.historyActionFromInput({
+      type: 'keyDown',
+      key: 'ArrowLeft',
+      alt: true,
+      ...overrides,
+    });
+  assert.equal(key({}), 'back');
+  assert.equal(key({ key: 'ArrowRight' }), 'forward');
+  assert.equal(key({ alt: false }), null);
+  assert.equal(key({ alt: false, key: 'ArrowLeft' }), null);
+  assert.equal(key({ control: true }), null);
+  assert.equal(key({ shift: true }), null);
+  assert.equal(key({ meta: true }), null);
+  assert.equal(key({ type: 'keyUp' }), null);
+  assert.equal(key({ key: 'ArrowUp' }), null);
+  assert.equal(key({ key: 'x' }), null);
+  // Запасной путь не-Windows для боковых кнопок мыши — клавиши браузера
+  assert.equal(key({ alt: false, key: 'BrowserBack' }), 'back');
+  assert.equal(key({ alt: false, key: 'BrowserForward' }), 'forward');
+  assert.equal(key({ type: 'keyUp', key: 'BrowserBack' }), null);
+});
+
+test('history-keys: app-command Windows — browser-backward/browser-forward', () => {
+  assert.equal(historyKeys.historyActionFromAppCommand('browser-backward'), 'back');
+  assert.equal(historyKeys.historyActionFromAppCommand('browser-forward'), 'forward');
+  assert.equal(historyKeys.historyActionFromAppCommand('browser-refresh'), null);
+  assert.equal(historyKeys.historyActionFromAppCommand(''), null);
+});
+
+test('оболочка: навигация окна приходит preload каналами, странице — window-событием', () => {
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  const preload = readFileSync(
+    fileURLToPath(new URL('../src/preload.ts', import.meta.url)),
+    'utf8',
+  );
+  const channels = readFileSync(
+    fileURLToPath(new URL('../src/shell-channels.ts', import.meta.url)),
+    'utf8',
+  );
+  assert.match(main, /historyActionFromInput\(input\)/);
+  assert.match(main, /event\.preventDefault\(\)/);
+  assert.match(main, /on\('app-command', \(_event, command\)/);
+  assert.match(main, /historyActionFromAppCommand\(command\)/);
+  assert.match(main, /NAVIGATE_BACK_CHANNEL/);
+  assert.match(main, /NAVIGATE_FORWARD_CHANNEL/);
+  assert.match(preload, /window\.dispatchEvent\(new Event\(channel\)\)/);
+  assert.match(preload, /relayNavigationEvent\(NAVIGATE_BACK_CHANNEL\)/);
+  assert.match(preload, /relayNavigationEvent\(NAVIGATE_FORWARD_CHANNEL\)/);
+  assert.match(channels, /'sbx:navigate-back'/);
+  assert.match(channels, /'sbx:navigate-forward'/);
+});
+
+// T-3.14.28, D-72, 10.83: разрешены только уведомления, остальное отклоняется.
+test('оболочка: разрешено только notifications, AUMID совпадает с appId сборки', () => {
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  const builder = readFileSync(
+    fileURLToPath(new URL('../electron-builder.yml', import.meta.url)),
+    'utf8',
+  );
+  assert.match(main, /setPermissionRequestHandler\(\(_wc, permission, callback\)/);
+  assert.match(main, /callback\(permission === 'notifications'\)/);
+  assert.match(main, /setPermissionCheckHandler\(/);
+  assert.match(main, /permission === 'notifications'/);
+  assert.doesNotMatch(main, /callback\(true\)/);
+  assert.match(main, /app\.setAppUserModelId\('sbx-studio'\)/);
+  assert.match(builder, /^appId:\s*sbx-studio$/m);
 });
 
 test('resolveWindowBounds: сохранённые границы только если окно попадает в видимый экран', () => {

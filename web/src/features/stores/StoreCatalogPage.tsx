@@ -8,7 +8,7 @@ import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, RotateCw } from 'lucide-react'
+import { RotateCw } from 'lucide-react'
 
 import {
   ApiError,
@@ -32,6 +32,8 @@ import {
 } from '@/features/catalog/ReleaseDialogs'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
+import { BackLink } from '@/features/shell/BackLink'
+import { useBackAction } from '@/features/shell/use-back-action'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
 import {
   EmptyState,
@@ -215,13 +217,12 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
     setUseError(null)
   }
 
+  const backAction = useBackAction({
+    to: '/distribution/stores',
+    label: t('catalog.back'),
+  })
   const backButton = (
-    <Button variant="ghost" size="sm" asChild>
-      <Link to="/distribution/stores" className="self-start">
-        <ArrowLeft aria-hidden />
-        {t('catalog.back')}
-      </Link>
-    </Button>
+    <BackLink to="/distribution/stores" label={t('catalog.back')} />
   )
 
   if (stores.isPending) {
@@ -278,8 +279,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
           title={t('catalog.notFoundTitle')}
           hint={t('catalog.notFoundHint')}
           action={
-            <Button variant="secondary" asChild>
-              <Link to="/distribution/stores">{t('catalog.back')}</Link>
+            <Button variant="secondary" onClick={backAction.go}>
+              {backAction.label}
             </Button>
           }
         />

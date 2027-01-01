@@ -2,9 +2,9 @@
 
 Состояние шагов живёт в `settings.onboarding`; живые факты шагов — из кеша
 «Доктора» (`HealthService.health`) и текущей библиотеки. Операции
-`policy.apply`, `settings.apply`, `system.ssh_setup` и `system.ssh_remove`
-меняют внешнее состояние `sbx` командами адаптера и пишут шаги и журнал через
-двигатель операций.
+`policy.apply`, `system.ssh_setup` и `system.ssh_remove` меняют внешнее
+состояние `sbx` командами адаптера и пишут шаги и журнал через двигатель
+операций.
 """
 
 from __future__ import annotations
@@ -35,7 +35,6 @@ from sbx_studio.ops.models import LogLevel, Operation
 from sbx_studio.ops.models import StepStatus as OpStepStatus
 from sbx_studio.pipeline.runtime import call_cli
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.sbx.commands.setup import settings_set_requires_restart
 from sbx_studio.sbx.models import DiagnoseCheck, DiagnoseReport
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel, format_utc, utcnow
@@ -48,10 +47,6 @@ if TYPE_CHECKING:
     from sbx_studio.providers.service import ProviderService
 
 _logger = logging.getLogger("sbx_studio.onboarding.service")
-
-#: Разрешающий список настроек `settings.apply` для версии 0.1.
-ALLOWED_SETTINGS_KEYS: frozenset[str] = frozenset({"telemetry.disabled"})
-TELEMETRY_KEY = "telemetry.disabled"
 
 #: Каталог стартовой библиотеки режима сотрудника внутри каталога данных (10.83).
 EMPLOYEE_LIBRARY_DIRNAME = "library"
@@ -74,8 +69,6 @@ _POLICY_APPLY_CODES = PolicyInitCodes(
     init_failed=None,
     verify_failed="onboarding.policy_not_applied",
 )
-
-type SettingsValue = str | bool | int | float
 
 
 # --- модели API ---------------------------------------------------------------
@@ -262,23 +255,6 @@ class OnboardingService:
             cancellable=True,
         )
 
-    async def submit_settings_apply(self, key: str, value: SettingsValue) -> Operation:
-        """Операция ``settings.apply``: установить настройку `sbx` из разрешённого списка."""
-        if key not in ALLOWED_SETTINGS_KEYS:
-            raise _key_not_allowed(key)
-        client = self._client
-        return self._engine.submit(
-            lambda ctx: _run_settings_apply(ctx, client, self._health, key, value),
-            type="settings.apply",
-            title=Localized(code="op.settings.apply", params={"key": key}),
-            object=key,
-            cancellable=True,
-        )
-
-    async def submit_telemetry_disable(self) -> Operation:
-        """Отключить телеметрию ``sbx`` через ``settings.apply``."""
-        return await self.submit_settings_apply(TELEMETRY_KEY, True)
-
     async def submit_ssh_setup(self) -> Operation:
         """Операция ``system.ssh_setup``: ``sbx setup ssh`` → проверка ``ssh`` «Доктора»."""
         client = self._require_ssh_client()
@@ -366,16 +342,6 @@ def _step_unknown(step_id: str) -> CodeError:
             code="onboarding.step_unknown",
             params={"step": step_id},
             technical=f"unknown onboarding step: {step_id}",
-        )
-    )
-
-
-def _key_not_allowed(key: str) -> CodeError:
-    return CodeError(
-        ErrorBody(
-            code="settings.key_not_allowed",
-            params={"key": key},
-            technical=f"setting {key!r} is not in the allow list for version 0.1",
         )
     )
 
@@ -475,12 +441,6 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-async def _log_output(ctx: OperationContext, output: str) -> None:
-    for line in output.splitlines():
-        if line.strip():
-            await ctx.log(line)
-
-
 def _require_client(client: SbxApi | None) -> SbxApi:
     if client is None:
         raise SbxError(
@@ -552,57 +512,6 @@ async def _run_policy_apply(
         daemon_ready=version_running,
         invalidate=health.invalidate,
     )
-
-
-async def _run_settings_apply(
-    ctx: OperationContext,
-    client: SbxApi | None,
-    health: HealthService,
-    key: str,
-    value: SettingsValue,
-) -> None:
-    """Применяет настройку из разрешающего списка; перезапуск демона — замечанием."""
-    await _checkpoint(ctx)
-    if key not in ALLOWED_SETTINGS_KEYS:
-        await ctx.log(f"setting {key} is not allowed in version 0.1", LogLevel.ERROR)
-        raise _key_not_allowed(key)
-    source = _require_client(client)
-    ctx.step("set", _step("step.settings.set", key=key), OpStepStatus.RUNNING)
-    await ctx.log(f"running sbx settings set {key} {_format_value(value)}")
-    output = await asyncio.to_thread(source.settings_set, key, value)
-    await _log_output(ctx, output)
-    requires_restart = settings_set_requires_restart(output)
-    if requires_restart:
-        await ctx.log(
-            "daemon restart required to apply setting; running sandboxes will stop",
-            LogLevel.WARNING,
-        )
-        ctx.step(
-            "set",
-            _step("step.settings.set", key=key),
-            OpStepStatus.SUCCEEDED,
-            detail={"key": key, "requiresRestart": True},
-        )
-        ctx.step(
-            "restart",
-            _step("step.settings.restart"),
-            OpStepStatus.SKIPPED,
-            detail={"requiresRestart": True},
-        )
-    else:
-        ctx.step(
-            "set",
-            _step("step.settings.set", key=key),
-            OpStepStatus.SUCCEEDED,
-            detail={"key": key, "requiresRestart": False},
-        )
-    health.invalidate()
-
-
-def _format_value(value: SettingsValue) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    return str(value)
 
 
 async def _ssh_health_status(health: HealthService) -> str:
@@ -698,12 +607,9 @@ async def _run_ssh_remove(
 
 
 __all__ = [
-    "ALLOWED_SETTINGS_KEYS",
     "EMPLOYEE_LIBRARY_DIRNAME",
-    "TELEMETRY_KEY",
     "OnboardingService",
     "OnboardingStepView",
     "OnboardingView",
-    "SettingsValue",
     "policy_mode_from_message",
 ]

@@ -88,6 +88,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resources
+         * @description Ресурсы машины и сумма по работающим песочницам; без sbx `used` = null.
+         */
+        get: operations["resources_api_v1_system_resources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/exit": {
         parameters: {
             query?: never;
@@ -2006,23 +2026,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/onboarding/telemetry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Disable Onboarding Telemetry */
-        post: operations["disable_onboarding_telemetry_api_v1_onboarding_telemetry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/onboarding/ssh": {
         parameters: {
             query?: never;
@@ -2670,6 +2673,26 @@ export interface paths {
          * @description Запустить выпуск каталога одной операцией (``profile.launch``).
          */
         post: operations["launch_catalog_api_v1_catalog_launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/switch-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch Profile Release
+         * @description Переключить профиль на новую версию выпуска (``profile.switch_release``).
+         */
+        post: operations["switch_profile_release_api_v1_profiles__profile_id__switch_release_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4746,6 +4769,23 @@ export interface components {
             references: components["schemas"]["ImageReferences"];
         };
         /**
+         * ImageVolume
+         * @description Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs.
+         */
+        ImageVolume: {
+            /** Path */
+            path: string;
+            /** Size */
+            size?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Tmpfs
+             * @default false
+             */
+            tmpfs: boolean;
+        };
+        /**
          * ImportDirectory
          * @description Каталог агента хоста в предпросмотре импорта: путь и найден ли он.
          */
@@ -5002,6 +5042,19 @@ export interface components {
             error?: components["schemas"]["ErrorBody"] | null;
             /** Tail */
             tail?: string[];
+        };
+        /**
+         * MachineResources
+         * @description Возможности машины: число процессоров и физическая память в байтах.
+         *
+         *     ``memoryBytes`` — ``None``, если ОС не дала объём памяти; процессоры —
+         *     число, 0 если неизвестно.
+         */
+        MachineResources: {
+            /** Cpus */
+            cpus: number;
+            /** Memorybytes */
+            memoryBytes?: number | null;
         };
         /**
          * McpAuthBody
@@ -5639,6 +5692,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5784,6 +5838,19 @@ export interface components {
             unreadableFiles?: components["schemas"]["UnreadableProfileFile"][];
         };
         /**
+         * ProfileNetwork
+         * @description Сеть профиля: дополнительные разрешения, выданные с «запомнить» (5.3).
+         *
+         *     `extraAllow` — хосты, которые профиль разрешает при каждом запуске
+         *     (правило песочницы действует до её пересоздания, а профиль выдаёт его
+         *     снова). Список может быть пустым; существующие профили без блока читаются
+         *     как пустой список.
+         */
+        ProfileNetwork: {
+            /** Extraallow */
+            extraAllow?: string[];
+        };
+        /**
          * ProfilePolicyView
          * @description Политика в составе профиля управления с пометкой источника.
          */
@@ -5842,6 +5909,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5885,6 +5953,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5898,6 +5967,10 @@ export interface components {
         /**
          * ProfileResources
          * @description Ресурсы песочницы; `None` — значения по умолчанию `sbx`.
+         *
+         *     Порядок источников при запуске (T-3.14.13): профиль → ресурсы образа →
+         *     настройка приложения `defaultResources` → умолчание `sbx`; каждое поле
+         *     выбирается независимо (`launch.plan.effective_resources`).
          */
         ProfileResources: {
             /** Cpus */
@@ -5964,6 +6037,14 @@ export interface components {
         "ProfileServer-Output": {
             /** Port */
             port?: number | null;
+        };
+        /**
+         * ProfileSwitchReleaseBody
+         * @description Тело POST /profiles/{profile_id}/switch-release: новая версия образа (FR-REG-17).
+         */
+        ProfileSwitchReleaseBody: {
+            /** Version */
+            version: string;
         };
         /**
          * ProfileView
@@ -6316,6 +6397,8 @@ export interface components {
             /** Certificatepems */
             certificatePems?: components["schemas"]["PassportCertificate"][];
             resources?: components["schemas"]["ImageResources"] | null;
+            /** Volumes */
+            volumes?: components["schemas"]["ImageVolume"][];
         };
         /**
          * ReleaseStatus
@@ -7597,6 +7680,14 @@ export interface components {
             warnings?: components["schemas"]["Issue"][];
         };
         /**
+         * SystemResources
+         * @description Ответ ``GET /api/v1/system/resources``: машина и занятость.
+         */
+        SystemResources: {
+            machine: components["schemas"]["MachineResources"];
+            used?: components["schemas"]["UsedResources"] | null;
+        };
+        /**
          * SystemStatus
          * @description Состояние ядра для каркаса интерфейса (FR-APP-04).
          */
@@ -7871,6 +7962,18 @@ export interface components {
             code: string;
         };
         /**
+         * UsedResources
+         * @description Сумма ресурсов работающих песочниц и их число.
+         */
+        UsedResources: {
+            /** Cpus */
+            cpus: number;
+            /** Memorybytes */
+            memoryBytes: number;
+            /** Sandboxes */
+            sandboxes: number;
+        };
+        /**
          * ValidateOut
          * @description Результат проверки: ошибки в ``issues``, предупреждения — в ``warnings``.
          */
@@ -8064,6 +8167,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+        };
+    };
+    resources_api_v1_system_resources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemResources"];
                 };
             };
         };
@@ -11709,26 +11832,6 @@ export interface operations {
             };
         };
     };
-    disable_onboarding_telemetry_api_v1_onboarding_telemetry_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Operation"];
-                };
-            };
-        };
-    };
     setup_onboarding_ssh_api_v1_onboarding_ssh_post: {
         parameters: {
             query?: never;
@@ -12918,6 +13021,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CatalogLaunchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_profile_release_api_v1_profiles__profile_id__switch_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileSwitchReleaseBody"];
             };
         };
         responses: {

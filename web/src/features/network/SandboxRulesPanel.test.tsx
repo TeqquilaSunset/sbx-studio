@@ -13,7 +13,12 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
-import type { Operation, RuleView, SystemStatus } from '@/shared/api/contracts'
+import type {
+  Operation,
+  ProfileView,
+  RuleView,
+  SystemStatus,
+} from '@/shared/api/contracts'
 
 import { SandboxRulesPanel } from './SandboxRulesPanel'
 
@@ -26,6 +31,42 @@ function rule(overrides: Partial<RuleView> = {}): RuleView {
     editable: true,
     note: null,
     ...overrides,
+  }
+}
+
+function profileView(extraAllow: string[] = []): ProfileView {
+  return {
+    profile: {
+      schema: 1,
+      id: 'dotnet-profile',
+      title: 'Dotnet profile',
+      library: null,
+      image: 'opencode',
+      imageVersion: null,
+      sandbox: {
+        name: 'dotnet10',
+        mode: 'server',
+        workspaces: { primary: null, additional: [] },
+        resources: { cpus: null, memory: null },
+        env: {},
+        ports: [],
+        skills: null,
+        clone: false,
+        ephemeral: false,
+      },
+      network: { extraAllow },
+      provider: null,
+      launch: {
+        buildIfMissing: true,
+        openClient: 'browser',
+        desktopApp: null,
+        workspaceLink: true,
+      },
+      server: { port: 4096 },
+      autostart: false,
+    },
+    sandbox: null,
+    address: null,
   }
 }
 
@@ -67,11 +108,18 @@ function renderPanel(sandbox = 'dotnet10') {
   return render(<RouterProvider router={router} />)
 }
 
-function mockBase(rules: RuleView[], options: { demo?: boolean } = {}) {
+function mockBase(
+  rules: RuleView[],
+  options: { demo?: boolean; profiles?: ProfileView[] } = {},
+) {
   vi.spyOn(api, 'systemStatus').mockResolvedValue({
     demo: options.demo ?? false,
   } as SystemStatus)
   vi.spyOn(api, 'listSandboxRules').mockResolvedValue(rules)
+  vi.spyOn(api, 'listProfiles').mockResolvedValue({
+    profiles: options.profiles ?? [],
+    unreadableFiles: [],
+  })
   vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
 }
 
@@ -294,5 +342,100 @@ describe('SandboxRulesPanel — форма', () => {
       screen.getByRole('button', { name: 'Открыть мастер первого запуска' }),
     ).toBeInTheDocument()
     expect(screen.queryByText('system.no_sbx')).not.toBeInTheDocument()
+  })
+})
+
+describe('SandboxRulesPanel — «запомнить в профиле» (FR-PRF-15)', () => {
+  it('подаёт правило и дописывает хосты в network.extraAllow профиля песочницы', async () => {
+    const user = userEvent.setup()
+    mockBase([], { profiles: [profileView()] })
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation('op-rule-remember'))
+    const update = vi
+      .spyOn(api, 'updateProfile')
+      .mockResolvedValue(profileView(['api.example.com:443']))
+    renderPanel()
+
+    await user.type(
+      await screen.findByLabelText('Ресурсы'),
+      'api.example.com:443',
+    )
+    const remember = screen.getByLabelText('Запомнить в профиле')
+    await user.click(remember)
+    expect(remember).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Добавить правило' }))
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('dotnet10', {
+        decision: 'allow',
+        resources: ['api.example.com:443'],
+      }),
+    )
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        'dotnet-profile',
+        expect.objectContaining({
+          id: 'dotnet-profile',
+          network: { extraAllow: ['api.example.com:443'] },
+        }),
+      ),
+    )
+    expect(
+      await screen.findByText(
+        'Запомнено в профиле: api.example.com:443. При каждом запуске правило выдаётся снова.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('без профиля флажок выключен с пояснением', async () => {
+    mockBase([], { profiles: [] })
+    renderPanel()
+
+    const remember = await screen.findByLabelText('Запомнить в профиле')
+    await waitFor(() => expect(remember).toBeDisabled())
+    expect(
+      screen.getByText(
+        'Песочница создана вне профиля — запомнить правило негде',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('не дублирует уже запомненный хост', async () => {
+    const user = userEvent.setup()
+    mockBase([], { profiles: [profileView(['api.example.com:443'])] })
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation('op-rule-remember'))
+    const update = vi.spyOn(api, 'updateProfile')
+    renderPanel()
+
+    await user.type(
+      await screen.findByLabelText('Ресурсы'),
+      'api.example.com:443',
+    )
+    expect(screen.getByText('Уже запомнено в профиле')).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Запомнить в профиле'))
+    await user.click(screen.getByRole('button', { name: 'Добавить правило' }))
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('dotnet10', {
+        decision: 'allow',
+        resources: ['api.example.com:443'],
+      }),
+    )
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('для запрета запоминание недоступно', async () => {
+    const user = userEvent.setup()
+    mockBase([], { profiles: [profileView()] })
+    renderPanel()
+
+    await user.selectOptions(await screen.findByLabelText('Решение'), 'deny')
+    expect(screen.getByLabelText('Запомнить в профиле')).toBeDisabled()
+    expect(
+      screen.getByText('Запомнить можно только разрешение'),
+    ).toBeInTheDocument()
   })
 })

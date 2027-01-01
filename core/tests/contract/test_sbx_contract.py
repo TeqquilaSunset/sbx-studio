@@ -86,6 +86,8 @@ def test_list_sandboxes_from_record() -> None:
     assert sandboxes[0].status == "stopped"
     assert sandboxes[0].mounts  # пути хоста в записи очищены, но структура сохранена
     assert sandboxes[1].cpus == 4
+    assert sandboxes[1].memory == "8192m"
+    assert sandboxes[1].memory_mib == 8192
 
 
 def test_inspect_from_record() -> None:

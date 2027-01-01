@@ -94,10 +94,6 @@ def build_onboarding_router(service: OnboardingService) -> APIRouter:
     async def apply_onboarding_policy() -> Operation:
         return await service.submit_policy_apply()
 
-    @router.post("/onboarding/telemetry", status_code=202, response_model=Operation)
-    async def disable_onboarding_telemetry() -> Operation:
-        return await service.submit_telemetry_disable()
-
     @router.post("/onboarding/ssh", status_code=202, response_model=Operation)
     async def setup_onboarding_ssh() -> Operation:
         try:

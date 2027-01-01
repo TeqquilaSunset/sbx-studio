@@ -21,6 +21,7 @@ import { KeyNeededPanel } from './KeyNeededPanel'
 import { keyNeededOf } from './key-needed'
 import { trapTabKey } from '@/shared/lib/focus-trap'
 import { Button, buttonVariants } from '@/shared/ui/button'
+import { registerDialog } from '@/shared/ui/dialog-stack'
 import { Notification, type NotificationTone } from '@/shared/ui/notification'
 import { Progress } from '@/shared/ui/progress'
 import { Switch } from '@/shared/ui/switch'
@@ -78,6 +79,16 @@ export function LaunchPanel({
   } | null>(null)
   const autoCopiedRef = useRef<string | null>(null)
   const inWindow = windowMode !== undefined
+
+  // Диалог запуска поверх экрана — в стеке модальных окон: «Назад» закрывает
+  const closeRef = useRef(controller.close)
+  useEffect(() => {
+    closeRef.current = controller.close
+  })
+  useEffect(() => {
+    if (inWindow) return
+    return registerDialog(() => closeRef.current())
+  }, [inWindow])
 
   const active = isActiveOperationStatus(operation.status)
   const terminal = !active

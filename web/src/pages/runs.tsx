@@ -6,6 +6,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { ErrorBody, ProfileImportBody } from '@/shared/api/contracts'
+import { useReleaseUpdates } from '@/features/catalog/use-release-catalogs'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { ProfileCard } from '@/features/runs/ProfileCard'
 import { useImportProfile, useProfiles } from '@/features/runs/use-profiles'
@@ -24,6 +25,7 @@ export function RunsPage() {
   )
   const rows = profiles.data?.profiles ?? []
   const unreadable = profiles.data?.unreadableFiles ?? []
+  const { byProfileId } = useReleaseUpdates(rows)
 
   const onImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
@@ -148,7 +150,11 @@ export function RunsPage() {
       ) : (
         <div className="flex flex-col gap-3" data-testid="profiles-list">
           {rows.map((view) => (
-            <ProfileCard key={view.profile.id} view={view} />
+            <ProfileCard
+              key={view.profile.id}
+              view={view}
+              update={byProfileId.get(view.profile.id) ?? null}
+            />
           ))}
         </div>
       )}

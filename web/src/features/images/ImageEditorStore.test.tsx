@@ -178,7 +178,7 @@ describe('ImageEditor — хранилища и публикации', () => {
     expect(within(block).getByText('Устарела')).toBeInTheDocument()
     expect(within(block).getByText('Корпоративный Nexus')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: /^Ещё: / }))
     await user.click(
       screen.getByRole('menuitem', { name: 'Опубликовать в хранилище…' }),
     )

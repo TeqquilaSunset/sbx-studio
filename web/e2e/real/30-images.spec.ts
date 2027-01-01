@@ -236,7 +236,7 @@ test('мастер создания образа: файл создаётся, �
     body.issues.filter((issue) => issue.file === 'images/e2e-wizard.yaml'),
   ).toEqual([])
 
-  await page.getByRole('button', { name: t('backToList') }).click()
+  await page.getByRole('button', { name: t('backToList'), exact: true }).click()
   await expect(page.getByRole('row', { name: /e2e-wizard/ })).toBeVisible()
 })
 

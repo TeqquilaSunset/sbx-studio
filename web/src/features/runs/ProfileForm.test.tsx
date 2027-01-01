@@ -319,7 +319,7 @@ BROKEN
     expect(extraDetails()).toHaveAttribute('open')
   })
 
-  it('создаёт профиль со всеми полями и переходит к списку запусков', async () => {
+  it('создаёт профиль со всеми полями и остаётся в форме профиля', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')
     const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
@@ -447,7 +447,12 @@ BROKEN
     })
     expect(request.server).toEqual({ port: 4098 })
     expect(request.library).not.toBeNull()
-    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    // Действие сохранения не уводит со страницы (FR-NAV-05): новый профиль
+    // открывается по своему адресу заменой записи; в полосе — «Сохранено»
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/runs/demo-opencode'),
+    )
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
   })
 
   it('«Сохранить и запустить» создаёт профиль, подаёт запуск и ведёт на карточку', async () => {
@@ -512,8 +517,11 @@ BROKEN
     await user.click(save)
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
     expect(launch).not.toHaveBeenCalled()
-    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/runs/${request.id}`),
+    )
   })
 
   it('черновик переживает уход со страницы и исчезает после сохранения', async () => {
@@ -541,7 +549,9 @@ BROKEN
     await waitFor(() => expect(save).toBeEnabled())
     await user.click(save)
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/runs/demo-opencode'),
+    )
 
     await router.navigate({ to: '/runs/new' })
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
@@ -656,7 +666,11 @@ BROKEN
       title: 'Новое имя',
       image: 'opencode',
     })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+    // Правка существующего профиля остаётся на форме и показывает «Сохранено»
+    await waitFor(() =>
+      expect(screen.getByText('Сохранено')).toBeInTheDocument(),
+    )
+    expect(router.state.location.pathname).toBe('/runs/demo-opencode')
   })
 
   it('режим и клиент «Терминал с агентом» сохраняются в запросе', async () => {

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from sbx_studio.library.models import Image
 from sbx_studio.profiles.models import Profile, ProfileWorkspace
 from sbx_studio.sandboxes.environment import DEFAULT_NO_PROXY, with_proxy_exceptions
+from sbx_studio.store.settings import DefaultResources
 
 #: Адрес публикации портов на хосте — только петлевая привязка.
 LOCAL_HOST = "127.0.0.1"
@@ -20,6 +21,33 @@ LOCAL_HOST = "127.0.0.1"
 def launch_env(profile: Profile) -> dict[str, str]:
     """Переменные создания песочницы: профиль плюс NO_PROXY/no_proxy по умолчанию."""
     return with_proxy_exceptions(profile.sandbox.env)
+
+
+def effective_resources(
+    profile: Profile,
+    image: Image,
+    defaults: DefaultResources | None = None,
+) -> tuple[int | None, str | None]:
+    """Ресурсы создания песочницы: профиль → образ → настройка приложения → `sbx`.
+
+    Явные ресурсы профиля перекрывают рекомендацию автора образа
+    (`image.resources`, T-3.14.13), затем ресурсы по умолчанию из профиля
+    компании (`settings.defaultResources`). Каждое поле выбирается независимо:
+    частично заданные ресурсы добираются по той же цепочке. Оба `None` —
+    умолчание `sbx` (флаги `--cpus` и `-m` не передаются).
+    """
+    image_resources = image.resources
+    cpus = profile.sandbox.resources.cpus
+    if cpus is None and image_resources is not None:
+        cpus = image_resources.cpus
+    if cpus is None and defaults is not None:
+        cpus = defaults.cpus
+    memory = profile.sandbox.resources.memory
+    if memory is None and image_resources is not None:
+        memory = image_resources.memory
+    if memory is None and defaults is not None:
+        memory = defaults.memory
+    return cpus, memory
 
 
 def workspace_spec(item: ProfileWorkspace) -> str:
@@ -109,6 +137,7 @@ def mount_target_for(mounts: Sequence[str], host_path: str) -> str | None:
 __all__ = [
     "DEFAULT_NO_PROXY",
     "LOCAL_HOST",
+    "effective_resources",
     "launch_env",
     "mount_target_for",
     "publish_specs",

@@ -16,8 +16,8 @@ from typing import cast
 
 import httpx
 
-from sbx_studio.launch.operations import run_launch
-from sbx_studio.library.models import Image
+from sbx_studio.launch.operations import run_launch, run_switch_release
+from sbx_studio.library.models import IMAGE_VERSION_PATTERN, Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
@@ -31,6 +31,7 @@ from sbx_studio.sandboxes.terminal import TerminalSession, client_prefix, open_s
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
+from sbx_studio.store.settings import SettingsStore
 
 
 class LaunchService:
@@ -48,6 +49,8 @@ class LaunchService:
         terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
         registry_releases: RegistryReleaseResolver | None = None,
         passports: StorePassportService | None = None,
+        demo: bool = False,
+        settings: SettingsStore | None = None,
     ) -> None:
         self._profiles = profiles
         self._client = client
@@ -58,6 +61,8 @@ class LaunchService:
         self._terminal_opener = terminal_opener
         self._registry_releases = registry_releases
         self._passports = passports
+        self._demo = demo
+        self._settings = settings
 
     @property
     def profiles(self) -> ProfileService:
@@ -83,6 +88,11 @@ class LaunchService:
     def transport(self) -> httpx.AsyncBaseTransport | None:
         """Транспорт HTTP-проверок (точка подмены для тестов)."""
         return self._transport
+
+    @property
+    def settings(self) -> SettingsStore | None:
+        """Настройки приложения: ресурсы песочниц по умолчанию (T-3.14.13)."""
+        return self._settings
 
     @property
     def registry_releases(self) -> RegistryReleaseResolver | None:
@@ -218,6 +228,57 @@ class LaunchService:
             ),
             object=name,
             params={"profile_id": profile.id},
+        )
+
+    def submit_switch_release(self, profile_id: str, version: str) -> Operation:
+        """Подать операцию ``profile.switch_release`` (T-3.14.10, FR-REG-17).
+
+        Демо-режим — ``system.demo`` (409); неизвестный профиль —
+        ``profile.not_found`` (404); версия не формата MAJOR.MINOR.PATCH —
+        ``store.version_invalid`` (400); уже закреплена эта же версия —
+        ``profile.version_same`` (400); без клиента ``sbx`` — ``system.no_sbx``
+        (503). Сама операция закрепляет версию и удаляет песочницу профиля,
+        если она есть; запуск новой версии — отдельная операция ``profile.launch``,
+        которую подаёт интерфейс после успеха (если песочница была).
+        """
+        if self._demo:
+            raise CodeError(
+                ErrorBody(
+                    code="system.demo",
+                    params={"action": "profile.switch_release"},
+                    technical="profile action switch_release is unavailable in demo mode",
+                )
+            )
+        profile = self._profiles.require_profile(profile_id)
+        checked = version.strip()
+        if re.fullmatch(IMAGE_VERSION_PATTERN, checked) is None:
+            raise CodeError(
+                ErrorBody(
+                    code="store.version_invalid",
+                    params={"version": checked},
+                    technical=f"release version {checked!r} is invalid",
+                )
+            )
+        current = (profile.image_version or "").strip()
+        if current == checked:
+            raise CodeError(
+                ErrorBody(
+                    code="profile.version_same",
+                    params={"id": profile.id, "version": checked},
+                    technical=f"profile {profile.id} is already pinned to version {checked}",
+                )
+            )
+        self.require_client()
+        name = profile.sandbox.name or profile.image or profile.id
+        return self._engine.submit(
+            lambda ctx: run_switch_release(ctx, self, profile.id, checked),
+            type="profile.switch_release",
+            title=Localized(
+                code="op.profile.switch_release",
+                params={"id": profile.id, "title": profile.title},
+            ),
+            object=name,
+            params={"profile_id": profile.id, "version": checked},
         )
 
 

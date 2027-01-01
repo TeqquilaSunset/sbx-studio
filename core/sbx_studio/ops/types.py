@@ -112,6 +112,9 @@ def default_registry() -> OperationTypeRegistry:
     add("sandbox.remove", queue_prefix="sandbox", implemented=True)
     add("sandbox.cleanup", queue_prefix="sandbox", implemented=True)
     add("profile.launch", queue_prefix="sandbox", implemented=True)
+    # Переключение профиля на новую версию выпуска (T-3.14.10, FR-REG-17):
+    # меняет профиль и пересоздаёт его песочницу — тот же слот `sandbox:<имя>`.
+    add("profile.switch_release", queue_prefix="sandbox", implemented=True)
     add("state.backup", queue_prefix="sandbox")
     add("state.restore", queue_prefix="sandbox")
     # Сеть и ключи: быстрые операции, без ограничений.

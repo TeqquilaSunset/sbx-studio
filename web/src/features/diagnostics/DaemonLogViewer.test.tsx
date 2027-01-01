@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { navLeaves, sectionTrail } from '@/features/shell/nav'
+import { navLeaves } from '@/features/shell/nav'
 import { ApiError, DaemonLogEventBus, api } from '@/shared/api'
 import type { EventBridge } from '@/shared/api'
 import { BridgeContext } from '@/shared/api/bridge-context'
@@ -409,23 +409,11 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
       within(nav).getByRole('link', { name: 'Журнал демона' }),
     ).toHaveAttribute('href', '/diagnostics/logs')
 
-    // Верхняя строка — путь к экрану: раздел и пункт
+    // Журнал демона — страница раздела: крошек в верхней строке нет
     const banner = screen.getByRole('banner')
     expect(
-      within(banner).getByText('Диагностика › Журнал демона'),
-    ).toBeInTheDocument()
-    expect(sectionTrail('/diagnostics')).toEqual({
-      ownerKey: 'nav.diagnostics',
-      leafKey: 'nav.diagnosticsDoctor',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/diagnostics/logs')).toEqual({
-      ownerKey: 'nav.diagnostics',
-      leafKey: 'nav.diagnosticsLogs',
-      tailKey: null,
-      tail: null,
-    })
+      within(banner).queryByRole('navigation', { name: 'Хлебные крошки' }),
+    ).toBeNull()
     expect(
       navLeaves()
         .filter((leaf) => leaf.id.startsWith('diagnostics'))

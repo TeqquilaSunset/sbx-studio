@@ -119,6 +119,28 @@
         }
       }
     },
+    "/api/v1/system/resources": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Resources",
+        "description": "Ресурсы машины и сумма по работающим песочницам; без sbx `used` = null.",
+        "operationId": "resources_api_v1_system_resources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemResources"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/exit": {
       "post": {
         "tags": [
@@ -4866,24 +4888,6 @@
         }
       }
     },
-    "/api/v1/onboarding/telemetry": {
-      "post": {
-        "summary": "Disable Onboarding Telemetry",
-        "operationId": "disable_onboarding_telemetry_api_v1_onboarding_telemetry_post",
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Operation"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/onboarding/ssh": {
       "post": {
         "summary": "Setup Onboarding Ssh",
@@ -6388,6 +6392,56 @@
             }
           },
           "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/switch-release": {
+      "post": {
+        "summary": "Switch Profile Release",
+        "description": "Переключить профиль на новую версию выпуска (``profile.switch_release``).",
+        "operationId": "switch_profile_release_api_v1_profiles__profile_id__switch_release_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSwitchReleaseBody"
+              }
+            }
+          }
         },
         "responses": {
           "202": {
@@ -11501,6 +11555,48 @@
         "title": "ImageState",
         "description": "Состояние образа: сборка, расхождение состава и ссылки (FR-IMG-17)."
       },
+      "ImageVolume": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "tmpfs": {
+            "type": "boolean",
+            "title": "Tmpfs",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ImageVolume",
+        "description": "Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs."
+      },
       "ImportDirectory": {
         "properties": {
           "path": {
@@ -12099,6 +12195,32 @@
         ],
         "title": "LoginSessionInfo",
         "description": "Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9)."
+      },
+      "MachineResources": {
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "title": "Cpus"
+          },
+          "memoryBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memorybytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpus"
+        ],
+        "title": "MachineResources",
+        "description": "Возможности машины: число процессоров и физическая память в байтах.\n\n``memoryBytes`` — ``None``, если ОС не дала объём памяти; процессоры —\nчисло, 0 если неизвестно."
       },
       "McpAuthBody": {
         "properties": {
@@ -13752,6 +13874,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14054,6 +14179,21 @@
         "title": "ProfileList",
         "description": "Список профилей с живыми фактами и перечнем нечитаемых файлов."
       },
+      "ProfileNetwork": {
+        "properties": {
+          "extraAllow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extraallow"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileNetwork",
+        "description": "Сеть профиля: дополнительные разрешения, выданные с «запомнить» (5.3).\n\n`extraAllow` — хосты, которые профиль разрешает при каждом запуске\n(правило песочницы действует до её пересоздания, а профиль выдаёт его\nснова). Список может быть пустым; существующие профили без блока читаются\nкак пустой список."
+      },
       "ProfilePolicyView": {
         "properties": {
           "name": {
@@ -14185,6 +14325,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14261,6 +14404,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14318,7 +14464,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileResources",
-        "description": "Ресурсы песочницы; `None` — значения по умолчанию `sbx`."
+        "description": "Ресурсы песочницы; `None` — значения по умолчанию `sbx`.\n\nПорядок источников при запуске (T-3.14.13): профиль → ресурсы образа →\nнастройка приложения `defaultResources` → умолчание `sbx`; каждое поле\nвыбирается независимо (`launch.plan.effective_resources`)."
       },
       "ProfileSandbox": {
         "properties": {
@@ -14445,6 +14591,22 @@
         "type": "object",
         "title": "ProfileServer",
         "description": "Сервер агента: порт и — при хранении в файле профиля — пароль.\n\nМесто хранения пароля — настройка приложения `serverPasswordStore`,\nобщая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не\nпопадают (`exclude=True`); хранилище профилей читает их напрямую: пароль\nпишет в файл только когда файл — место хранения, `credentialRef` — только\nпока он остался в файле прежней версии."
+      },
+      "ProfileSwitchReleaseBody": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ProfileSwitchReleaseBody",
+        "description": "Тело POST /profiles/{profile_id}/switch-release: новая версия образа (FR-REG-17)."
       },
       "ProfileView": {
         "properties": {
@@ -15377,6 +15539,13 @@
                 "type": "null"
               }
             ]
+          },
+          "volumes": {
+            "items": {
+              "$ref": "#/components/schemas/ImageVolume"
+            },
+            "type": "array",
+            "title": "Volumes"
           }
         },
         "additionalProperties": false,
@@ -18725,6 +18894,30 @@
         "title": "StoreUseResult",
         "description": "Итог создания или обновления образа библиотеки по выпуску реестра."
       },
+      "SystemResources": {
+        "properties": {
+          "machine": {
+            "$ref": "#/components/schemas/MachineResources"
+          },
+          "used": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsedResources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "machine"
+        ],
+        "title": "SystemResources",
+        "description": "Ответ ``GET /api/v1/system/resources``: машина и занятость."
+      },
       "SystemStatus": {
         "properties": {
           "version": {
@@ -19437,6 +19630,31 @@
         ],
         "title": "UnreadableProfileFile",
         "description": "Файл профиля, который не удалось прочитать: имя файла и код ошибки."
+      },
+      "UsedResources": {
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "title": "Cpus"
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "title": "Memorybytes"
+          },
+          "sandboxes": {
+            "type": "integer",
+            "title": "Sandboxes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpus",
+          "memoryBytes",
+          "sandboxes"
+        ],
+        "title": "UsedResources",
+        "description": "Сумма ресурсов работающих песочниц и их число."
       },
       "ValidateOut": {
         "properties": {

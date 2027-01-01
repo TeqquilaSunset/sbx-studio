@@ -11,6 +11,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { toErrorBody } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import type {
   RuleCreateRequest,
   RuleView,
@@ -23,9 +24,11 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
+import { Notification } from '@/shared/ui/notification'
 import { Select } from '@/shared/ui/select'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import {
@@ -37,6 +40,7 @@ import {
   TableRow,
 } from '@/shared/ui/table'
 
+import { rememberedHosts, useRememberHost } from './remember-host'
 import {
   useCreateSandboxRule,
   useRefreshOnRuleOperation,
@@ -86,6 +90,11 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
   const [resourcesInput, setResourcesInput] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<RuleView | null>(null)
   const [detailsRuleId, setDetailsRuleId] = useState<string | null>(null)
+  const rememberHost = useRememberHost()
+  const profile = rememberHost.profileFor(sandbox)
+  const [remember, setRemember] = useState(false)
+  const [rememberError, setRememberError] = useState<ErrorBody | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const parsedResources = useMemo(
     () =>
@@ -113,17 +122,57 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
     hostError === null &&
     !createRule.isPending
 
-  const submitRule = () => {
+  const remembered = rememberedHosts(profile)
+  const allRemembered =
+    parsedResources.length > 0 &&
+    parsedResources.every((host) => remembered.includes(host))
+  const rememberAvailable = profile !== undefined && decision === 'allow'
+  const rememberHint =
+    profile === undefined
+      ? rememberHost.profilesLoading
+        ? t('rules.rememberLoading')
+        : t('rules.rememberNoProfile')
+      : decision === 'deny'
+        ? t('rules.rememberOnlyAllow')
+        : allRemembered
+          ? t('rules.rememberAlready')
+          : t('rules.rememberHint')
+
+  // Подача правила; отмеченное «запомнить в профиле» дописывает хосты в
+  // network.extraAllow профиля песочницы. Сбой запоминания правило не
+  // откатывает — ошибка показывается отдельной карточкой.
+  const submitRule = async () => {
     if (!canSubmit) return
-    createRule.mutate(
-      { sandbox, decision, resources: parsedResources },
-      {
-        onSuccess: (operation) => {
-          setPendingOpId(operation.id)
-          setResourcesInput('')
-        },
-      },
-    )
+    setRememberError(null)
+    setNotice(null)
+    let operation
+    try {
+      operation = await createRule.mutateAsync({
+        sandbox,
+        decision,
+        resources: parsedResources,
+      })
+    } catch {
+      return
+    }
+    setPendingOpId(operation.id)
+    if (remember && decision === 'allow' && profile !== undefined) {
+      const additions = parsedResources.filter(
+        (host) => !rememberedHosts(profile).includes(host),
+      )
+      if (additions.length > 0) {
+        try {
+          await rememberHost.remember(sandbox, additions)
+          setNotice(
+            t('rules.rememberedNotice', { hosts: additions.join(', ') }),
+          )
+        } catch (error) {
+          setRememberError(toErrorBody(error))
+        }
+      }
+    }
+    setRemember(false)
+    setResourcesInput('')
   }
 
   const confirmRemove = () => {
@@ -163,12 +212,31 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
         </p>
       ) : null}
 
+      {notice ? (
+        <Notification
+          tone="success"
+          title={notice}
+          onDismiss={() => setNotice(null)}
+        />
+      ) : null}
       {mutationError ? (
         <ApiErrorCard
           title={t('rules.changeFailed')}
           error={mutationError}
           namespaces={['network', 'operations']}
         />
+      ) : null}
+      {rememberError ? (
+        <div className="flex flex-col gap-2">
+          <p role="status" className="m-0 text-md">
+            {t('rules.rememberProfileFailedText')}
+          </p>
+          <ApiErrorCard
+            title={t('rules.rememberFailed')}
+            error={rememberError}
+            namespaces={['network', 'settings']}
+          />
+        </div>
       ) : null}
 
       {rules.isPending ? <LoadingState label={t('rules.loading')} /> : null}
@@ -279,7 +347,9 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
             value={decision}
             disabled={demo}
             onChange={(event) => {
-              setDecision(event.target.value as RuleCreateRequest['decision'])
+              const next = event.target.value as RuleCreateRequest['decision']
+              setDecision(next)
+              if (next !== 'allow') setRemember(false)
             }}
           >
             <option value="allow">{t('rules.decisionAllow')}</option>
@@ -302,18 +372,29 @@ export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()
-                submitRule()
+                void submitRule()
               }
             }}
           />
         </Field>
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            label={t('rules.rememberLabel')}
+            inputProps={{
+              checked: remember && rememberAvailable,
+              disabled: demo || !rememberAvailable || rememberHost.isPending,
+              onChange: (event) => setRemember(event.target.checked),
+            }}
+          />
+          <p className="sbx-muted m-0 text-sm">{rememberHint}</p>
+        </div>
         <p className="sbx-muted m-0 text-sm">{t('rules.appliesImmediately')}</p>
         <div className="flex items-center gap-3">
           <Button
             variant="primary"
             disabled={!canSubmit}
             loading={createRule.isPending}
-            onClick={submitRule}
+            onClick={() => void submitRule()}
           >
             {t('rules.add')}
           </Button>

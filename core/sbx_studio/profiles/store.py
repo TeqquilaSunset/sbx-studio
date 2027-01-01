@@ -246,6 +246,7 @@ def _profile_document(profile: Profile) -> CommentedMap:
             "clone": profile.sandbox.clone,
             "ephemeral": profile.sandbox.ephemeral,
         },
+        "network": {"extraAllow": list(profile.network.extra_allow)},
         "provider": profile.provider,
         "launch": {
             "buildIfMissing": profile.launch.build_if_missing,

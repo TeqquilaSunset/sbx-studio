@@ -1,12 +1,7 @@
 // Страница правки профиля запуска (SC-04, FR-PRF-02, FR-PRF-06):
 // маршрут /runs/$id — форма профиля и блок пароля сервера.
 
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useParams,
-} from '@tanstack/react-router'
+import { useLocation, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError } from '@/shared/api'
@@ -15,6 +10,9 @@ import { PasswordBlock } from '@/features/runs/PasswordBlock'
 import { ProfileForm } from '@/features/runs/ProfileForm'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { useProfile } from '@/features/runs/use-profiles'
+import { BackLink } from '@/features/shell/BackLink'
+import { useBackAction } from '@/features/shell/use-back-action'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
@@ -22,10 +20,15 @@ import { Button } from '@/shared/ui/button'
 export function RunEditPage() {
   const { t, i18n } = useTranslation('runs')
   const { id } = useParams({ from: '/runs/$id' })
-  const navigate = useNavigate()
   const location = useLocation()
+  const simple = useSimpleInterface()
   const profile = useProfile(id)
-  const state = location.state as { importWarnings?: MessageCode[] } | undefined
+  const backAction = useBackAction({
+    to: '/runs',
+    label: t('ui:formBar.back'),
+  })
+  const state = location.state as
+    { importWarnings?: MessageCode[]; profileSaved?: boolean } | undefined
   const importWarnings = state?.importWarnings ?? []
 
   if (profile.isPending) {
@@ -46,13 +49,8 @@ export function RunEditPage() {
           title={t('form.notFound')}
           hint={t('form.notFoundHint', { id })}
           action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void navigate({ to: '/runs' })
-              }}
-            >
-              {t('ui:formBar.back')}
+            <Button variant="secondary" onClick={backAction.go}>
+              {backAction.label}
             </Button>
           }
         />
@@ -60,12 +58,7 @@ export function RunEditPage() {
     }
     return (
       <section className="flex flex-col gap-3">
-        <Link
-          to="/runs"
-          className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
-        >
-          {t('ui:formBar.back')}
-        </Link>
+        <BackLink to="/runs" label={t('ui:formBar.back')} />
         <p className="m-0 text-md font-medium">{t('form.loadFailed')}</p>
         <ErrorCard error={profileErrorBody(profile.error)} />
         <Button
@@ -95,8 +88,15 @@ export function RunEditPage() {
           </ul>
         </section>
       ) : null}
-      <ProfileForm profileId={id} initial={profile.data.profile} />
-      <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      <ProfileForm
+        profileId={id}
+        initial={profile.data.profile}
+        savedNotice={state?.profileSaved === true}
+      />
+      {/* В режиме сотрудника пароль сервера — техническая подробность за образом */}
+      {simple ? null : (
+        <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      )}
     </div>
   )
 }

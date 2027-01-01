@@ -51,6 +51,7 @@ from sbx_studio.registry.resolution import (
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.render.render import opencode_config
 from sbx_studio.sandboxes import ports as sandbox_ports
+from sbx_studio.sandboxes.operations import remove_sandbox_force
 from sbx_studio.sandboxes.ports import (
     PORT_CHECK_TIMEOUT_S,
     PortCheck,
@@ -93,8 +94,19 @@ _STEP_TITLES: dict[str, str] = {
 }
 
 
+#: Шаги переключения профиля на новую версию выпуска (T-3.14.10, FR-REG-17).
+_SWITCH_STEP_TITLES: dict[str, str] = {
+    "profile": "step.switch.profile",
+    "sandbox": "step.switch.sandbox",
+}
+
+
 def _title(step_id: str) -> Localized:
     return Localized(code=_STEP_TITLES[step_id])
+
+
+def _switch_title(step_id: str) -> Localized:
+    return Localized(code=_SWITCH_STEP_TITLES[step_id])
 
 
 def _image_not_found(name: str) -> CodeError:
@@ -718,6 +730,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- sandbox ----------------------------------------------------------
+    defaults = service.settings.data.default_resources if service.settings is not None else None
+    cpus, memory = plan.effective_resources(profile, image, defaults)
     created = False
     if existing is not None and existing.status == "running":
         ctx.set_cancellable(False)
@@ -756,8 +770,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                                 agent="shell",
                                 workspaces=plan.workspace_specs(profile),
                                 env=env,
-                                cpus=profile.sandbox.resources.cpus,
-                                memory=profile.sandbox.resources.memory,
+                                cpus=cpus,
+                                memory=memory,
                                 publish=plan.publish_specs(profile, image),
                                 skills=profile.sandbox.skills,
                             )
@@ -771,8 +785,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                                 agent="shell",
                                 workspaces=plan.workspace_specs(profile),
                                 env=env,
-                                cpus=profile.sandbox.resources.cpus,
-                                memory=profile.sandbox.resources.memory,
+                                cpus=cpus,
+                                memory=memory,
                                 publish=plan.publish_specs(profile, image),
                                 skills=profile.sandbox.skills,
                             )
@@ -890,7 +904,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     # --- rules ------------------------------------------------------------
     ctx.step("rules", _title("rules"), StepStatus.RUNNING)
     try:
-        needed_hosts = await asyncio.to_thread(_required_hosts, bound, image, profile.provider)
+        image_hosts = await asyncio.to_thread(_required_hosts, bound, image, profile.provider)
+        # Дополнительные разрешения профиля («Разрешить и запомнить», FR-PRF-15)
+        # выдаются при каждом запуске; дубликаты хостов не повторяются.
+        needed_hosts = list(dict.fromkeys([*image_hosts, *profile.network.extra_allow]))
         current_rules = await call_cli(ctx, client, client.policy_list)
     except CodeError as error:
         ctx.step("rules", _title("rules"), StepStatus.FAILED)
@@ -1225,6 +1242,83 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
 
+async def run_switch_release(
+    ctx: OperationContext, service: LaunchService, profile_id: str, version: str
+) -> None:
+    """Переключает профиль на новую версию выпуска (T-3.14.10, FR-REG-17).
+
+    Шаг ``profile`` закрепляет версию в профиле существующим путём службы
+    профилей. Шаг ``sandbox`` удаляет песочницу профиля (работающую или
+    остановленную) тем же путём, что ``sandbox.remove`` — ``sbx rm --force`` и
+    сверка отсутствия; песочницы нет — шаг пропускается. Запуск новой версии
+    в операцию не входит: после успеха интерфейс подаёт ``profile.launch``,
+    если песочница была.
+    """
+    await checkpoint(ctx)
+    profile = service.profiles.require_profile(profile_id)
+    client = service.require_client()
+    name = profile.sandbox.name or profile.image or profile.id
+
+    ctx.step("profile", _switch_title("profile"), StepStatus.RUNNING)
+    try:
+        await asyncio.to_thread(service.profiles.set_image_version, profile_id, version)
+    except CodeError as error:
+        await ctx.log(
+            f"cannot pin profile {profile_id} to version {version}: {error.body.code}",
+            level=LogLevel.ERROR,
+        )
+        ctx.step(
+            "profile", _switch_title("profile"), StepStatus.FAILED, detail={"version": version}
+        )
+        raise
+    await ctx.log(f"profile {profile_id} pinned to image version {version}")
+    ctx.step(
+        "profile",
+        _switch_title("profile"),
+        StepStatus.SUCCEEDED,
+        detail={"id": profile_id, "version": version},
+    )
+    await checkpoint(ctx)
+
+    try:
+        summaries = await call_cli(ctx, client, client.list_sandboxes)
+    except SbxError:
+        ctx.step("sandbox", _switch_title("sandbox"), StepStatus.FAILED, detail={"sandbox": name})
+        raise
+    if not any(summary.name == name for summary in summaries):
+        await ctx.log(f"sandbox {name} does not exist; nothing to remove")
+        ctx.step(
+            "sandbox",
+            _switch_title("sandbox"),
+            StepStatus.SKIPPED,
+            detail={"sandbox": name, "reason": "absent"},
+        )
+        return
+    ctx.step("sandbox", _switch_title("sandbox"), StepStatus.RUNNING)
+    await ctx.log(f"removing sandbox {name} to recreate it on version {version}")
+    try:
+        await remove_sandbox_force(ctx, client, name)
+    except SbxError:
+        ctx.step("sandbox", _switch_title("sandbox"), StepStatus.FAILED, detail={"sandbox": name})
+        raise
+    except CodeError:
+        ctx.step(
+            "sandbox",
+            _switch_title("sandbox"),
+            StepStatus.FAILED,
+            detail={"sandbox": name, "removed": False},
+        )
+        raise
+    ctx.step(
+        "sandbox",
+        _switch_title("sandbox"),
+        StepStatus.SUCCEEDED,
+        detail={"sandbox": name, "removed": True},
+    )
+    await ctx.log(f"sandbox {name} removed; next launch recreates it on version {version}")
+    await checkpoint(ctx)
+
+
 __all__ = [
     "GUARD_TIMEOUT_S",
     "WAIT_LOG_EVERY_S",
@@ -1232,5 +1326,6 @@ __all__ = [
     "WAIT_TIMEOUT_S",
     "image_tar_path",
     "run_launch",
+    "run_switch_release",
     "template_for_image_present",
 ]

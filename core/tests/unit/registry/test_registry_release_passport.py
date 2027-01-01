@@ -179,6 +179,7 @@ def test_passport_env_lists_names_only_and_manifest_has_no_secret_values(tmp_pat
     assert manifest["providers"] == []
     assert manifest["certificatePems"] == []
     assert manifest["resources"] is None
+    assert manifest["volumes"] == []
     assert set(manifest) == {
         "schema",
         "image",
@@ -199,6 +200,7 @@ def test_passport_env_lists_names_only_and_manifest_has_no_secret_values(tmp_pat
         "providers",
         "certificatePems",
         "resources",
+        "volumes",
     }
     text = json.dumps(manifest, ensure_ascii=False)
     assert SECRET_VALUE not in text

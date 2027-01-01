@@ -1,4 +1,4 @@
-"""Операции мастера: политика deny-all и телеметрия через подменённый клиент."""
+"""Операции мастера: политика deny-all и SSH через подменённый клиент."""
 
 from __future__ import annotations
 
@@ -31,14 +31,6 @@ from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
 
-TELEMETRY_RESTART_OUTPUT = (
-    "Updated setting telemetry.disabled\n"
-    "  Value:   true\n"
-    "  Source:  override\n"
-    "warning: this setting takes effect only after a daemon restart\n"
-    "  try: sbx daemon restart\n"
-)
-
 
 def _report(status: str, message: str) -> DiagnoseReport:
     return DiagnoseReport(
@@ -61,11 +53,9 @@ class _SetupStub:
         self,
         *,
         reports: Sequence[DiagnoseReport] = (),
-        settings_output: str = "Updated setting telemetry.disabled\n  Value:   true\n",
         not_ready: int = 0,
     ) -> None:
         self._reports = list(reports)
-        self._settings_output = settings_output
         # Сколько первых обращений `version` демон ещё не отвечает (перезапуск)
         self._not_ready = not_ready
         self.version_calls = 0
@@ -98,13 +88,6 @@ class _SetupStub:
         del on_output
         self.calls.append(("policy_reset", force))
         return "Policy reset; daemon restarted"
-
-    def settings_set(
-        self, key: str, value: str | bool | int | float, *, on_output: Any = None
-    ) -> str:
-        del on_output
-        self.calls.append(("settings_set", (key, value)))
-        return self._settings_output
 
     def setup_ssh(self, *, on_output: Any = None) -> None:
         self.calls.append(("setup_ssh", True))
@@ -269,46 +252,6 @@ async def test_policy_apply_fails_when_policy_not_applied(tmp_path: Path) -> Non
     assert final.error.code == "onboarding.policy_not_applied"
     failed = [step for step in final.steps if step.status.value == "failed"]
     assert failed and failed[0].id == "verify"
-
-
-async def test_telemetry_disable_succeeds_without_restart(tmp_path: Path) -> None:
-    client = _SetupStub(
-        reports=[_report("pass", "initialized (deny-all)")],
-        settings_output="Updated setting telemetry.disabled\n  Value:   true\n",
-    )
-    service, engine = _service(tmp_path, client)
-    op = await service.submit_telemetry_disable()
-    final = await engine.wait_terminal(op.id)
-    assert final.status is OperationStatus.SUCCEEDED
-    assert final.type == "settings.apply"
-    assert final.queue_class == "settings"
-    assert client.calls == [("settings_set", ("telemetry.disabled", True))]
-    assert [step.id for step in final.steps] == ["set"]
-    assert final.steps[0].detail == {"key": "telemetry.disabled", "requiresRestart": False}
-
-
-async def test_telemetry_disable_notes_daemon_restart(tmp_path: Path) -> None:
-    client = _SetupStub(settings_output=TELEMETRY_RESTART_OUTPUT)
-    service, engine = _service(tmp_path, client)
-    op = await service.submit_telemetry_disable()
-    final = await engine.wait_terminal(op.id)
-    assert final.status is OperationStatus.SUCCEEDED
-    assert [step.id for step in final.steps] == ["set", "restart"]
-    restart = next(step for step in final.steps if step.id == "restart")
-    assert restart.status.value == "skipped"
-    assert restart.detail == {"requiresRestart": True}
-    log = engine.logs.read_text(op.id)
-    assert "daemon restart required" in log
-    assert "sbx daemon restart" in log
-
-
-async def test_settings_apply_rejects_key_outside_allow_list(tmp_path: Path) -> None:
-    client = _SetupStub()
-    service, _engine = _service(tmp_path, client)
-    with pytest.raises(CodeError) as caught:
-        await service.submit_settings_apply("browser.enabled", True)
-    assert caught.value.body.code == "settings.key_not_allowed"
-    assert client.calls == []
 
 
 async def test_ssh_setup_succeeds_and_updates_live_fact(tmp_path: Path) -> None:

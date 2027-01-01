@@ -204,6 +204,9 @@ export type {
   SettingsPatch,
   SourceFile,
   StepStatus,
+  SystemResources,
+  MachineResources,
+  UsedResources,
   SystemStatus,
   ToolEntry,
   ValidateOut,
@@ -269,6 +272,7 @@ export type { EnvironmentApi } from './domains/environment'
 export type { PipelineApi } from './domains/pipeline'
 export type { ProfilesApi } from './domains/profiles'
 export type { ProvidersApi } from './domains/providers'
+export type { SystemApi } from './domains/system'
 export type { SandboxesApi } from './domains/sandboxes'
 // --- пакет 3.6: настройки sbx ---
 export type { SbxSettingsApi } from './domains/sbx-settings'
