@@ -788,7 +788,7 @@ def compose(
         client=client,
         sbx_settings=sbx_settings.service,
         health=diagnostics.service,
-        credentials=stores_credentials,
+        credentials=os_credentials,
         scrubber=state.scrubber,
         demo=state.demo,
     )
