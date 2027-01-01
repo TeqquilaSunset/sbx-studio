@@ -27,6 +27,7 @@ from sbx_studio.onboarding.state import (
     next_step,
     parse_state,
     state_to_settings,
+    steps_for_mode,
 )
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation
@@ -173,8 +174,14 @@ class OnboardingService:
         return LibraryRef(id=info.id, name=info.name, path=info.path)
 
     async def view(self) -> OnboardingView:
-        """Состояние мастера с живыми фактами шагов из кеша «Доктора»."""
+        """Состояние мастера с живыми фактами шагов из кеша «Доктора».
+
+        Шаги отдаются по составу текущего режима (`steps_for_mode`): полный
+        режим — десять шагов, режим сотрудника — пять (FR-ONB-12); статусы
+        хранятся общим словарём в `settings.onboarding`.
+        """
         state = self.state()
+        mode_steps = steps_for_mode(self._settings.data.simple_interface)
         report = await self._health.health()
         checks = {check.id: check for check in report.checks}
         diagnose = self._health.latest_diagnose()
@@ -191,15 +198,17 @@ class OnboardingService:
             "key": await self._key_data(),
             "profile": {"profiles": self._profile_count(), "images": images},
         }
+        if "store" in mode_steps:
+            data["store"] = self._store_data()
         steps = [
             OnboardingStepView(
                 id=step,
                 status=state.steps[step].status,
                 data=data.get(step),
             )
-            for step in ONBOARDING_STEPS
+            for step in mode_steps
         ]
-        return OnboardingView(state=state, next_step=next_step(state), steps=steps)
+        return OnboardingView(state=state, next_step=next_step(state, mode_steps), steps=steps)
 
     # --- операции ---
 
@@ -269,6 +278,13 @@ class OnboardingService:
             return len(self._library.current().list_documents("image"))
         except (CodeError, OSError):
             return 0
+
+    def _store_data(self) -> JsonValue:
+        """Живой факт шага «Хранилище»: сколько хранилищ подключено в библиотеке."""
+        try:
+            return {"count": len(self._library.current().list_documents("store"))}
+        except (CodeError, OSError):
+            return {"count": 0}
 
     def _profile_count(self) -> int:
         if self._profiles is None:

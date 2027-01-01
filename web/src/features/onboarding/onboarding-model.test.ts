@@ -7,6 +7,8 @@ import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
 import {
   createMockOnboardingApi,
   defaultMockOnboardingState,
+  EMPLOYEE_ONBOARDING_STEP_IDS,
+  FULL_ONBOARDING_STEP_IDS,
   ONBOARDING_STEP_IDS,
 } from '@/shared/api/domains/onboarding'
 import {
@@ -20,6 +22,7 @@ import {
   readProfileData,
   readSbxData,
   readSshData,
+  readStoreData,
   readTelemetryData,
   stepOutcomeOf,
 } from './model'
@@ -77,6 +80,7 @@ describe('порядок шагов и nextStep', () => {
       'sbx',
       'install',
       'login',
+      'store',
       'ssh',
       'policy',
       'telemetry',
@@ -86,11 +90,32 @@ describe('порядок шагов и nextStep', () => {
       'profile',
     ])
     expect(initialStepId(current)).toBe('login')
-    expect(nextStepId(current, 'login')).toBe('ssh')
+    expect(nextStepId(current, 'login')).toBe('store')
+    expect(nextStepId(current, 'store')).toBe('ssh')
     expect(nextStepId(current, 'ssh')).toBe('policy')
     expect(nextStepId(current, 'image')).toBe('key')
     expect(nextStepId(current, 'key')).toBe('profile')
     expect(nextStepId(current, 'profile')).toBeNull()
+    // Состав полного режима — прежние десять шагов без хранилища
+    expect(FULL_ONBOARDING_STEP_IDS).toEqual([
+      'sbx',
+      'install',
+      'login',
+      'ssh',
+      'policy',
+      'telemetry',
+      'library',
+      'image',
+      'key',
+      'profile',
+    ])
+    expect(EMPLOYEE_ONBOARDING_STEP_IDS).toEqual([
+      'sbx',
+      'install',
+      'login',
+      'store',
+      'key',
+    ])
   })
 
   it('завершённый мастер без nextStep открывается на первом шаге', () => {
@@ -142,6 +167,15 @@ describe('порядок шагов и nextStep', () => {
         data: { connected: true },
       }),
     ).toBe(true)
+    expect(
+      canAdvance({ id: 'store', status: 'pending', data: { count: 0 } }),
+    ).toBe(false)
+    expect(
+      canAdvance({ id: 'store', status: 'pending', data: { count: 1 } }),
+    ).toBe(true)
+    expect(canAdvance({ id: 'store', status: 'done', data: null })).toBe(true)
+    expect(readStoreData(null)).toEqual({ count: 0 })
+    expect(readStoreData({ count: 2 })).toEqual({ count: 2 })
     expect(
       canAdvance({ id: 'image', status: 'pending', data: { count: 0 } }),
     ).toBe(false)
@@ -244,6 +278,7 @@ describe('итог шага в перечне — по результату (FR-
   it('зелёный: условие выполнено по живому факту — даже если шаг пропущен', () => {
     expect(outcome(step('sbx', 'skipped', { found: true }))).toBe('done')
     expect(outcome(step('login', 'skipped', 'authenticated'))).toBe('done')
+    expect(outcome(step('store', 'pending', { count: 1 }))).toBe('done')
     expect(outcome(step('policy', 'pending', 'deny-all'))).toBe('done')
     expect(outcome(step('telemetry', 'done', { disabled: true }))).toBe('done')
     expect(
@@ -280,6 +315,7 @@ describe('итог шага в перечне — по результату (FR-
         step('library', 'skipped', { connected: false, id: null, name: null }),
       ),
     ).toBe('failed')
+    expect(outcome(step('store', 'skipped', { count: 0 }))).toBe('failed')
     expect(outcome(step('sbx', 'skipped', { found: false }), true, false)).toBe(
       'failed',
     )
@@ -321,6 +357,8 @@ describe('итог шага в перечне — по результату (FR-
     expect(outcome(step('image', 'done', { count: 3 }))).toBe('done')
     // Минули кликом по перечню, не откладывая
     expect(outcome(step('image', 'pending', { count: 0 }))).toBe('skipped')
+    // Хранилище без данных — состояние неизвестно, остаётся сохранённый статус
+    expect(outcome(step('store', 'done', null))).toBe('done')
   })
 
   it('первый образ выполнен, когда в библиотеке есть готовый образ (шаблон и тар)', () => {
@@ -371,6 +409,9 @@ describe('итог шага в перечне — по результату (FR-
       'key',
       'profile',
     ])
+    // Хранилище обязательно (FR-ONB-12), ключ модели — нет (FR-ONB-09)
+    expect(isRequiredStep('store')).toBe(true)
+    expect(isRequiredStep('key')).toBe(false)
   })
 })
 
@@ -444,7 +485,7 @@ describe('заглушка домена онбординга', () => {
     const initial = await api.getOnboarding()
     expect(initial.nextStep).toBe('sbx')
     expect(initial.steps.map((step) => step.id)).toEqual([
-      ...ONBOARDING_STEP_IDS,
+      ...FULL_ONBOARDING_STEP_IDS,
     ])
 
     const skipped = await api.setOnboardingStep('sbx', 'skipped')
@@ -467,5 +508,38 @@ describe('заглушка домена онбординга', () => {
       status: 404,
       body: { code: 'onboarding.step_unknown' },
     })
+  })
+
+  it('режим сотрудника: пять шагов, шаг store отмечается общим маршрутом', async () => {
+    let state = defaultMockOnboardingState()
+    state = { ...state, completed: false, completedAt: null, steps: steps() }
+    const api = createMockOnboardingApi({
+      getState: () => state,
+      setState: (next) => {
+        state = next
+      },
+      isSimpleMode: () => true,
+      getStepData: (id) => (id === 'store' ? { count: 0 } : null),
+      createOperation: () => {
+        throw new Error('operation is not expected')
+      },
+      createLibrary: async () => {
+        throw new Error('library is not expected')
+      },
+    })
+
+    const initial = await api.getOnboarding()
+    expect(initial.steps.map((step) => step.id)).toEqual([
+      ...EMPLOYEE_ONBOARDING_STEP_IDS,
+    ])
+    expect(initial.steps.find((step) => step.id === 'store')?.data).toEqual({
+      count: 0,
+    })
+    expect(initial.nextStep).toBe('sbx')
+
+    const marked = await api.setOnboardingStep('store', 'done')
+    expect(marked.state.steps?.store?.status).toBe('done')
+    // Статусы хранятся общим словарём: полный режим их тоже видит
+    expect(marked.state.steps?.ssh?.status).toBe('pending')
   })
 })
