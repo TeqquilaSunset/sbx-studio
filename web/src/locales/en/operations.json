@@ -419,5 +419,12 @@
   "op.volume.remove": "Removing volume {{name}}",
   "step.volume.check": "Checking the volume",
   "step.volume.remove": "Removing the volume",
-  "step.volume.verify": "Verifying removal"
+  "step.volume.verify": "Verifying removal",
+  "op.company.apply": "Applying company profile “{{store}}”",
+  "step.company.profile": "Reading the company profile from the store",
+  "step.company.sbx": "Applying sbx settings",
+  "step.company.app": "Applying application settings",
+  "step.company.certificates": "Adding CA certificates",
+  "step.company.providers": "Adding providers",
+  "step.company.applied": "Recording the applied profile"
 }

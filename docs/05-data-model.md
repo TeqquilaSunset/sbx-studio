@@ -259,11 +259,11 @@ resources:
 | `daemonAutoStart` | Автозапуск демона `sbx` при старте ядра (по умолчанию включён; T-3.6.1) |
 | `serverPasswordStore` | Где хранить пароль сервера агента профилей запуска: `keyring` (хранилище учётных данных ОС, по умолчанию), `memory` (память ядра до перезапуска), `file` (файл профиля); одна настройка на все профили (D-36, T-3.11.14) |
 | `proxyBypass` | Внутренние адреса в обход системного прокси для запросов самого приложения (T-3.14.17, FR-REG-14): точный хост, суффикс `*.domain`/`.domain`, `**.domain`, IP или CIDR, `хост:порт`. Пусто (по умолчанию) — только правила обхода ОС; заполняется из профиля компании (`app.proxyBypass`) или через API настроек |
+| `defaultResources` | Ресурсы песочниц по умолчанию из профиля компании (`app.defaultResources`, T-3.14.16): `{cpus, memory}`, ограничения как у `ImageResources` (5.2.5); через PATCH `/api/v1/settings` не меняется — только применением профиля |
+| `companyProfile` | Запись о применении профиля компании (T-3.14.16, T-3.14.18): `{storeId, title, version, digest, appliedAt, sbx: {proxy, noProxy, telemetry, policyMode}, app: {proxyBypass, defaultResources}, certificates[], providers[]}`; `digest` — digest манифеста артефакта, `null` — профиль не применялся. В `sbx.*`/`app.*` — что именно применено (`null`, если параметр в профиле не задан); хранится для сверки «Доктора» вместо копии самого профиля |
 | `onboarding` | Статусы шагов мастера первого запуска |
 | `simpleInterface` | Упрощённый режим интерфейса (21.12.2026, FR-APP-08; в ядре — `simple_interface`, по умолчанию `false`). С 01.01.2027 развивается как режим сотрудника: предлагается, чтобы отсутствие значения у новой установки означало «включён» (T-3.14.1, FR-APP-11) |
 | `terminal` | Внешний терминал: автоматически или команда — добавляется на этапе 2 вместе с экраном терминала |
-
-Планируемые поля пакета 3.14 (01.01.2027, не реализованы): признаки применённого профиля компании — хранилище, профиль, версия и дата применения — для сверки в «Докторе» (T-3.14.18).
 
 Поля плоские, в camelCase, как и в остальных файлах и ответах API; вложенных групп вроде `server.port` нет. Поля, которых эта версия приложения не знает, не считают файл испорченным.
 
@@ -382,6 +382,8 @@ resources:
 
 Артефакт с настройками компании лежит в том же docker-репозитории, что и выпуски (`11-registries.md`, 11.13), читается при подключении хранилища и применяется одной операцией с предпросмотром (FR-REG-14, T-3.14.15, T-3.14.16). Формат реализован T-3.14.15: модели — `core/sbx_studio/company/models.py`, разбор — `company/profile.py::parse_company_profile`, схема — `schemas/company-profile.json`, образец для администратора — `fixtures/company-profile/company-profile.yaml`.
 
+Хранение артефакта (принято условно до проверки CH-28, T-3.14.16): репозиторий `<namespace>/sbx-studio-company-profile` того же docker-хранилища (namespace — как у выпусков), тег `latest`; обычный OCI-манифест образа (`schemaVersion: 2`, mediaType `application/vnd.oci.image.manifest.v1+json`; допустим и docker v2 manifest). Конфигурация — OCI image config JSON с метками `io.sbx-studio.role: company-profile`, `io.sbx-studio.profile.version` и `io.sbx-studio.profile.title`; один слой с mediaType `application/vnd.sbx-studio.company-profile.v1+yaml` и текстом этого YAML. Чтение — `registry.oci.OciRegistryClient.fetch_company_profile()`; нет тега или репозитория (404) — профиля нет (`found: false`), ошибка входа — `store.unauthorized`, не тот манифест, метка роли, слой, не UTF-8 или невалидный YAML — `company.profile_invalid`; файловое хранилище не поддерживается (`store.kind_unsupported`). API, операция `company.apply` и запись `companyProfile` (5.4) — `10-technical-design.md`, 10.83.
+
 YAML, плоские camelCase-поля, как в остальных файлах. Паролей и значений ключей в профиле нет — только то, что не секрет: неизвестные поля в блоках запрещены (`extra="forbid"`), поэтому `password`, `value`, `token` в `auth`/`auth.secret` отклоняются, а в PEM сертификата — закрытый ключ или PKCS#12. Ошибка разбора, синтаксиса или схемы — `company.profile_invalid` с подробностями по полям в `details`.
 
 | Поле | Назначение |
@@ -393,7 +395,7 @@ YAML, плоские camelCase-поля, как в остальных файла
 | `sbx.policyMode` | Режим глобальной политики: `deny-all`, `balanced` или `allow-all` (`POLICY_MODES`) |
 | `app.proxyBypass[]` | Внутренние адреса в обход прокси для запросов самого приложения — те же правила записей, что у `sbx.noProxy`; применяются к настройке `proxyBypass` (5.4) |
 | `app.defaultResources.cpus`, `.memory` | Ресурсы песочниц по умолчанию; ограничения и проверка как у `ImageResources` — пустой блок `{}` отклоняется |
-| `stores[]` | Подключения хранилищ: `title`, `kind` (`oci`/`file`), `endpoint`, `namespace`, `pathPrefix`, `ca`, `file {type, repository}`, `auth {method, username}` — без пароля. Выполняет роль описания хранилища, откуда прочитан профиль (или дополнительных); автоматическое подключение хранилищ из профиля — T-3.14.16 |
+| `stores[]` | Подключения хранилищ: `title`, `kind` (`oci`/`file`), `endpoint`, `namespace`, `pathPrefix`, `ca`, `file {type, repository}`, `auth {method, username}` — без пароля. Блок информативный: автоматическое подключение хранилищ из профиля не выполняется (T-3.14.16), в изменения предпросмотра и операции `company.apply` не входит |
 | `certificates[]` | Открытые сертификаты удостоверяющих центров: `{name, pem}`, имя — по правилам имён документов библиотеки, PEM без закрытого ключа |
 | `providers[]` | Описания облачных провайдеров без значений ключей (документ 5.2.3 и имя файла `id`, как `PassportProvider` паспорта схемы 2, 5.9.1) — адрес, имя переменной ключа, модели; без значений |
 

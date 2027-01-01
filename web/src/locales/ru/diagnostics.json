@@ -400,5 +400,10 @@
       "not_dir": "По этому пути не папка",
       "not_writable": "В эту папку нельзя писать"
     }
-  }
+  },
+  "health.detail.company_profile_none": "Профиль компании не применялся",
+  "health.detail.company_profile_ok": "Профиль компании «{{title}}» ({{version}}) применён",
+  "health.detail.company_profile_diverged": "Настройки разошлись с профилем компании «{{title}}» ({{version}})",
+  "health.problem.company_profile": "Настройки не совпадают с профилем компании: {{fields}} — примените профиль заново",
+  "health.action.apply_company_profile": "Применить заново"
 }

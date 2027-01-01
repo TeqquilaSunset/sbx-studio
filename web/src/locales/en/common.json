@@ -123,7 +123,7 @@
   "store.path_prefix_invalid": "The store path prefix is invalid: “{{value}}” — it must start with / and contain no .., spaces or control characters",
   "store.repository_invalid": "The file store repository is invalid: “{{value}}” — a non-empty path without .., spaces or control characters",
   "store.not_found": "Store “{{value}}” is not found in the library",
-  "store.kind_unsupported": "Kit publication is supported only for an OCI registry: got a store of kind {{kind}}",
+  "store.kind_unsupported": "The operation is supported only for an OCI registry: got a store of kind {{kind}}",
   "store.secret_invalid": "The registry key is invalid: enter a non-empty value or omit the key for anonymous sign-in",
   "store.credential_failed": "Could not save the store credentials",
   "store.hint.credential_failed": "Check the sbx sign-in (sbx login) and the credential store availability, then repeat the action",
@@ -491,5 +491,7 @@
   "mcp.auth_failed": "Authorization did not complete: {{reason}}.",
   "mcp.auth_remove_failed": "Could not remove the authorization: the command exited with code {{exitCode}}.",
   "mcp.auth_running": "Authorization of MCP server “{{name}}” is already in progress.",
-  "launch.server_not_ready_sandbox": "Agent server in sandbox {{sandbox}} did not respond within 60 seconds"
+  "launch.server_not_ready_sandbox": "Agent server in sandbox {{sandbox}} did not respond within 60 seconds",
+  "company.profile_not_found": "The company profile was not found in the store",
+  "company.policy_mode_conflict": "The global policy mode is already “{{current}}”, while the profile requires “{{target}}”. Changing the mode requires a policy reset with a daemon restart — change it in the “Network” section and repeat the apply."
 }

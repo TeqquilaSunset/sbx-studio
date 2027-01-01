@@ -733,4 +733,6 @@ def test_provider_list_matches_table_6_6() -> None:
         "stores",
         # Уровень журнала демона (T-3.6.4) добавлен в конец перечня.
         "log_level",
+        # Сверка с профилем компании (T-3.14.18) — в конец перечня.
+        "company-profile",
     ]

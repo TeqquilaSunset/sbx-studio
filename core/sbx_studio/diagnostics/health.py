@@ -33,6 +33,11 @@ from typing import Literal, cast
 
 from pydantic import Field, JsonValue
 
+from sbx_studio.company.compare import (
+    applied_has_sbx,
+    divergence_fields,
+    policy_mode_from_report,
+)
 from sbx_studio.diagnostics.certs_check import (
     inspect_certificates,
     names_by_status,
@@ -71,6 +76,7 @@ from sbx_studio.shared.models import CamelModel, UtcDateTime, utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
+from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger("sbx_studio.diagnostics.health")
 
@@ -239,6 +245,9 @@ class HealthDeps:
     demo: bool = False
     sandboxes_busy: Callable[[], bool] | None = None
     stores: Callable[[], list[StoreHealth]] | None = None
+    # Настройки приложения: запись о применённом профиле компании и значения
+    # приложения для сверки (T-3.14.18); без них — профиль не применялся.
+    settings: SettingsStore | None = None
 
 
 type CheckProvider = Callable[[_Compute], HealthCheck | Awaitable[HealthCheck]]
@@ -876,6 +885,83 @@ def check_sandbox_certificates(ctx: _Compute) -> HealthCheck:
     )
 
 
+def check_company_profile(ctx: _Compute) -> HealthCheck:
+    """Сверка настроек `sbx` и приложения с применённым профилем компании (T-3.14.18).
+
+    Записи о применении нет — норма («профиль компании не применялся»).
+    Запись есть — текущие значения `sbx` читаются тем же списком настроек,
+    что у строк `telemetry`/`proxy`, режим политики — из отчёта `sbx diagnose`;
+    настройки приложения (`proxyBypass`, `defaultResources`) — из `settings.json`;
+    сертификаты и провайдеры — по файлам библиотеки. Расхождение —
+    предупреждение с действием «Применить заново» (параметр `storeId` —
+    хранилище, из которого применён профиль).
+    """
+    store = ctx.deps.settings
+    if store is None:
+        return _check(status="ok", detail=Localized(code="health.detail.company_profile_none"))
+    current = store.data
+    applied = current.company_profile
+    if applied is None:
+        return _check(status="ok", detail=Localized(code="health.detail.company_profile_none"))
+
+    entries: dict[str, object] = {}
+    policy_mode: str | None = None
+    if applied_has_sbx(applied):
+        if ctx.deps.client is None:
+            return _no_sbx()
+        raw = ctx.settings()
+        if not isinstance(raw, dict):
+            return _failed("unavailable")
+        entries = cast(dict[str, object], raw)
+        report = ctx.diagnose()
+        if applied.sbx.policy_mode is not None and report is None:
+            return _failed("unavailable")
+        policy_mode = policy_mode_from_report(report)
+
+    def certificate_present(name: str) -> bool:
+        try:
+            return ctx.deps.library.current().certificate_path(name).is_file()
+        except CodeError:
+            return False
+
+    def provider_present(provider_id: str) -> bool:
+        try:
+            ctx.deps.library.current().read_document("provider", provider_id, check_changes=False)
+        except CodeError as error:
+            return error.body.code != "file.not_found"
+        except OSError:
+            return False
+        return True
+
+    fields = divergence_fields(
+        applied,
+        current,
+        entries,
+        policy_mode,
+        certificate_present=certificate_present,
+        provider_present=provider_present,
+    )
+    if not fields:
+        return _check(
+            status="ok",
+            detail=Localized(
+                code="health.detail.company_profile_ok",
+                params={"title": applied.title, "version": applied.version},
+            ),
+        )
+    params: Params = {"title": applied.title, "version": applied.version}
+    params["fields"] = ", ".join(fields)
+    return _check(
+        status="warn",
+        detail=Localized(
+            code="health.detail.company_profile_diverged",
+            params={"title": applied.title, "version": applied.version},
+        ),
+        problem=Localized(code="health.problem.company_profile", params=params),
+        action=_action("health.action.apply_company_profile", storeId=applied.store_id),
+    )
+
+
 def check_stores(ctx: _Compute) -> HealthCheck:
     source = ctx.deps.stores
     if source is None:
@@ -972,6 +1058,8 @@ def build_providers() -> list[tuple[str, CheckProvider]]:
         # Уровень журнала демона (T-3.6.4) — в конце, чтобы правки таблицы 6.6
         # не двигали прежние строки.
         ("log_level", check_log_level),
+        # Сверка с применённым профилем компании (T-3.14.18) — в конце, как log_level.
+        ("company-profile", check_company_profile),
     ]
 
 
