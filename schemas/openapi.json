@@ -8334,6 +8334,36 @@
         "title": "ArchiveRequest",
         "description": "Куда сохранить и что включить; ``destination`` — существующая папка."
       },
+      "AuthSecret": {
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Env"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AuthSecret",
+        "description": "Ссылка на ключ провайдера: домен и имя переменной; значение не хранится (5.2.3)."
+      },
       "BrowseEntry": {
         "properties": {
           "name": {
@@ -10845,6 +10875,37 @@
         "title": "ImageRenameBody",
         "description": "Тело POST /images/{id}/rename: новое имя образа."
       },
+      "ImageResources": {
+        "properties": {
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImageResources",
+        "description": "Рекомендуемые автором ресурсы песочницы (5.2.5).\n\nПоля и ограничения те же, что у `sandbox.resources` профиля (5.3):\n`cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы\nничего, поэтому оба пустых поля — ошибка проверки."
+      },
       "ImageState": {
         "properties": {
           "id": {
@@ -12258,6 +12319,36 @@
           "none"
         ]
       },
+      "OpencodeAgentOptions": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "npm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OpencodeAgentOptions",
+        "description": "Параметры провайдера для агента OpenCode (5.2.3)."
+      },
       "Operation": {
         "properties": {
           "id": {
@@ -12475,6 +12566,105 @@
           "$ref": "#/components/schemas/JsonValue"
         },
         "type": "object"
+      },
+      "PassportCertificate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pem": {
+            "type": "string",
+            "title": "Pem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "pem"
+        ],
+        "title": "PassportCertificate",
+        "description": "Открытый сертификат удостоверяющего центра в паспорте схемы 2 (5.9.1)."
+      },
+      "PassportProvider": {
+        "properties": {
+          "schema": {
+            "$ref": "#/components/schemas/SchemaVersion",
+            "default": 1
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Endpoint"
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local",
+            "default": false
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ProviderAuth"
+          },
+          "network": {
+            "$ref": "#/components/schemas/ProviderNetwork"
+          },
+          "certificates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Certificates"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "defaultModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaultmodel"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProviderAgent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "endpoint",
+          "id"
+        ],
+        "title": "PassportProvider",
+        "description": "Описание провайдера в паспорте схемы 2: документ 5.2.3 и имя файла `id`."
       },
       "PasswordInfo": {
         "properties": {
@@ -13870,6 +14060,104 @@
         "title": "Progress",
         "description": "Числа прогресса; `rate` — единиц в секунду."
       },
+      "ProviderAgent": {
+        "properties": {
+          "opencode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpencodeAgentOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProviderAgent",
+        "description": "Блок `agent` провайдера; пока известен только OpenCode (5.2.3)."
+      },
+      "ProviderAuth": {
+        "properties": {
+          "secret": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthSecret"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "header": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProviderAuth",
+        "description": "Блок `auth` провайдера (5.2.3)."
+      },
+      "ProviderModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ProviderModel",
+        "description": "Модель провайдера (5.2.3)."
+      },
       "ProviderModelView": {
         "properties": {
           "id": {
@@ -13971,6 +14259,29 @@
         ],
         "title": "ProviderModelsFetched",
         "description": "Список моделей с сервера провайдера: предложенные и уже записанные у провайдера.\n\nЗагруженный список только предлагается к выбору: существующие записи\nпровайдера не затираются — ``existing`` перечисляет совпавшие идентификаторы."
+      },
+      "ProviderNetwork": {
+        "properties": {
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "hostServices": {
+            "items": {
+              "type": "string",
+              "pattern": "^localhost:([1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])$"
+            },
+            "type": "array",
+            "title": "Hostservices"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProviderNetwork",
+        "description": "Сеть, нужная провайдеру: группы и службы на хосте (5.2.3)."
       },
       "ProviderPutRequest": {
         "properties": {
@@ -14512,6 +14823,30 @@
               }
             ],
             "title": "Sha256"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/PassportProvider"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "certificatePems": {
+            "items": {
+              "$ref": "#/components/schemas/PassportCertificate"
+            },
+            "type": "array",
+            "title": "Certificatepems"
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageResources"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -16095,6 +16430,10 @@
         ],
         "title": "SbxenvExport",
         "description": "Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений."
+      },
+      "SchemaVersion": {
+        "type": "integer",
+        "const": 1
       },
       "SecretImportBody": {
         "properties": {

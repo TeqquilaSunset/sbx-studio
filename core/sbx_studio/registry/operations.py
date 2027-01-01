@@ -70,6 +70,7 @@ from sbx_studio.distribution.operations import (
     verify_template_loaded,
 )
 from sbx_studio.distribution.passport import (
+    PASSPORT_SCHEMA,
     ReplaceFailed,
     checksum_path_for,
     passport_path_for,
@@ -1723,8 +1724,9 @@ def _tar_passport_for(
     tar_name: str,
 ) -> TarPassport:
     """Локальный паспорт тара раздачи по паспорту выпуска (5.9.1)."""
+    # Схема паспорта тара своя (5.9.1): описывает тар и не растёт вместе с паспортом выпуска.
     return TarPassport(
-        schema=passport.schema,
+        schema=PASSPORT_SCHEMA,
         image=passport.image,
         version=passport.version,
         title=passport.title,

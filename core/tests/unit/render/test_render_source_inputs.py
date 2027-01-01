@@ -87,6 +87,7 @@ def test_hash_model_ignores_empty_volumes() -> None:
     )
     payload = image.model_dump(mode="json", by_alias=True)
     payload.pop("volumes")
+    payload.pop("resources")
     expected = hashlib.sha256(
         json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
             "utf-8"
@@ -110,3 +111,19 @@ def test_hash_model_includes_non_empty_volumes() -> None:
     )
 
     assert hash_model(with_volume) != hash_model(without)
+
+
+def test_hash_model_ignores_unset_resources_and_includes_set_resources() -> None:
+    """Незаданные ресурсы хеш не меняют, заданные — меняют (5.2.5, FR-IMG-17)."""
+    data: dict[str, Any] = {
+        "schema": 1,
+        "title": "Ресурсы",
+        "version": "0.1.0",
+        "agent": {"kind": "opencode"},
+    }
+    without = Image.model_validate(data)
+    with_empty_field = Image.model_validate({**data, "resources": None})
+    with_resources = Image.model_validate({**data, "resources": {"cpus": 2, "memory": "4g"}})
+
+    assert hash_model(without) == hash_model(with_empty_field)
+    assert hash_model(with_resources) != hash_model(without)

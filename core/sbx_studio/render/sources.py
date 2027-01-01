@@ -29,10 +29,14 @@ class SourceInputs(CamelModel):
 def hash_model(model: Any) -> str:
     """Хеш разобранной модели: канонический JSON без пробелов, ключи отсортированы."""
     payload = model.model_dump(mode="json", by_alias=True)
-    # Пустой список томов не меняет состав образа: у образов без томов хеш
-    # прежний, иначе после обновления все образы показались бы изменёнными.
-    if isinstance(payload, dict) and payload.get("volumes") == []:
-        payload = {key: value for key, value in payload.items() if key != "volumes"}
+    # Пустой список томов и незаданные ресурсы не меняют состав образа: у образов
+    # без них хеш прежний, иначе после обновления все образы показались бы
+    # изменёнными (5.2.5, FR-IMG-17).
+    if isinstance(payload, dict):
+        if payload.get("volumes") == []:
+            payload = {key: value for key, value in payload.items() if key != "volumes"}
+        if payload.get("resources") is None:
+            payload = {key: value for key, value in payload.items() if key != "resources"}
     text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

@@ -898,8 +898,10 @@ async def test_publish_oci_prepares_tar_passport_uploads_verifies_and_records(
     )
     local_passport = root / ".studio" / "dist" / "opencode-0.1.0.txt"
     assert local_passport.is_file()
+    assert json.loads(local_passport.read_text(encoding="utf-8"))["schema"] == 1
     assert not list((root / ".studio" / "dist").glob("*.tmp.*"))
     passport = cast(ReleasePassport, published["passport"])
+    assert passport.schema == 2
     assert passport.image == "opencode"
     assert passport.version == "0.1.0"
     assert passport.title == "OpenCode"
