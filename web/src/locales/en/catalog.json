@@ -1,0 +1,111 @@
+{
+  "title": "Ready images",
+  "subtitle": "Images from all connected stores: search, sort, launch and download to this machine.",
+  "loading": "Reading store catalogs…",
+  "storesFailed": "Could not read the stores list",
+  "storeCatalogFailed": "Could not read the catalog of store “{{store}}”",
+  "empty": "No stores yet",
+  "emptyHint": "Connect a store — an OCI registry or a file store — to see ready images and launch them.",
+  "connectStore": "Connect store",
+  "catalogEmpty": "No images in the catalog yet",
+  "catalogEmptyHint": "The connected stores have no releases. Add images to a store or connect another one.",
+  "refresh": "Refresh",
+  "refreshAria": "Refresh store catalogs, alerts and sandboxes",
+  "searchLabel": "Search the catalog",
+  "searchPlaceholder": "Image, title, version or store",
+  "filterEmpty": "Nothing found",
+  "filterEmptyHint": "Try changing the search query.",
+  "clearSearch": "Clear search",
+  "tableLabel": "Ready images catalog",
+  "sort": {
+    "label": "Sort",
+    "name": "By name",
+    "date": "By date",
+    "size": "By size",
+    "direction": "Sort direction",
+    "asc": "Ascending",
+    "desc": "Descending"
+  },
+  "columns": {
+    "image": "Image",
+    "version": "Version",
+    "store": "Store",
+    "size": "Size",
+    "date": "Date",
+    "state": "State",
+    "actions": "Actions"
+  },
+  "state": {
+    "running": "Running",
+    "newer": "Newer version available",
+    "loaded": "Downloaded",
+    "notLoaded": "Not downloaded"
+  },
+  "launch": "Launch",
+  "launchAria": "Launch image {{image}} {{version}} from store “{{store}}”",
+  "launchFailed": "Could not launch the image",
+  "launchDone": "Image {{image}} {{version}} launched",
+  "launchDoneHint": "The sandbox is running. Progress and log are in operations.",
+  "launchOpenSandboxes": "Open sandboxes",
+  "menu": {
+    "label": "Actions for image {{image}} {{version}}",
+    "download": "Download to machine",
+    "downloadDisabled": "The image is already downloaded to this machine",
+    "use": "Run from store",
+    "useDisabled": "The image is already downloaded to this machine",
+    "useUnsupported": "Run without download is supported only for an OCI registry",
+    "settings": "Launch settings",
+    "remove": "Remove from machine",
+    "removeDisabled": "There is no local template of this image — nothing to remove",
+    "busy": "Wait for the current operation to finish"
+  },
+  "download": {
+    "title": "Download image {{image}} {{version}} to this machine?",
+    "description": "The image will be downloaded from store “{{store}}” and loaded as a template on this machine.",
+    "confirm": "Download",
+    "starting": "Starting the download…",
+    "failed": "Could not start the download",
+    "done": "Image {{image}} {{version}} downloaded to this machine",
+    "doneHint": "The local template is ready to launch."
+  },
+  "use": {
+    "title": "Run image {{image}} {{version}} from the store?",
+    "description": "An image record will be created in the library from the release passport of store “{{store}}”. The tarball is not downloaded: sbx will pull the template on first launch.",
+    "confirm": "Run from store",
+    "starting": "Creating the image…",
+    "failed": "Could not create the image from the store",
+    "doneTitle": "Image {{image}}:{{version}} created from the release",
+    "doneUpdated": "Image {{image}}:{{version}} updated from the release",
+    "doneHint": "The tarball was not downloaded: sbx will pull the template on first launch."
+  },
+  "remove": {
+    "title": "Remove image {{image}} {{version}} from this machine?",
+    "description": "The local image template will be removed from the sbx store. Files in the store and launch profiles are not touched.",
+    "consequence": "local template {{reference}}",
+    "keepsStore": "Files and releases in store “{{store}}”",
+    "keepsProfiles": "Launch profiles and their settings",
+    "referenced": "Launch profiles refer to the local template: {{profiles}}. The profiles are not deleted.",
+    "starting": "Removing the template…",
+    "failed": "Could not remove the image from the machine",
+    "done": "Image {{image}} {{version}} removed from this machine",
+    "doneHint": "Files in the store and launch profiles are not touched.",
+    "confirm": "Remove from machine"
+  },
+  "trust": {
+    "title": "Trust store “{{store}}”?",
+    "description": "An image is a ready-made file system that an agent runs. Launch and download images only from trusted stores. This confirmation is asked once per session.",
+    "release": "Image: {{image}} {{version}}",
+    "source": "Source: {{reference}}",
+    "confirm": "Trust and continue"
+  },
+  "operation": {
+    "launch": "Launching image {{image}} {{version}}",
+    "download": "Downloading image {{image}} {{version}}",
+    "remove": "Removing image {{image}} {{version}} from this machine",
+    "failed": "Operation failed",
+    "interrupted": "Operation interrupted",
+    "stepsLabel": "Operation steps",
+    "openLog": "Open operation log",
+    "close": "Close"
+  }
+}

@@ -11,6 +11,7 @@ import type { Client } from 'openapi-fetch'
 import { ApiError } from '../errors'
 import type {
   CatalogItem,
+  CatalogLaunchBody,
   DocumentEnvelope,
   Operation,
   PublicationView,
@@ -39,6 +40,7 @@ import type { paths } from '../schema'
 
 export type {
   CatalogItem,
+  CatalogLaunchBody,
   DocumentEnvelope,
   Operation,
   PublicationView,
@@ -89,6 +91,8 @@ export interface StoresApi {
   fetchFromStore(storeId: string, body: StoreFetchBody): Promise<Operation>
   /** Создать образ по выпуску без загрузки тара (POST /stores/{id}/use, T-3.13.89) */
   useRelease(storeId: string, body: StoreUseBody): Promise<StoreUseResult>
+  /** Запустить выпуск из каталога одной операцией (POST /catalog/launch, FR-REG-15) */
+  launchCatalogRelease(body: CatalogLaunchBody): Promise<Operation>
   /** Опубликовать выпуск операцией `store.publish` (FR-REG-06) */
   publishToStore(storeId: string, body: StorePublishBody): Promise<Operation>
   /** Предпросмотр паспорта публикации (GET /stores/{id}/publish-preview) */
@@ -222,6 +226,15 @@ export function createHttpStoresApi({
         post('/api/v1/stores/{store_id}/use', {
           ...REQUEST_INIT,
           params: { path: { store_id: storeId } },
+          body,
+        }),
+      )
+    },
+
+    launchCatalogRelease(body) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/catalog/launch', {
+          ...REQUEST_INIT,
           body,
         }),
       )
@@ -957,6 +970,31 @@ function fetchSpec(
   }
 }
 
+function catalogLaunchSpec(
+  store: StoreSummary,
+  image: string,
+  version: string,
+): MockOperationSpec {
+  const steps: MockOperationStepSpec[] = [
+    'image',
+    'profile',
+    'key',
+    'launch',
+    'open',
+  ].map((id) => ({ id, title: `step.catalog.launch.${id}` }))
+  return {
+    type: 'catalog.launch',
+    title: {
+      code: 'op.catalog.launch',
+      params: { store: store.title, image, version },
+    },
+    object: `${image}:${version}`,
+    queueClass: `store:${store.id}`,
+    steps,
+    cancellable: true,
+  }
+}
+
 function publishSpec(
   store: StoreSummary,
   image: string,
@@ -1274,6 +1312,19 @@ export function createMockStoresApi(
         created,
         updated: !created,
       }
+    },
+
+    async launchCatalogRelease(body) {
+      const record = find(body.storeId)
+      if (!record) throw storeNotFoundError(body.storeId)
+      if (!interactive) throw storeDemoError('catalog.launch')
+      const item = catalogOf(body.storeId).find(
+        (entry) => entry.image === body.image && entry.version === body.version,
+      )
+      if (!item) throw storeReleaseNotFoundError(body.image, body.version)
+      return runOperation(
+        catalogLaunchSpec(record.summary, body.image, body.version),
+      )
     },
 
     async publishToStore(storeId, body) {

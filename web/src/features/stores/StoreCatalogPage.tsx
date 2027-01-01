@@ -22,11 +22,14 @@ import type {
   ErrorBody,
   Operation,
   StoreCatalogProgressData,
-  StoreReleasePassport,
   StoreSummary,
   StoreUseResult,
 } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
+import {
+  ImportReleaseDialog,
+  UseReleaseDialog,
+} from '@/features/catalog/ReleaseDialogs'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
@@ -40,7 +43,6 @@ import {
 } from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
-import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { Input } from '@/shared/ui/input'
 import { Notification } from '@/shared/ui/notification'
@@ -59,50 +61,12 @@ import { storesErrorBody, unknownStoreOperationError } from './error-body'
 import { StoreOperationProgress } from './StoreOperationProgress'
 import {
   storeKeys,
-  useReleasePassport,
   useStoreCatalog,
   useStoreOperation,
   useStores,
 } from './use-stores'
 
 const ISSUE_NAMESPACES = ['stores', 'network', 'images', 'common']
-
-function agentText(passport: StoreReleasePassport['passport']): string {
-  const kind = passport.agentKind || '—'
-  return passport.agentRelease ? `${kind} ${passport.agentRelease}` : kind
-}
-
-function listText(values: readonly string[], none: string): string {
-  return values.length > 0 ? values.join(', ') : none
-}
-
-function PassportFields({
-  passport,
-  t,
-}: {
-  passport: StoreReleasePassport['passport']
-  t: TFunction<'stores'>
-}) {
-  const none = t('publishDialog.none')
-  return (
-    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-      <dt className="sbx-muted">{t('catalog.passport.fields.agent')}</dt>
-      <dd className="m-0">{agentText(passport)}</dd>
-      <dt className="sbx-muted">{t('catalog.passport.fields.serverPort')}</dt>
-      <dd className="sbx-mono m-0">
-        {passport.serverPort !== null ? String(passport.serverPort) : '—'}
-      </dd>
-      <dt className="sbx-muted">{t('catalog.passport.fields.networkAllow')}</dt>
-      <dd className="sbx-mono m-0 break-words">
-        {listText(passport.networkAllow, none)}
-      </dd>
-      <dt className="sbx-muted">{t('catalog.passport.fields.env')}</dt>
-      <dd className="sbx-mono m-0 break-words">
-        {listText(passport.env, none)}
-      </dd>
-    </dl>
-  )
-}
 
 function formatDateSafe(iso: string | null, lang: string): string {
   if (iso === null) return '—'
@@ -163,14 +127,6 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
     catalog.isPending && progress !== null && progress.store === storeId
       ? progress
       : null
-
-  const passportTarget = confirmItem ?? useTarget
-  const passport = useReleasePassport(
-    storeId,
-    passportTarget?.image ?? '',
-    passportTarget?.version ?? '',
-    passportTarget !== null,
-  )
 
   const tracked = useStoreOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
@@ -255,61 +211,6 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
     if (useSubmitting) return
     setUseTarget(null)
     setUseError(null)
-  }
-
-  const renderPassport = () => {
-    if (passportTarget === null) return null
-    if (passport.isPending) {
-      return (
-        <div className="flex flex-col gap-2" role="status">
-          <p className="sbx-muted m-0 text-sm">
-            {t('catalog.passport.loading')}
-          </p>
-          <Skeleton width="55%" />
-          <Skeleton width="80%" />
-        </div>
-      )
-    }
-    if (passport.isError) {
-      if (
-        passport.error instanceof ApiError &&
-        passport.error.body.code === 'store.passport_unavailable'
-      ) {
-        return (
-          <p role="note" className="sbx-muted m-0 text-sm">
-            {t('catalog.passport.unavailable')}
-          </p>
-        )
-      }
-      return (
-        <div className="flex flex-col items-start gap-2">
-          <ApiErrorCard
-            title={t('catalog.passport.failed')}
-            error={storesErrorBody(passport.error)}
-            namespaces={ISSUE_NAMESPACES}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void passport.refetch()}
-          >
-            {t('common:actions.retry')}
-          </Button>
-        </div>
-      )
-    }
-    if (!passport.data) return null
-    return (
-      <section
-        aria-label={t('catalog.passport.title')}
-        className="flex flex-col gap-2 rounded-xs border border-border p-3"
-      >
-        <h3 className="m-0 text-md font-medium">
-          {t('catalog.passport.title')}
-        </h3>
-        <PassportFields passport={passport.data.passport} t={t} />
-      </section>
-    )
   }
 
   const backButton = (
@@ -793,12 +694,15 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
 
       {renderContent()}
 
-      <ConfirmDialog
+      <ImportReleaseDialog
         open={confirmItem !== null}
         onClose={closeConfirm}
         onConfirm={() => {
           if (confirmItem !== null) void startImport(confirmItem)
         }}
+        item={confirmItem}
+        storeId={storeId}
+        storeTitle={title}
         title={
           confirmItem
             ? t('catalog.importTitle', {
@@ -809,76 +713,26 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
         }
         description={t('catalog.importDescription', { store: title })}
         confirmLabel={t('catalog.importConfirm')}
-      >
-        {confirmItem ? (
-          <div className="flex flex-col gap-4">
-            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="sbx-muted">{t('catalog.importImage')}</dt>
-              <dd className="sbx-mono m-0">
-                {confirmItem.image}:{confirmItem.version}
-              </dd>
-              {confirmItem.size !== null ? (
-                <>
-                  <dt className="sbx-muted">{t('catalog.importSize')}</dt>
-                  <dd className="m-0">
-                    {formatSize(confirmItem.size, { lang })}
-                  </dd>
-                </>
-              ) : null}
-              <dt className="sbx-muted">{t('catalog.importStore')}</dt>
-              <dd className="m-0">
-                {passport.data?.storeTitle ?? title}
-                {passport.data && passport.data.store !== storeId ? (
-                  <span className="sbx-mono sbx-muted">
-                    {' '}
-                    ({passport.data.store})
-                  </span>
-                ) : null}
-              </dd>
-              {confirmItem.digest !== null || passport.data?.digest ? (
-                <>
-                  <dt className="sbx-muted">{t('catalog.importDigest')}</dt>
-                  <dd className="m-0 min-w-0">
-                    <CopyableRow
-                      value={passport.data?.digest ?? confirmItem.digest ?? ''}
-                      displayValue={shortDigest(
-                        passport.data?.digest ?? confirmItem.digest ?? '',
-                      )}
-                    />
-                  </dd>
-                </>
-              ) : null}
-              <dt className="sbx-muted">{t('catalog.importSource')}</dt>
-              <dd className="sbx-mono m-0 break-all">
-                {passport.data?.reference ?? confirmItem.reference}
-              </dd>
-            </dl>
-            {renderPassport()}
-            <p role="note" className="m-0 text-md text-warning">
-              {t('catalog.importWarning')}
-            </p>
-            {submitError ? (
-              <ApiErrorCard
-                title={t('catalog.importFailed')}
-                error={submitError}
-                namespaces={ISSUE_NAMESPACES}
-              />
-            ) : null}
-            {submitting ? (
-              <p role="status" className="sbx-muted m-0 text-md">
-                {t('catalog.importStarting')}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </ConfirmDialog>
+        errorTitle={t('catalog.importFailed')}
+        startingLabel={t('catalog.importStarting')}
+        submitting={submitting}
+        error={submitError}
+        warning={
+          <p role="note" className="m-0 text-md text-warning">
+            {t('catalog.importWarning')}
+          </p>
+        }
+      />
 
-      <ConfirmDialog
+      <UseReleaseDialog
         open={useTarget !== null}
         onClose={closeUseConfirm}
         onConfirm={() => {
           if (useTarget !== null) void startUse(useTarget)
         }}
+        item={useTarget}
+        storeId={storeId}
+        storeTitle={title}
         title={
           useTarget
             ? t('catalog.useTitle', {
@@ -889,58 +743,11 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
         }
         description={t('catalog.useDescription', { store: title })}
         confirmLabel={t('catalog.useConfirm')}
-      >
-        {useTarget ? (
-          <div className="flex flex-col gap-4">
-            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="sbx-muted">{t('catalog.importImage')}</dt>
-              <dd className="sbx-mono m-0">
-                {useTarget.image}:{useTarget.version}
-              </dd>
-              {useTarget.size !== null ? (
-                <>
-                  <dt className="sbx-muted">{t('catalog.importSize')}</dt>
-                  <dd className="m-0">
-                    {formatSize(useTarget.size, { lang })}
-                  </dd>
-                </>
-              ) : null}
-              {useTarget.digest !== null || passport.data?.digest ? (
-                <>
-                  <dt className="sbx-muted">{t('catalog.importDigest')}</dt>
-                  <dd className="m-0 min-w-0">
-                    <CopyableRow
-                      value={passport.data?.digest ?? useTarget.digest ?? ''}
-                      displayValue={shortDigest(
-                        passport.data?.digest ?? useTarget.digest ?? '',
-                      )}
-                    />
-                  </dd>
-                </>
-              ) : null}
-              <dt className="sbx-muted">{t('catalog.importStore')}</dt>
-              <dd className="m-0">{passport.data?.storeTitle ?? title}</dd>
-              <dt className="sbx-muted">{t('catalog.importSource')}</dt>
-              <dd className="sbx-mono m-0 break-all">
-                {passport.data?.reference ?? useTarget.reference}
-              </dd>
-            </dl>
-            {renderPassport()}
-            {useError ? (
-              <ApiErrorCard
-                title={t('catalog.useFailed')}
-                error={useError}
-                namespaces={ISSUE_NAMESPACES}
-              />
-            ) : null}
-            {useSubmitting ? (
-              <p role="status" className="sbx-muted m-0 text-md">
-                {t('catalog.useStarting')}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </ConfirmDialog>
+        errorTitle={t('catalog.useFailed')}
+        startingLabel={t('catalog.useStarting')}
+        submitting={useSubmitting}
+        error={useError}
+      />
     </section>
   )
 }

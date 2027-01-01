@@ -519,6 +519,51 @@ describe('createMockStoresApi', () => {
         error.body.code === 'system.demo',
     )
   })
+
+  it('запуск из каталога: одна операция catalog.launch, в демо — system.demo', async () => {
+    const stores = createMockStoresApi({ interactive: true })
+    const launched = await stores.launchCatalogRelease({
+      storeId: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(launched.type).toBe('catalog.launch')
+    expect(launched.object).toBe('dotnet10:0.9.0')
+    expect(launched.steps?.map((step) => step.id)).toEqual([
+      'image',
+      'profile',
+      'key',
+      'launch',
+      'open',
+    ])
+
+    await expect(
+      stores.launchCatalogRelease({
+        storeId: 'corp-nexus',
+        image: 'dotnet10',
+        version: '9.9.9',
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'store.release_not_found',
+    )
+
+    const demo = createMockStoresApi()
+    await expect(
+      demo.launchCatalogRelease({
+        storeId: 'corp-nexus',
+        image: 'dotnet10',
+        version: '0.9.0',
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'system.demo',
+    )
+  })
 })
 
 interface CallResult {
@@ -775,5 +820,27 @@ describe('createHttpStoresApi', () => {
     for (const call of calls) {
       expect(call.init?.credentials).toBe('same-origin')
     }
+  })
+
+  it('запуск из каталога — POST /catalog/launch с телом выпуска', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const stores = createHttpStoresApi({ client, unwrap })
+
+    const launched = await stores.launchCatalogRelease({
+      storeId: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+
+    expect(launched.id).toBe('op_1')
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/catalog/launch',
+    ])
+    expect(calls[0]?.init?.body).toEqual({
+      storeId: 'corp-nexus',
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(calls[0]?.init?.credentials).toBe('same-origin')
   })
 })

@@ -5,6 +5,7 @@
 import { i18n } from './i18n'
 
 import enBuild from '@/locales/en/build.json'
+import enCatalog from '@/locales/en/catalog.json'
 import enCertificates from '@/locales/en/certificates.json'
 import enDiagnostics from '@/locales/en/diagnostics.json'
 import enDistribution from '@/locales/en/distribution.json'
@@ -20,6 +21,7 @@ import enSkills from '@/locales/en/skills.json'
 import enStores from '@/locales/en/stores.json'
 import enVolumes from '@/locales/en/volumes.json'
 import ruBuild from '@/locales/ru/build.json'
+import ruCatalog from '@/locales/ru/catalog.json'
 import ruCertificates from '@/locales/ru/certificates.json'
 import ruDiagnostics from '@/locales/ru/diagnostics.json'
 import ruDistribution from '@/locales/ru/distribution.json'
@@ -36,6 +38,7 @@ import ruStores from '@/locales/ru/stores.json'
 import ruVolumes from '@/locales/ru/volumes.json'
 
 void i18n.addResourceBundle('ru', 'build', ruBuild, true, true)
+void i18n.addResourceBundle('ru', 'catalog', ruCatalog, true, true)
 void i18n.addResourceBundle('ru', 'shell', ruShell, true, true)
 void i18n.addResourceBundle('ru', 'operations', ruOperations, true, true)
 void i18n.addResourceBundle('ru', 'diagnostics', ruDiagnostics, true, true)
@@ -51,6 +54,7 @@ void i18n.addResourceBundle('ru', 'mcp', ruMcp, true, true)
 void i18n.addResourceBundle('ru', 'stores', ruStores, true, true)
 void i18n.addResourceBundle('ru', 'volumes', ruVolumes, true, true)
 void i18n.addResourceBundle('en', 'build', enBuild, true, true)
+void i18n.addResourceBundle('en', 'catalog', enCatalog, true, true)
 void i18n.addResourceBundle('en', 'shell', enShell, true, true)
 void i18n.addResourceBundle('en', 'operations', enOperations, true, true)
 void i18n.addResourceBundle('en', 'diagnostics', enDiagnostics, true, true)

@@ -859,6 +859,13 @@ export interface StoreUseBody {
   replace?: boolean
 }
 
+/** Тело POST /catalog/launch: запуск выпуска из каталога одной операцией (FR-REG-15) */
+export interface CatalogLaunchBody {
+  storeId: string
+  image: string
+  version: string
+}
+
 /** Итог создания или обновления образа библиотеки по выпуску реестра */
 export interface StoreUseResult {
   store: string
