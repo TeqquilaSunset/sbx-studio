@@ -17145,6 +17145,13 @@
             "type": "array",
             "title": "Hiddenhosts"
           },
+          "proxyBypass": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Proxybypass"
+          },
           "advancedMode": {
             "type": "boolean",
             "title": "Advancedmode",
@@ -17337,6 +17344,20 @@
               }
             ],
             "title": "Hiddenhosts"
+          },
+          "proxyBypass": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxybypass"
           },
           "advancedMode": {
             "anyOf": [

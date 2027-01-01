@@ -86,6 +86,11 @@ class Settings(CamelModel):
     approval_system_notifications: bool = False
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
+    # Внутренние адреса в обход системного прокси для запросов самого
+    # приложения (T-3.14.17, 5.4): точный хост, суффикс `*.domain`/`.domain`,
+    # IP или CIDR. Пусто — только правила обхода ОС; список заполняет профиль
+    # компании (`app.proxyBypass`) или настройки через API.
+    proxy_bypass: list[str] = Field(default_factory=list)
     advanced_mode: bool = False
     # Упрощённый режим интерфейса (FR-APP-08, T-3.11.4): скрыть разделы сборки
     # образов и настройки окружения. Выключен — полный интерфейс; решение о

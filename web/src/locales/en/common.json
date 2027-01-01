@@ -148,6 +148,7 @@
   "store.passport_unavailable": "The release passport is unavailable without downloading the tarball ({{store}}, {{image}}:{{version}})",
   "store.template_load_failed": "Could not load the template of release {{image}}:{{version}} into sbx",
   "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary",
+  "company.profile_invalid": "The company profile cannot be parsed — check the YAML against schemas/company-profile.json",
   "group.name_invalid": "Group name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
   "provider.name_invalid": "Provider name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
   "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",

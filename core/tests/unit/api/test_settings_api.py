@@ -45,6 +45,7 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["shell"] == {"autostart": False, "closeToTray": True}
     assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
+    assert body["proxyBypass"] == []
     assert body["simpleInterface"] is False
     assert body["demo"] is False
     assert body["approvalSystemNotifications"] is False
@@ -120,6 +121,42 @@ def test_patch_is_persisted_to_file(
     assert raw["serverPort"] == 8123
     # Повторное чтение магазина видит то же значение: запись атомарна и завершена.
     assert SettingsStore(state.settings.path).data.server_port == 8123
+
+
+def test_patch_proxy_bypass_persisted(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Обход прокси для запросов приложения (T-3.14.17): хранится в settings.json и отдаётся API."""
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    response = client.patch(
+        "/api/v1/settings",
+        json={"proxyBypass": ["nexus.corp.example", "*.corp.example", "10.0.0.0/8"]},
+        headers=PATCH_HEADERS,
+    )
+    assert response.status_code == 200
+    assert response.json()["proxyBypass"] == [
+        "nexus.corp.example",
+        "*.corp.example",
+        "10.0.0.0/8",
+    ]
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["proxyBypass"] == ["nexus.corp.example", "*.corp.example", "10.0.0.0/8"]
+    assert SettingsStore(state.settings.path).data.proxy_bypass == [
+        "nexus.corp.example",
+        "*.corp.example",
+        "10.0.0.0/8",
+    ]
+    # Чтение отдаёт то же поле; остальные настройки не тронуты.
+    assert client.get("/api/v1/settings").json()["proxyBypass"] == [
+        "nexus.corp.example",
+        "*.corp.example",
+        "10.0.0.0/8",
+    ]
+    assert client.get("/api/v1/settings").json()["theme"] == "system"
 
 
 def test_patch_approval_system_notifications_persisted(

@@ -143,6 +143,8 @@ function seedSettings(): Settings {
     shell: { autostart: false, closeToTray: true },
     logging: { level: 'info', retentionDays: 14, maxOperations: 200 },
     hiddenHosts: [],
+    // Внутренние адреса в обход прокси для запросов приложения (T-3.14.17)
+    proxyBypass: [],
     advancedMode: false,
     // Упрощённый режим интерфейса (T-3.11.4): как в ядре, по умолчанию выключен
     simpleInterface: false,
