@@ -47,6 +47,7 @@ const EXPECTED: Record<string, HealthActionTarget> = {
     to: '/environment/certificates',
   },
   'health.action.open_stores': { kind: 'navigate', to: '/distribution/stores' },
+  'health.action.set_server_password': { kind: 'navigate', to: '/runs' },
 }
 
 describe('healthActionTarget (SC-18, таблица 6.6)', () => {
@@ -79,5 +80,39 @@ describe('healthActionTarget (SC-18, таблица 6.6)', () => {
     expect(
       healthActionTarget('health.action.open_sbx_settings', {}, 'proxy'),
     ).toEqual({ kind: 'navigate', to: '/settings/sbx' })
+  })
+
+  it('«Задать пароль» открывает профиль из параметра, иначе список', () => {
+    expect(
+      healthActionTarget('health.action.set_server_password', {}, undefined),
+    ).toEqual({ kind: 'navigate', to: '/runs' })
+    expect(
+      healthActionTarget(
+        'health.action.set_server_password',
+        { profile: 'my-profile' },
+        'server-password',
+      ),
+    ).toEqual({ kind: 'navigate', to: '/runs/my-profile' })
+  })
+
+  it('«Открыть сертификаты» одной песочницы ведёт на вкладку её карточки', () => {
+    expect(
+      healthActionTarget(
+        'health.action.open_certificates',
+        {},
+        'sandbox-certificates',
+      ),
+    ).toEqual({ kind: 'navigate', to: '/environment/certificates' })
+    expect(
+      healthActionTarget(
+        'health.action.open_certificates',
+        { sandbox: 'demo-agent' },
+        'sandbox-certificates',
+      ),
+    ).toEqual({
+      kind: 'navigate',
+      to: '/sandboxes/demo-agent',
+      search: { tab: 'certificates' },
+    })
   })
 })

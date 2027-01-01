@@ -128,11 +128,11 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     fireEvent.click(skipped.querySelector('summary') as HTMLElement)
     expect(skipped).toHaveAttribute('open')
     expect(
-      within(row('profile-ports')).getByRole('img', { name: 'пропущено' }),
+      within(row('stores')).getByRole('img', { name: 'пропущено' }),
     ).toBeInTheDocument()
     expect(
-      within(skipped).getAllByText('Не входит в эту версию.'),
-    ).toHaveLength(3)
+      within(skipped).getByText('Проверка хранилищ недоступна'),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/появится/)).toBeNull()
 
     // «В норме» — свёрнутый блок со счётчиком; раскрытие показывает строки
@@ -151,6 +151,21 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     expect(
       within(pathRow).getByText(/Найден: C:\/sbx-demo\/bin\/sbx\.exe/),
     ).toBeInTheDocument()
+
+    // Три проверки «Доктора» (T-3.14.19) в заглушке — в норме, с пояснением
+    for (const [id, text] of [
+      ['profile-ports', 'профилей запуска с портами нет'],
+      ['server-password', 'работающих песочниц с сервером агента нет'],
+      [
+        'sandbox-certificates',
+        'у образов работающих песочниц сертификатов нет',
+      ],
+    ] as const) {
+      expect(within(row(id)).getByText(text)).toBeInTheDocument()
+      expect(
+        within(row(id)).getByRole('img', { name: 'в норме' }),
+      ).toBeInTheDocument()
+    }
   })
 
   it('кнопка действия ведёт по маршруту, «Проверить снова» обновляет отчёт', async () => {

@@ -365,6 +365,32 @@ async def test_doctor_approvals_row_reads_network_service(
     assert row["action"]["code"] == "health.action.open_approvals"
 
 
+async def test_doctor_three_checks_in_demo(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Три проверки «Доктора» (T-3.14.19) в демо-режиме: профилей и работающих нет."""
+    state = make_state(demo=True)
+    composition = compose(state)
+    await composition.startup()
+    try:
+        client = make_client(state, extra_routers=composition.routers)
+        _session(client)
+        response = client.get("/api/v1/system/health")
+        assert response.status_code == 200
+        checks = {item["id"]: item for item in response.json()["checks"]}
+        assert checks["profile-ports"]["status"] == "ok"
+        assert checks["profile-ports"]["detail"]["code"] == "health.detail.profile_ports_none"
+        assert checks["server-password"]["status"] == "ok"
+        assert checks["server-password"]["detail"]["code"] == "health.detail.server_password_none"
+        assert checks["sandbox-certificates"]["status"] == "ok"
+        assert (
+            checks["sandbox-certificates"]["detail"]["code"]
+            == "health.detail.sandbox_certificates_none"
+        )
+    finally:
+        await composition.shutdown()
+
+
 # --- мост событий ------------------------------------------------------------
 
 

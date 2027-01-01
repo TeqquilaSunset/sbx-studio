@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
@@ -48,6 +49,15 @@ from sbx_studio.shared.text import Localized, Params
 CERTIFICATE_HEADER = "# Сертификат библиотеки sbx-studio: формат PEM, возможна цепочка.\n"
 
 _CERTIFICATE_DIR = DIR_BY_KIND["certificate"]
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxCertificateState:
+    """Сертификаты образа и установленные имена работающей песочницы (T-3.14.19)."""
+
+    sandbox: str
+    required: tuple[str, ...]
+    installed: tuple[str, ...]
 
 
 class CertificateService:
@@ -271,6 +281,59 @@ class CertificateService:
             installed_count=len(builtin) + len(manual),
         )
 
+    def running_sandbox_certificate_states(self) -> list[SandboxCertificateState]:
+        """Сертификаты образов работающих песочниц и файлы их хранилища доверия.
+
+        ``required`` — ``image.certificates`` образов библиотеки, из которых
+        собран шаблон песочницы (тот же разбор, что у вкладки «Сертификаты»);
+        ``installed`` — имена сертификатов по файлам каталога хранилища доверия:
+        ``<имя>.crt`` образа и ``sbx-studio-<имя>.crt`` ручной установки.
+        Песочницы без образа библиотеки и без требуемых сертификатов не
+        попадают в перечень; остановленные не читаются (``exec`` их будит).
+        Ошибки чтения пробрасываются — «Доктор» покажет «неизвестно».
+        """
+        client = self._client
+        if client is None:
+            return []
+        bound = self._current_library()
+        if bound is None:
+            return []
+        images = self._library_images(bound)
+        if not images:
+            return []
+        running = [summary for summary in client.list_sandboxes() if summary.status == "running"]
+        if not running:
+            return []
+        try:
+            templates = client.list_all_templates()
+        except SbxError:
+            templates = []
+        states: list[SandboxCertificateState] = []
+        for summary in running:
+            try:
+                info = client.inspect(summary.name)
+            except SbxError as error:
+                if is_sandbox_not_found(error.body, error.raw):
+                    continue  # песочница исчезла между list и inspect
+                raise
+            if info.state != "running":
+                continue
+            required = _image_certificates(info, templates, images)
+            if not required:
+                continue
+            files = client.list_certificate_files(summary.name)
+            installed = sorted(
+                {name for file_name in files if (name := _installed_certificate_name(file_name))}
+            )
+            states.append(
+                SandboxCertificateState(
+                    sandbox=summary.name,
+                    required=tuple(required),
+                    installed=tuple(installed),
+                )
+            )
+        return states
+
     def submit_install(self, sandbox: str, certificate_name: str) -> Operation:
         """Подать операцию ``cert.install`` (объект — песочница)."""
         self.require_client()
@@ -428,6 +491,16 @@ def _manual_certificate_name(file_name: str) -> str | None:
     return name or None
 
 
+def _installed_certificate_name(file_name: str) -> str | None:
+    """Имя сертификата по файлу хранилища доверия: образ `<имя>.crt` или установка приложением."""
+    if file_name.startswith(CERT_FILE_PREFIX):
+        return _manual_certificate_name(file_name)
+    if file_name.endswith(CERT_FILE_SUFFIX):
+        name = file_name[: -len(CERT_FILE_SUFFIX)]
+        return name or None
+    return None
+
+
 def _content_bytes(content: str) -> bytes:
     """Текст из JSON: DER в виде строки Latin-1 восстанавливается в байты."""
     try:
@@ -479,4 +552,4 @@ def _utc_now(now: datetime | None) -> datetime:
     return now.astimezone(UTC)
 
 
-__all__ = ["CERTIFICATE_HEADER", "CertificateService"]
+__all__ = ["CERTIFICATE_HEADER", "CertificateService", "SandboxCertificateState"]
