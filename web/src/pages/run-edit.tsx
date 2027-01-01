@@ -15,6 +15,7 @@ import { PasswordBlock } from '@/features/runs/PasswordBlock'
 import { ProfileForm } from '@/features/runs/ProfileForm'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { useProfile } from '@/features/runs/use-profiles'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
@@ -24,6 +25,7 @@ export function RunEditPage() {
   const { id } = useParams({ from: '/runs/$id' })
   const navigate = useNavigate()
   const location = useLocation()
+  const simple = useSimpleInterface()
   const profile = useProfile(id)
   const state = location.state as { importWarnings?: MessageCode[] } | undefined
   const importWarnings = state?.importWarnings ?? []
@@ -96,7 +98,10 @@ export function RunEditPage() {
         </section>
       ) : null}
       <ProfileForm profileId={id} initial={profile.data.profile} />
-      <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      {/* В режиме сотрудника пароль сервера — техническая подробность за образом */}
+      {simple ? null : (
+        <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      )}
     </div>
   )
 }

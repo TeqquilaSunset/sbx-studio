@@ -28,18 +28,29 @@ export interface KeyEntryDialogProps {
   onClose: () => void
   /** Ключ записан операцией — родитель закрывает диалог и обновляет мастер */
   onSaved: () => void
+  /** Провайдер, выбранный в форме профиля: открывается первым, если есть в списке */
+  initialProvider?: string
 }
 
-export function KeyEntryDialog({ onClose, onSaved }: KeyEntryDialogProps) {
+export function KeyEntryDialog({
+  onClose,
+  onSaved,
+  initialProvider,
+}: KeyEntryDialogProps) {
   const { t } = useTranslation(['onboarding', 'common'])
   const providers = useProviderCards()
   const cards = (providers.data ?? []).filter(
     (card) => card.secretEnv != null && card.secretEnv !== '',
   )
   const [selectedName, setSelectedName] = useState('')
+  const initial =
+    initialProvider !== undefined && initialProvider !== ''
+      ? cards.find((card) => card.name === initialProvider)
+      : undefined
   const effectiveName = cards.some((card) => card.name === selectedName)
     ? selectedName
-    : (cards.find((card) => card.keyPresent !== true)?.name ??
+    : (initial?.name ??
+      cards.find((card) => card.keyPresent !== true)?.name ??
       cards[0]?.name ??
       '')
   const card = cards.find((item) => item.name === effectiveName) ?? null

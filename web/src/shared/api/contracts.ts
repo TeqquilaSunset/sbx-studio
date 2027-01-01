@@ -38,6 +38,15 @@ export type SbxInfo = components['schemas']['SbxInfo']
 
 export type SystemStatus = components['schemas']['SystemStatus']
 
+/** Возможности машины: процессоры и физическая память в байтах (GET /system/resources) */
+export type MachineResources = components['schemas']['MachineResources']
+
+/** Занятость работающими песочницами: сумма ресурсов и их число */
+export type UsedResources = components['schemas']['UsedResources']
+
+/** Ответ GET /api/v1/system/resources: машина и занятость (`used: null` — неизвестна) */
+export type SystemResources = components['schemas']['SystemResources']
+
 // ——— Песочницы: список, карточка, порты (FR-DASH-03) —————————————————
 
 /** Строка списка песочниц (GET /sandboxes) */

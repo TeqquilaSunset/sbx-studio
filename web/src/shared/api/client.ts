@@ -30,6 +30,8 @@ import { createHttpProfilesApi } from './domains/profiles'
 import type { ProfilesApi } from './domains/profiles'
 import { createHttpProvidersApi } from './domains/providers'
 import type { ProvidersApi } from './domains/providers'
+import { createHttpSystemApi } from './domains/system'
+import type { SystemApi } from './domains/system'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
 // --- пакет 3.6: настройки sbx ---
@@ -143,6 +145,7 @@ export interface SbxApi
     DistributionApi,
     ProfilesApi,
     ProvidersApi,
+    SystemApi,
     CertificatesApi,
     EnvironmentApi,
     SecretsApi,
@@ -488,6 +491,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpProfilesApi({ client, unwrap }),
     // Домен провайдеров: список, активный провайдер песочницы, переключение
     ...createHttpProvidersApi({ client, unwrap }),
+    // Домен ресурсов машины и занятости песочниц (T-3.14.13)
+    ...createHttpSystemApi({ client, unwrap }),
     // Домен сертификатов библиотеки и песочницы
     ...createHttpCertificatesApi({ client, unwrap }),
     // Домен переменных окружения: переменные образа и песочницы
