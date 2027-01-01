@@ -14,9 +14,7 @@ test.describe('язык ОС — английский', () => {
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     // Каркас тоже переведён: группа меню и её пункт на английском
     await openNavGroup(page, 'Settings')
-    await expect(
-      page.getByRole('link', { name: 'Application settings' }),
-    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Application' })).toBeVisible()
   })
 })
 
@@ -28,8 +26,6 @@ test.describe('язык ОС — русский', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
     await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
     await openNavGroup(page, 'Настройки')
-    await expect(
-      page.getByRole('link', { name: 'Настройки приложения' }),
-    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Приложение' })).toBeVisible()
   })
 })

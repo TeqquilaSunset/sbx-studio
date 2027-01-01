@@ -67,11 +67,11 @@ test('палитра команд: Ctrl+K открывает, Esc закрыва
   // Переход по разделу через палитру
   await page.keyboard.press('Control+k')
   await expect(palette).toBeVisible()
-  await page.keyboard.type('Запуски')
+  await page.keyboard.type('Профили запуска')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/runs$/)
   await expect(
-    page.getByRole('heading', { name: 'Запуски', level: 1 }),
+    page.getByRole('heading', { name: 'Профили запуска', level: 1 }),
   ).toBeVisible()
 })
 
@@ -82,7 +82,7 @@ test('каркас: прокручивается только содержани
   await page.setViewportSize({ width: 1280, height: 480 })
   await page.goto('/runs')
   await expect(
-    page.getByRole('heading', { name: 'Запуски', level: 1 }),
+    page.getByRole('heading', { name: 'Профили запуска', level: 1 }),
   ).toBeVisible()
 
   const sidebar = page.getByRole('navigation', { name: 'sbx-studio' })
@@ -107,7 +107,7 @@ test('каркас: прокручивается только содержани
 
   // Группы по умолчанию свёрнуты: разворачиваем одну, чтобы меню стало
   // выше окна; при нехватке высоты меню прокручивается само
-  await sidebar.getByRole('button', { name: 'Окружение' }).click()
+  await sidebar.getByRole('button', { name: 'Ключи и провайдеры' }).click()
   expect(
     await sidebar.evaluate((element) => {
       element.scrollTop = 80
@@ -131,13 +131,13 @@ test('боковое меню: подсвечен ровно один пункт
 
   // Вложенный адрес раньше подсвечивал и верхний пункт («Настройки приложения»)
   await page.goto('/settings/sbx')
-  await expect(highlighted).toHaveText(['Настройки sbx'])
+  await expect(highlighted).toHaveText(['sbx'])
   await page.goto('/diagnostics/logs')
   await expect(highlighted).toHaveText(['Журнал демона'])
 
   // Адрес без своего пункта подсвечивает раздел-владелец
   await page.goto('/sandboxes')
-  await expect(highlighted).toHaveText(['Песочницы'])
+  await expect(highlighted).toHaveText(['Созданные'])
 })
 
 test('свёрнутое меню: значок группы открывает рядом список своих пунктов (T-3.11.13)', async ({
@@ -154,10 +154,7 @@ test('свёрнутое меню: значок группы открывает 
   await group.click()
   const list = page.getByRole('list', { name: 'Настройки' })
   await expect(list).toBeVisible()
-  await expect(list.getByRole('link')).toHaveText([
-    'Настройки приложения',
-    'Настройки sbx',
-  ])
+  await expect(list.getByRole('link')).toHaveText(['Приложение', 'sbx'])
 
   // Список — справа от значка, за границей свёрнутого меню, и не обрезан
   const groupBox = await group.boundingBox()
@@ -168,7 +165,7 @@ test('свёрнутое меню: значок группы открывает 
   expect(listBox!.x + listBox!.width).toBeGreaterThan(120)
 
   // Выбор пункта ведёт адресом и закрывает список; значок группы подсвечен
-  await list.getByRole('link', { name: 'Настройки sbx' }).click()
+  await list.getByRole('link', { name: 'sbx' }).click()
   await expect(page).toHaveURL(/\/settings\/sbx$/)
   await expect(list).toBeHidden()
   await expect(group).toHaveAttribute('data-active', 'true')

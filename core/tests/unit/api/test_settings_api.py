@@ -45,7 +45,8 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["shell"] == {"autostart": False, "closeToTray": True}
     assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
-    assert body["simpleInterface"] is False
+    # Чистая установка — режим сотрудника включён (FR-APP-11, T-3.14.1).
+    assert body["simpleInterface"] is True
     assert body["demo"] is False
     assert body["approvalSystemNotifications"] is False
 
@@ -146,21 +147,28 @@ def test_patch_approval_system_notifications_persisted(
 def test_patch_simple_interface_persisted(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
 ) -> None:
-    """Упрощённый режим интерфейса (FR-APP-08): хранится в настройках, по умолчанию выключен."""
+    """Режим сотрудника (FR-APP-11): чистая установка включает его, значение хранится."""
     state = make_state()
     client = make_client(state)
     ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
     client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
 
+    # Чистая установка — режим сотрудника включён (T-3.14.1).
+    assert client.get("/api/v1/settings", headers=STATE_HEADERS).json()["simpleInterface"] is True
+
     response = client.patch(
-        "/api/v1/settings", json={"simpleInterface": True}, headers=PATCH_HEADERS
+        "/api/v1/settings", json={"simpleInterface": False}, headers=PATCH_HEADERS
     )
     assert response.status_code == 200
-    assert response.json()["simpleInterface"] is True
+    assert response.json()["simpleInterface"] is False
     # Опасный «Расширенный режим» — другая настройка и не меняется.
     assert response.json()["advancedMode"] is False
     raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
-    assert raw["simpleInterface"] is True
+    assert raw["simpleInterface"] is False
+    assert SettingsStore(state.settings.path).data.simple_interface is False
+
+    back = client.patch("/api/v1/settings", json={"simpleInterface": True}, headers=PATCH_HEADERS)
+    assert back.status_code == 200
     assert SettingsStore(state.settings.path).data.simple_interface is True
 
     # Неверный тип отвергается, файл остаётся прежним (строки «yes»/«no» Pydantic

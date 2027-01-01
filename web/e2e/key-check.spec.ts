@@ -65,7 +65,7 @@ test.describe('Проверка ключа — заглушка', () => {
 
     // Назад к ключам по ссылке раздела — без перезагрузки страницы.
     // Группа «Окружение» по умолчанию свёрнута — открываем её
-    await openNavGroup(page, 'Окружение')
+    await openNavGroup(page, 'Ключи и провайдеры')
     await page.getByRole('link', { name: 'Ключи' }).click()
     await page.getByRole('button', { name: 'Проверить', exact: true }).click()
     const checkDialog = page.getByRole('dialog', {

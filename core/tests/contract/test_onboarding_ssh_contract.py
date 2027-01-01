@@ -49,6 +49,8 @@ class Harness:
         self.data_dir = tmp_path / "data"
         scrubber = SecretScrubber()
         self.settings = SettingsStore(self.data_dir / "settings.json")
+        # Проверки шага SSH — полный режим: чистая установка включает режим сотрудника.
+        self.settings.update(lambda data: setattr(data, "simple_interface", False))
         self.library = LibraryService(self.settings)
         self.client: SbxApi | None = None if no_sbx else FakeSbx(RecordStore(FIXTURES))
         self.health = HealthService(

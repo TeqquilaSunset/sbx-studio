@@ -43,7 +43,7 @@ describe('DistributionPage (SC-20, SC-11)', () => {
       screen.getByRole('heading', { name: 'Импорт тара', level: 2 }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Шаблоны sbx', level: 2 }),
+      screen.getByRole('heading', { name: 'Локальные шаблоны', level: 2 }),
     ).toBeInTheDocument()
 
     // Демо-режим: импорт недоступен с объяснением, меняющих кнопок нет
@@ -61,7 +61,7 @@ describe('DistributionPage (SC-20, SC-11)', () => {
     expect(dotnet).toBeInTheDocument()
     expect(screen.getByText('127.0.0.1:8083/bigclean:2')).toBeInTheDocument()
     const templatesSection = screen
-      .getByRole('heading', { name: 'Шаблоны sbx', level: 2 })
+      .getByRole('heading', { name: 'Локальные шаблоны', level: 2 })
       .closest('section')
     if (!templatesSection) throw new Error('no templates section')
     expect(

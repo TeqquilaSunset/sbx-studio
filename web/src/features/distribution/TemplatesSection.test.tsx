@@ -240,11 +240,11 @@ describe('TemplatesSection — удаление', () => {
     })
     expect(
       within(dialog).getByText(
-        'Шаблон удалится из хранилища sbx; тар в папке раздачи останется.',
+        'Шаблон удалится из локальных шаблонов; тар в папке раздачи останется.',
       ),
     ).toBeInTheDocument()
     expect(
-      within(dialog).getByText(`шаблон ${REF_DOTNET} в хранилище sbx`),
+      within(dialog).getByText(`шаблон ${REF_DOTNET} в локальных шаблонах`),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
@@ -271,7 +271,7 @@ describe('TemplatesSection — удаление', () => {
       404,
       'template.not_found',
       { reference: REF_DOTNET },
-      /не найден в хранилище sbx/,
+      /Локальный шаблон .* не найден/,
     ],
   ])(
     'ошибка %s %s показывается карточкой',

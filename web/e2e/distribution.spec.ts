@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'ru-RU' })
 
-test.describe('Раздача', () => {
+test.describe('Шаблоны и тары', () => {
   test('маршрут /distribution/tars открывает импорт таров и шаблоны', async ({
     page,
   }) => {
@@ -23,7 +23,7 @@ test.describe('Раздача', () => {
       page.getByRole('heading', { name: 'Импорт тара', level: 2 }),
     ).toBeVisible()
     await expect(
-      page.getByRole('heading', { name: 'Шаблоны sbx', level: 2 }),
+      page.getByRole('heading', { name: 'Локальные шаблоны', level: 2 }),
     ).toBeVisible()
 
     // Демо-режим: импорт недоступен с объяснением, таблицы таров нет
@@ -35,7 +35,7 @@ test.describe('Раздача', () => {
     ).toHaveCount(0)
     await expect(page.getByText('Таров пока нет')).toHaveCount(0)
 
-    const templates = page.getByRole('table', { name: 'Шаблоны sbx' })
+    const templates = page.getByRole('table', { name: 'Локальные шаблоны' })
     await expect(templates).toBeVisible()
     await expect(
       templates.getByText('docker.io/library/dotnet10:1.0.0'),

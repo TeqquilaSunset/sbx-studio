@@ -27,8 +27,8 @@ async function openDemoCloudEditor(
 ): Promise<void> {
   if (viaSidebar) {
     // Переход по ссылке приложения: состояние заглушки живёт в памяти страницы.
-    // Группа «Окружение» по умолчанию свёрнута — открываем её
-    await openNavGroup(page, 'Окружение')
+    // Группа «Ключи и провайдеры» по умолчанию свёрнута — открываем её
+    await openNavGroup(page, 'Ключи и провайдеры')
     await page.getByRole('link', { name: 'Провайдеры' }).click()
   } else {
     await page.goto('/environment/providers')

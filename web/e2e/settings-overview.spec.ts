@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { openNavGroup } from './nav-groups'
+
 // NFR-L10N-01: язык интерфейса по умолчанию — язык ОС; в этих сценариях
 // локаль браузера зафиксирована как русская, тексты проверяются на русском.
 test.use({ locale: 'ru-RU' })
@@ -204,20 +206,44 @@ test('настройки: полный проход клавиатурой с в
   expect(path).toContain('Добавить библиотеку…')
 })
 
-test('упрощённый режим: меню без сборки и окружения, скрытый раздел — пояснение, полный интерфейс возвращается', async ({
+test('режим сотрудника: меню без образов и библиотеки, скрытый раздел — пояснение, полный интерфейс возвращается', async ({
   page,
 }) => {
   await page.goto('/settings')
   const nav = page.getByRole('navigation', { name: 'sbx-studio' })
-  await expect(nav.getByRole('link', { name: 'Образы' })).toBeVisible()
+  await expect(
+    nav.getByRole('button', { name: 'Образы', exact: true }),
+  ).toBeVisible()
+  await expect(
+    nav.getByRole('link', { name: 'Сеть', exact: true }),
+  ).toBeVisible()
 
   await page.getByRole('switch', { name: 'Упрощённый режим' }).click()
-  // Скрытые разделы пропали из меню; хранилища стали самостоятельным пунктом
-  await expect(nav.getByRole('link', { name: 'Образы' })).toHaveCount(0)
-  await expect(nav.getByRole('link', { name: 'Сеть' })).toHaveCount(0)
-  await expect(nav.getByRole('link', { name: 'Ключи' })).toHaveCount(0)
-  await expect(nav.getByRole('link', { name: 'Хранилища' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Песочницы' })).toBeVisible()
+  // Скрытые разделы пропали из меню; «Готовые образы», «Ключи и провайдеры»
+  // и «Сеть» сотруднику видны
+  await expect(
+    nav.getByRole('button', { name: 'Образы', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    nav.getByRole('button', { name: 'Интеграции', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    nav.getByRole('link', { name: 'Обзор', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    nav.getByRole('link', { name: 'Библиотека', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    nav.getByRole('link', { name: 'Сеть', exact: true }),
+  ).toBeVisible()
+  await openNavGroup(page, 'Готовые образы')
+  await expect(
+    nav.getByRole('link', { name: 'Хранилища', exact: true }),
+  ).toBeVisible()
+  await openNavGroup(page, 'Ключи и провайдеры')
+  await expect(nav.getByRole('link', { name: 'Ключи' })).toBeVisible()
+  await openNavGroup(page, 'Песочницы')
+  await expect(nav.getByRole('link', { name: 'Созданные' })).toBeVisible()
 
   // Прямой адрес скрытого раздела открывает пояснение вместо экрана.
   // Переход внутри приложения: настройки заглушки живут в памяти страницы,
@@ -241,5 +267,7 @@ test('упрощённый режим: меню без сборки и окру�
   await expect(
     page.getByRole('heading', { name: 'Образы', level: 1 }),
   ).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Образы' })).toBeVisible()
+  await expect(
+    nav.getByRole('button', { name: 'Образы', exact: true }),
+  ).toBeVisible()
 })

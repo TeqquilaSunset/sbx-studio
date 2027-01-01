@@ -1,8 +1,8 @@
 // Боковая навигация по разделам (6.2, 6.3): сворачивается, состояние
 // запоминается. Пункты без готовых экранов ведут на заглушку. Подсвечен
 // ровно один пункт — с самым длинным путём-префиксом адреса (activeNavId).
-// В упрощённом режиме интерфейса остаются только пункты запуска, хранилищ,
-// диагностики и настроек (FR-APP-08, interface-mode).
+// В режиме сотрудника остаются пункты, видимые по полю `modes` в nav.ts
+// (FR-APP-11, interface-mode).
 // В свёрнутом виде группа с вложенными пунктами — кнопка с тем же значком:
 // открывает рядом список своих пунктов (T-3.11.13). В развёрнутом меню
 // группы сворачиваются кнопкой-названием; состояние запоминается, открытый
@@ -30,6 +30,9 @@ import { readStorage, writeStorage } from './storage'
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
 /** Свёрнутые группы развёрнутого меню (JSON-массив id); записи нет — все свёрнуты */
 const CLOSED_GROUPS_KEY = 'sbx.nav.closedGroups'
+/** Версия состава групп: после перестройки меню (T-3.14.2) все группы снова свёрнуты */
+const GROUPS_VERSION_KEY = 'sbx.nav.closedGroupsVersion'
+const GROUPS_VERSION = '2'
 /** Последняя группа, открытая вручную: остаётся раскрытой рядом с разделом */
 const MANUAL_GROUP_KEY = 'sbx.nav.manualGroup'
 
@@ -43,7 +46,9 @@ function allGroupIds(): string[] {
 
 function readClosedGroups(): Set<string> {
   const raw = readStorage(CLOSED_GROUPS_KEY)
-  if (raw === null) return new Set(allGroupIds())
+  if (raw === null || readStorage(GROUPS_VERSION_KEY) !== GROUPS_VERSION) {
+    return new Set(allGroupIds())
+  }
   try {
     const parsed: unknown = JSON.parse(raw)
     if (Array.isArray(parsed)) {
@@ -308,6 +313,10 @@ export function SidebarNav() {
   useEffect(() => {
     writeStorage(COLLAPSE_KEY, String(collapsed))
   }, [collapsed])
+
+  useEffect(() => {
+    writeStorage(GROUPS_VERSION_KEY, GROUPS_VERSION)
+  }, [])
 
   useEffect(() => {
     saveClosedGroups(closedGroups)

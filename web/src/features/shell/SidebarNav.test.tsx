@@ -1,7 +1,8 @@
 // Тесты боковой навигации. Выделение: подсвечен ровно один пункт — с самым
 // длинным путём-префиксом адреса; дефект «двойное выделение»: на /settings/sbx
 // подсвечивались и «Настройки приложения», и «Настройки sbx». Свёрнутое меню (T-3.11.13): значок
-// группы — кнопка, открывающая рядом список пунктов группы.
+// группы — кнопка, открывающая рядом список пунктов группы. Состав menu —
+// целевая структура 01.01.2027 (T-3.14.2, T-3.14.27).
 
 import {
   act,
@@ -50,13 +51,13 @@ afterEach(async () => {
 
 describe('SidebarNav: одно выделение', () => {
   it('вложенный адрес подсвечивает только вложенный пункт', async () => {
-    expect(await highlighted('/settings/sbx')).toEqual(['Настройки sbx'])
+    expect(await highlighted('/settings/sbx')).toEqual(['sbx'])
     expect(await highlighted('/diagnostics/logs')).toEqual(['Журнал демона'])
   })
 
   it('адрес без вложенного пункта подсвечивает раздел-владелец', async () => {
-    expect(await highlighted('/sandboxes')).toEqual(['Песочницы'])
-    expect(await highlighted('/sandboxes/demo')).toEqual(['Песочницы'])
+    expect(await highlighted('/sandboxes')).toEqual(['Созданные'])
+    expect(await highlighted('/sandboxes/demo')).toEqual(['Созданные'])
     // Каталог хранилища — вложенный маршрут без своего пункта меню
     expect(await highlighted('/distribution/stores/corp-nexus')).toEqual([
       'Хранилища',
@@ -75,15 +76,15 @@ describe('SidebarNav: одно выделение', () => {
   })
 })
 
-describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
-  it('остаются запуск, хранилища, диагностика и настройки; хранилища — сами по себе', async () => {
+describe('SidebarNav: режим сотрудника (FR-APP-11)', () => {
+  it('видны готовые образы, песочницы, ключи и провайдеры, сеть, диагностика и настройки', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getSettings').mockResolvedValue({
       ...(await api.getSettings()),
       simpleInterface: true,
     })
     const history = createMemoryHistory({
-      initialEntries: ['/distribution/stores'],
+      initialEntries: ['/catalog'],
     })
     render(<RouterProvider router={createAppRouter(history)} />)
     const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
@@ -91,51 +92,62 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => (link.textContent ?? '').trim())
+    const group = (name: string) => within(nav).getByRole('button', { name })
 
-    // Группы по умолчанию свёрнуты: видны только пункты верхнего уровня
+    // Группы по умолчанию свёрнуты; группа открытого каталога открыта сама
     await waitFor(() => {
-      expect(labels()).toEqual(['Обзор', 'Запуски', 'Песочницы', 'Хранилища'])
+      expect(labels()).toEqual(['Каталог', 'Хранилища', 'Сеть'])
     })
-    // Хранилища — самостоятельный пункт: названия группы «Раздача» нет,
-    // скрытой группы «Интеграции» нет целиком
-    expect(within(nav).queryByText('Раздача')).toBeNull()
+    // Скрытых разделов нет в меню
+    expect(within(nav).queryByRole('button', { name: 'Образы' })).toBeNull()
     expect(within(nav).queryByRole('button', { name: 'Интеграции' })).toBeNull()
+    expect(within(nav).queryByText('Раздача')).toBeNull()
+    expect(within(nav).queryByText('Библиотека')).toBeNull()
+    expect(within(nav).queryByText('Обзор')).toBeNull()
+    expect(within(nav).queryByText('Журнал демона')).toBeNull()
 
-    // Развёрнутые вручную группы показывают свои пункты
-    await user.click(within(nav).getByRole('button', { name: 'Диагностика' }))
+    // «Ключи и провайдеры» и «Сеть» видны сотруднику
+    await user.click(group('Ключи и провайдеры'))
     expect(labels()).toEqual([
-      'Обзор',
-      'Запуски',
-      'Песочницы',
+      'Каталог',
       'Хранилища',
+      'Ключи',
+      'Провайдеры',
+      'Переменные окружения',
+      'Сертификаты',
+      'Сеть',
+    ])
+    expect(within(nav).getByRole('link', { name: 'Ключи' })).toHaveAttribute(
+      'href',
+      '/environment/keys',
+    )
+    // «Настройки» сокращены до «Приложение» и «sbx»
+    await user.click(group('Настройки'))
+    expect(labels()).toEqual([
+      'Каталог',
+      'Хранилища',
+      'Сеть',
+      'Приложение',
+      'sbx',
+    ])
+    // «Диагностика» без журнала демона
+    await user.click(group('Диагностика'))
+    expect(labels()).toEqual([
+      'Каталог',
+      'Хранилища',
+      'Сеть',
       'Доктор',
       'Операции',
-      'Журнал демона',
     ])
-    expect(within(nav).getByRole('link', { name: 'Операции' })).toHaveAttribute(
-      'href',
-      '/operations',
-    )
-    // Аккордеон: открытие «Настроек» сворачивает «Диагностику»
-    await user.click(within(nav).getByRole('button', { name: 'Настройки' }))
-    expect(
-      within(nav).getByRole('button', { name: 'Диагностика' }),
-    ).toHaveAttribute('aria-expanded', 'false')
+    // «Песочницы» — профили запуска и созданные
+    await user.click(group('Песочницы'))
     expect(labels()).toEqual([
-      'Обзор',
-      'Запуски',
-      'Песочницы',
+      'Каталог',
       'Хранилища',
-      'Настройки приложения',
-      'Настройки sbx',
+      'Профили запуска',
+      'Созданные',
+      'Сеть',
     ])
-    // На адресе хранилищ подсвечен он сам
-    expect(
-      within(nav)
-        .getAllByRole('link')
-        .filter((link) => link.getAttribute('data-active') === 'true')
-        .map((link) => (link.textContent ?? '').trim()),
-    ).toEqual(['Хранилища'])
   })
 })
 
@@ -148,17 +160,21 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     return { nav, router, view }
   }
 
-  it('по умолчанию все группы свёрнуты: ссылки «Ключи» нет, кнопка «Окружение» закрыта', async () => {
+  it('по умолчанию все группы свёрнуты: ссылки «Ключи» нет, кнопка «Ключи и провайдеры» закрыта', async () => {
     const { nav } = await renderAt('/')
     expect(within(nav).queryByRole('link', { name: 'Ключи' })).toBeNull()
-    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    const group = within(nav).getByRole('button', {
+      name: 'Ключи и провайдеры',
+    })
     expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('клик по названию группы открывает её пункты; состояние переживает перемонтирование', async () => {
     const user = userEvent.setup()
     const { nav, view } = await renderAt('/')
-    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    const group = within(nav).getByRole('button', {
+      name: 'Ключи и провайдеры',
+    })
     await user.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'true')
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toHaveAttribute(
@@ -172,7 +188,7 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     view.unmount()
     const again = await renderAt('/')
     expect(
-      within(again.nav).getByRole('button', { name: 'Окружение' }),
+      within(again.nav).getByRole('button', { name: 'Ключи и провайдеры' }),
     ).toHaveAttribute('aria-expanded', 'true')
     expect(
       within(again.nav).getByRole('link', { name: 'Ключи' }),
@@ -183,12 +199,10 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     const { nav } = await renderAt('/settings/sbx')
     const group = within(nav).getByRole('button', { name: 'Настройки' })
     await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
-    expect(
-      within(nav).getByRole('link', { name: 'Настройки sbx' }),
-    ).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'sbx' })).toBeInTheDocument()
     // Остальные группы остались свёрнутыми
     expect(
-      within(nav).getByRole('button', { name: 'Окружение' }),
+      within(nav).getByRole('button', { name: 'Ключи и провайдеры' }),
     ).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -211,11 +225,16 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     expect(links[1]).toHaveAttribute('href', '/operations')
   })
 
-  it('«Тома» лежат в «Интеграции»: в «Окружении» их нет', async () => {
+  it('«Тома» и «Навыки агентов» лежат в «Интеграциях»: в «Ключах и провайдерах» их нет', async () => {
     const user = userEvent.setup()
     const { nav } = await renderAt('/')
-    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    await user.click(
+      within(nav).getByRole('button', { name: 'Ключи и провайдеры' }),
+    )
     expect(within(nav).queryByRole('link', { name: 'Тома' })).toBeNull()
+    expect(
+      within(nav).queryByRole('link', { name: 'Навыки агентов' }),
+    ).toBeNull()
 
     await user.click(within(nav).getByRole('button', { name: 'Интеграции' }))
     expect(
@@ -225,6 +244,9 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
       'href',
       '/integrations/volumes',
     )
+    expect(
+      within(nav).getByRole('link', { name: 'Навыки агентов' }),
+    ).toHaveAttribute('href', '/environment/skills')
   })
 
   it('вручную свёрнутая группа открытого раздела остаётся свёрнутой до смены адреса', async () => {
@@ -234,9 +256,7 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
     await user.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    expect(
-      within(nav).queryByRole('link', { name: 'Настройки sbx' }),
-    ).toBeNull()
+    expect(within(nav).queryByRole('link', { name: 'sbx' })).toBeNull()
 
     // Смена адреса на пункт той же группы разворачивает её снова
     await router.navigate({ to: '/settings' })
@@ -256,14 +276,20 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     )
 
     // Группа открытого раздела остаётся раскрытой рядом с ручной
-    await user.click(button('Окружение'))
-    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(button('Ключи и провайдеры'))
+    expect(button('Ключи и провайдеры')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
     expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true')
 
     // Следующая ручная группа сворачивает прежнюю ручную, не трогая раздел
     await user.click(button('Интеграции'))
     expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
-    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'false')
+    expect(button('Ключи и провайдеры')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
     expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true')
 
     const open = within(nav)
@@ -278,20 +304,26 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     const { nav, view } = await renderAt('/')
     const button = (name: string) => within(nav).getByRole('button', { name })
 
-    await user.click(button('Окружение'))
-    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true')
-    await user.click(button('Раздача'))
-    expect(button('Раздача')).toHaveAttribute('aria-expanded', 'true')
-    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button('Ключи и провайдеры'))
+    expect(button('Ключи и провайдеры')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    await user.click(button('Образы'))
+    expect(button('Образы')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Ключи и провайдеры')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
 
-    // Состояние по-прежнему запоминается: после перемонтирования открыта «Раздача»
+    // Состояние по-прежнему запоминается: после перемонтирования открыты «Образы»
     view.unmount()
     const again = await renderAt('/')
     expect(
-      within(again.nav).getByRole('button', { name: 'Раздача' }),
+      within(again.nav).getByRole('button', { name: 'Образы' }),
     ).toHaveAttribute('aria-expanded', 'true')
     expect(
-      within(again.nav).getByRole('button', { name: 'Окружение' }),
+      within(again.nav).getByRole('button', { name: 'Ключи и провайдеры' }),
     ).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -313,11 +345,17 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
       expect(button('Настройки')).toHaveAttribute('aria-expanded', 'false'),
     )
     expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
-
     // Группа нового раздела открывается рядом с ручной
+    await waitFor(() =>
+      expect(button('Песочницы')).toHaveAttribute('aria-expanded', 'true'),
+    )
+
     await router.navigate({ to: '/environment/keys' })
     await waitFor(() =>
-      expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true'),
+      expect(button('Ключи и провайдеры')).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      ),
     )
     expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
   })
@@ -330,7 +368,9 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
       throw new Error('storage denied')
     })
     const { nav } = await renderAt('/')
-    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    const group = within(nav).getByRole('button', {
+      name: 'Ключи и провайдеры',
+    })
     expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -370,36 +410,32 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
     const user = userEvent.setup()
     const { nav, router } = await renderCollapsed('/')
 
-    // Прежде группа в свёрнутом меню была значком без ссылки — пункты
-    // «Окружения», «Раздачи», «Диагностики», «Интеграций» и «Настроек»
-    // были недоступны
     const groups = within(nav).getAllByRole('button', { expanded: false })
     expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
-      'Окружение',
-      'Раздача',
-      'Диагностика',
+      'Готовые образы',
+      'Песочницы',
+      'Образы',
+      'Ключи и провайдеры',
       'Интеграции',
+      'Диагностика',
       'Настройки',
     ])
     // Листья остаются ссылками, подписанными для диктора
     expect(within(nav).getAllByRole('link').map(linkName)).toEqual([
       'Обзор',
-      'Запуски',
-      'Песочницы',
-      'Библиотека',
-      'Образы',
       'Сеть',
+      'Библиотека',
     ])
-    await user.click(groups[4] as HTMLElement)
-    expect(groups[4]).toHaveAttribute('aria-expanded', 'true')
+    await user.click(groups[6] as HTMLElement)
+    expect(groups[6]).toHaveAttribute('aria-expanded', 'true')
     const list = await screen.findByRole('list', { name: 'Настройки' })
     expect(
       within(list)
         .getAllByRole('link')
         .map((link) => link.textContent?.trim()),
-    ).toEqual(['Настройки приложения', 'Настройки sbx'])
+    ).toEqual(['Приложение', 'sbx'])
 
-    await user.click(within(list).getByRole('link', { name: 'Настройки sbx' }))
+    await user.click(within(list).getByRole('link', { name: 'sbx' }))
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/settings/sbx'),
     )
@@ -493,7 +529,7 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
     const user = userEvent.setup()
     const { nav } = await renderCollapsed('/')
     const group = within(nav).getByRole('button', {
-      name: 'Окружение',
+      name: 'Ключи и провайдеры',
     }) as HTMLElement
     vi.spyOn(group, 'getBoundingClientRect').mockReturnValue({
       top: window.innerHeight - 28,
@@ -507,7 +543,9 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
       toJSON: () => ({}),
     })
     await user.click(group)
-    const list = await screen.findByRole('list', { name: 'Окружение' })
+    const list = await screen.findByRole('list', {
+      name: 'Ключи и провайдеры',
+    })
     // Привязан к нижнему краю значка, растёт вверх и не выше поля окна:
     // отступ от края 4 px и поле 8 px (jsdom записывает calc иначе)
     expect(list.style.bottom).toBe('4px')
@@ -553,18 +591,15 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
     ).toHaveAttribute('aria-expanded', 'false')
     expect(within(nav).getAllByRole('link').map(linkName)).toEqual([
       'Обзор',
-      'Запуски',
-      'Песочницы',
-      'Библиотека',
-      'Образы',
       'Сеть',
+      'Библиотека',
     ])
     expect(
       within(nav)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-expanded'))
         .filter((value) => value !== null),
-    ).toEqual(['false', 'false', 'false', 'false', 'false'])
+    ).toEqual(['false', 'false', 'false', 'false', 'false', 'false', 'false'])
   })
 })
 
@@ -583,9 +618,12 @@ describe('SidebarNav: несохранённые изменения формы (
     })
   })
 
-  it('у пункта «Запуски» точка и подпись для диктора, пока форма изменена', async () => {
+  it('у пункта «Профили запуска» точка и подпись для диктора, пока форма изменена', async () => {
+    const user = userEvent.setup()
     const { nav } = await renderSidebar('/')
-    const findLink = () => within(nav).getByRole('link', { name: /^Запуски/ })
+    await user.click(within(nav).getByRole('button', { name: 'Песочницы' }))
+    const findLink = () =>
+      within(nav).getByRole('link', { name: /^Профили запуска/ })
     expect(findLink().querySelector('.sbx-nav-dirty')).toBeNull()
     expect(
       within(findLink()).queryByText('есть несохранённые изменения'),
@@ -615,7 +653,9 @@ describe('SidebarNav: несохранённые изменения формы (
     act(() => {
       setFormState('provider', { dirty: true, saving: false })
     })
-    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    await user.click(
+      within(nav).getByRole('button', { name: 'Ключи и провайдеры' }),
+    )
     const link = within(nav).getByRole('link', { name: /^Провайдеры/ })
     expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
     expect(
@@ -624,16 +664,19 @@ describe('SidebarNav: несохранённые изменения формы (
   })
 
   it('в свёрнутом меню подпись пункта содержит признак несохранённых изменений', async () => {
+    const user = userEvent.setup()
     act(() => {
       setFormState('profile', { dirty: true, saving: false })
     })
     const { nav } = await renderCollapsed('/')
-    const link = within(nav).getByRole('link', {
-      name: 'Запуски: есть несохранённые изменения',
+    await user.click(within(nav).getByRole('button', { name: 'Песочницы' }))
+    const list = await screen.findByRole('list', { name: 'Песочницы' })
+    const link = within(list).getByRole('link', {
+      name: 'Профили запуска: есть несохранённые изменения',
     })
     expect(link).toHaveAttribute(
       'title',
-      'Запуски: есть несохранённые изменения',
+      'Профили запуска: есть несохранённые изменения',
     )
     expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
   })
@@ -644,8 +687,10 @@ describe('SidebarNav: несохранённые изменения формы (
       setFormState('provider', { dirty: true, saving: false })
     })
     const { nav } = await renderCollapsed('/')
-    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
-    const list = await screen.findByRole('list', { name: 'Окружение' })
+    await user.click(
+      within(nav).getByRole('button', { name: 'Ключи и провайдеры' }),
+    )
+    const list = await screen.findByRole('list', { name: 'Ключи и провайдеры' })
     const link = within(list).getByRole('link', {
       name: 'Провайдеры: есть несохранённые изменения',
     })

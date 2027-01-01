@@ -123,7 +123,7 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     expect(toggle).not.toBeChecked()
     expect(
       screen.getByText(
-        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно.',
+        'Полный интерфейс: сборка образов, шаблоны и тары, интеграции и библиотека — все разделы.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Применяется сразу\./)).not.toBeInTheDocument()

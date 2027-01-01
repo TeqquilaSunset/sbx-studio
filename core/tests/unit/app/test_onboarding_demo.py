@@ -95,6 +95,7 @@ async def test_demo_onboarding_route_works(
         body = response.json()
         assert body["state"]["completed"] is True
         assert body["nextStep"] is None
-        assert len(body["steps"]) == len(steps_for_mode(False))
+        # Чистая демо-установка — режим сотрудника (FR-APP-11, T-3.14.1)
+        assert len(body["steps"]) == len(steps_for_mode(True))
     finally:
         await composition.shutdown()

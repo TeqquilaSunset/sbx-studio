@@ -47,8 +47,15 @@ def _engine(tmp_path: Path) -> OperationEngine:
     )
 
 
-async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None:
+def _full_mode_settings(tmp_path: Path) -> SettingsStore:
+    """Настройки существующей установки в полном режиме (чистая — режим сотрудника)."""
     settings = SettingsStore(tmp_path / "settings.json")
+    settings.update(lambda data: setattr(data, "simple_interface", False))
+    return settings
+
+
+async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None:
+    settings = _full_mode_settings(tmp_path)
     library = LibraryService(settings)
     info = library.create_library(tmp_path / "starter", "Старт")
     fake = FakeSbx(RecordStore(FIXTURES))
@@ -111,7 +118,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
 
 
 async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
-    settings = SettingsStore(tmp_path / "settings.json")
+    settings = _full_mode_settings(tmp_path)
     library = LibraryService(settings)
     health = HealthService(
         HealthDeps(
@@ -152,7 +159,7 @@ async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
 async def test_profile_step_counts_profiles_and_images_and_can_be_skipped(
     tmp_path: Path,
 ) -> None:
-    settings = SettingsStore(tmp_path / "settings.json")
+    settings = _full_mode_settings(tmp_path)
     library = LibraryService(settings)
     library.create_library(tmp_path / "starter", "Старт")
     profiles = ProfileService(
@@ -381,7 +388,7 @@ class _SshDiagnoseStub:
 
 
 async def test_view_reports_ssh_not_configured_when_check_is_not_pass(tmp_path: Path) -> None:
-    settings = SettingsStore(tmp_path / "settings.json")
+    settings = _full_mode_settings(tmp_path)
     library = LibraryService(settings)
     stub = _SshDiagnoseStub("fail")
     health = HealthService(

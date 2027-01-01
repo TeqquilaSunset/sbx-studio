@@ -45,10 +45,10 @@ export function InterfaceModeSection({ settings }: { settings: Settings }) {
           <li className="font-medium">{t('interfaceMode.keptTitle')}</li>
           {(
             [
-              'overview',
-              'runs',
+              'readyImages',
               'sandboxes',
-              'stores',
+              'keysProviders',
+              'network',
               'diagnostics',
               'settings',
             ] as const
@@ -59,7 +59,13 @@ export function InterfaceModeSection({ settings }: { settings: Settings }) {
           ))}
           <li className="mt-2 font-medium">{t('interfaceMode.hiddenTitle')}</li>
           {(
-            ['images', 'distribution', 'network', 'environment', 'mcp'] as const
+            [
+              'images',
+              'library',
+              'overview',
+              'integrations',
+              'daemonLog',
+            ] as const
           ).map((key) => (
             <li key={key} className="sbx-muted">
               {t(`interfaceMode.hidden.${key}`)}

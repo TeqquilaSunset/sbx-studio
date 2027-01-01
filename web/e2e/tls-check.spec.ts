@@ -6,6 +6,7 @@
 
 import { expect, test } from '@playwright/test'
 
+import { openNavGroup } from './nav-groups'
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
 test.use({ locale: 'ru-RU' })
@@ -25,7 +26,8 @@ test.describe('Проверка TLS — заглушка', () => {
     await createSandboxViaProfile(page, 'e2e-tls-check')
 
     // Запущенная песочница появляется в списке — строка открывает карточку
-    await page.getByRole('link', { name: 'Песочницы' }).click()
+    await openNavGroup(page, 'Песочницы')
+    await page.getByRole('link', { name: 'Созданные' }).click()
     const table = page.getByTestId('sandboxes-list')
     await expect(
       table.locator('[data-sandbox-name="e2e-tls-check"]'),

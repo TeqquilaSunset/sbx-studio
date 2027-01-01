@@ -7,12 +7,15 @@
 // состояние заглушки живёт в памяти страницы.
 import { expect, type Page } from '@playwright/test'
 
+import { openNavGroup } from './nav-groups'
+
 export async function createSandboxViaProfile(
   page: Page,
   name: string,
   options: { folder?: string } = {},
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Песочницы' }).click()
+  await openNavGroup(page, 'Песочницы')
+  await page.getByRole('link', { name: 'Созданные' }).click()
   await expect(page).toHaveURL(/\/sandboxes$/)
   await page
     .getByRole('button', { name: 'Создать профиль и запустить' })

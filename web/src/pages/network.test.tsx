@@ -381,6 +381,45 @@ describe('NetworkPage — вкладки (T-3.12.29)', () => {
   })
 })
 
+describe('NetworkPage — режим сотрудника (FR-APP-11)', () => {
+  it('вкладки «Доступ» (по умолчанию) и «Журнал»; вкладки «Группы» нет', async () => {
+    mockEmptyPage()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    const router = renderNetwork('/network')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Входящие разрешения' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('tab').map((tab) => tab.textContent?.trim()),
+    ).toEqual(['Доступ', 'Журнал'])
+    expect(screen.queryByRole('tab', { name: 'Группы' })).toBeNull()
+    expect(
+      screen.queryByRole('heading', { name: 'Сетевые группы' }),
+    ).not.toBeInTheDocument()
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('адрес ?tab=groups в режиме сотрудника открывает «Доступ»', async () => {
+    mockEmptyPage()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    renderNetwork('/network?tab=groups')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Входящие разрешения' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Сетевые группы' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe('NetworkPage — ограниченный режим (T-2.1.15)', () => {
   it.each([
     [

@@ -201,7 +201,7 @@ describe('StoresPage — список', () => {
     expect(nexus).toHaveTextContent('/repository/sbx-templates')
     expect(nexus).toHaveTextContent('corp-root-ca')
     expect(within(nexus).getByText('Учётные данные заданы')).toBeInTheDocument()
-    expect(nexus).toHaveTextContent('Выпусков')
+    expect(nexus).toHaveTextContent('Образов')
     expect(nexus).toHaveTextContent('3')
     expect(
       within(nexus).getByRole('link', { name: 'Каталог' }),
@@ -324,7 +324,7 @@ describe('StoresPage — удаление', () => {
       'Подключение будет удалено из библиотеки. Ключ реестра в sbx и в хранилище учётных данных ОС будет удалён.',
     )
     expect(dialog).toHaveTextContent(
-      'Файлы и выпуски в самом хранилище не затрагиваются',
+      'Файлы и образы в самом хранилище не затрагиваются',
     )
     expect(remove).not.toHaveBeenCalled()
 

@@ -24,19 +24,29 @@ import { PolicyProfilesSection } from '@/features/network/PolicyProfilesSection'
 import { WhatIfCheck } from '@/features/network/WhatIfCheck'
 import { useGlobalPolicy } from '@/features/network/use-network'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { LoadingState, Skeleton } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { useDraftScope } from '@/features/shell/use-draft-form'
 import { removeDraft, useDraftKeys } from '@/shared/lib/draft-store'
 
-const TAB_IDS = ['groups', 'access', 'log'] as const
-type TabId = (typeof TAB_IDS)[number]
+// Полный режим — три вкладки; режим сотрудника — «Доступ» (по умолчанию) и
+// «Журнал», вкладка «Группы» скрыта (FR-APP-11, 13.11.2)
+const FULL_TAB_IDS = ['groups', 'access', 'log'] as const
+const SIMPLE_TAB_IDS = ['access', 'log'] as const
+type TabId = (typeof FULL_TAB_IDS)[number]
+
+const TAB_LABELS: Readonly<Record<TabId, string>> = {
+  groups: 'tabs.groups',
+  access: 'tabs.access',
+  log: 'tabs.log',
+}
 
 const GROUP_DRAFT_PREFIX = 'network-group:'
 
 function validTab(value: unknown): TabId | null {
   return typeof value === 'string' &&
-    (TAB_IDS as readonly string[]).includes(value)
+    (FULL_TAB_IDS as readonly string[]).includes(value)
     ? (value as TabId)
     : null
 }
@@ -98,7 +108,15 @@ export function NetworkPage() {
   const { t: tShell } = useTranslation('shell')
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { tab?: unknown }
-  const tab = validTab(search.tab) ?? 'groups'
+  const simple = useSimpleInterface()
+  const tabIds: readonly TabId[] = simple ? SIMPLE_TAB_IDS : FULL_TAB_IDS
+  // Вкладка из адреса, недопустимая в текущем режиме, заменяется первой
+  // доступной (в режиме сотрудника — «Доступ»)
+  const requestedTab = validTab(search.tab)
+  const tab =
+    requestedTab !== null && tabIds.includes(requestedTab)
+      ? requestedTab
+      : (tabIds[0] ?? 'access')
   const environment = useEnvironment()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isNew, setIsNew] = useState(false)
@@ -283,20 +301,16 @@ export function NetworkPage() {
 
       {environment.kind === 'ok' ? (
         <Tabs
-          items={[
-            { id: 'groups', label: t('tabs.groups') },
-            { id: 'access', label: t('tabs.access') },
-            { id: 'log', label: t('tabs.log') },
-          ]}
+          items={tabIds.map((id) => ({ id, label: t(TAB_LABELS[id]) }))}
           value={tab}
           onChange={selectTab}
           ariaLabel={t('tabs.label')}
         >
-          {tab === 'groups' ? groupsTab : null}
+          {tab === 'groups' && !simple ? groupsTab : null}
           {tab === 'access' ? accessTab : null}
           {tab === 'log' ? logTab : null}
         </Tabs>
-      ) : (
+      ) : simple ? null : (
         groupsSection
       )}
     </section>

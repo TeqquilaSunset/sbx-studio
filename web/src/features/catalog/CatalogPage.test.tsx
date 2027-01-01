@@ -904,7 +904,7 @@ describe('CatalogPage — меню «Ещё»', () => {
     expect(removeDisabled).toBeDisabled()
     expect(removeDisabled).toHaveAttribute(
       'aria-description',
-      'Локального шаблона этого образа нет — удалять нечего',
+      'Локальной копии этого образа нет — удалять нечего',
     )
     await user.keyboard('{Escape}')
 
@@ -961,7 +961,7 @@ describe('CatalogPage — меню «Ещё»', () => {
     })
     expect(
       within(dialog).getByText(
-        'Образ будет скачан из хранилища «Корпоративный Nexus» и загружен как шаблон на этой машине.',
+        'Образ будет скачан из хранилища «Корпоративный Nexus» и готов к запуску на этой машине.',
       ),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('opencode:0.1.0')).toBeInTheDocument()
@@ -1021,10 +1021,12 @@ describe('CatalogPage — меню «Ещё»', () => {
       })
     })
     expect(
-      await screen.findByText('Образ opencode:0.1.0 создан по выпуску'),
+      await screen.findByText('Образ opencode 0.1.0 создан'),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Тар не скачивался: шаблон sbx загрузит сам/),
+      screen.getByText(
+        /Образ не скачивался: локальную копию sbx подготовит сам/,
+      ),
     ).toBeInTheDocument()
   })
 
@@ -1117,22 +1119,22 @@ describe('CatalogPage — меню «Ещё»', () => {
     })
     expect(
       within(dialog).getByText(
-        /На локальный шаблон ссылаются профили запуска: Моё рабочее место/,
+        /На локальную копию образа ссылаются профили запуска: Моё рабочее место/,
       ),
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'Локальный шаблон образа будет удалён из хранилища sbx. Файлы в хранилище и профили запуска не затрагиваются.',
+        'Локальная копия образа будет удалена с этой машины. Файлы в хранилище и профили запуска не затрагиваются.',
       ),
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'локальный шаблон docker.io/library/dotnet10:1.0.0',
+        'локальная копия образа docker.io/library/dotnet10:1.0.0',
       ),
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'Файлы и выпуски в хранилище «Корпоративный Nexus»',
+        'Файлы и образы в хранилище «Корпоративный Nexus»',
       ),
     ).toBeInTheDocument()
     expect(removeSpy).not.toHaveBeenCalled()

@@ -151,14 +151,14 @@
     "build": "Build image",
     "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
     "buildUnavailable": "The library has no images — create an image in the Images section",
-    "tarImportHint": "The tar import opens on the Distribution screen"
+    "tarImportHint": "The tar import opens on the Images → Templates and tars screen"
   },
   "profile": {
     "intro": "Create the first launch profile with the chosen image so it can be launched in one click. This step is optional and can be skipped.",
     "imagesLabel": "Image",
     "imagesHint": "Library image the sandbox will be created from.",
     "noImages": "The library has no images — create an image in the Images section or import a release from a store",
-    "noImagesSimple": "The library has no images — importing a release from a store creates an image entry",
+    "noImagesSimple": "The library has no images — downloading an image from a store creates an image entry",
     "createProfile": "Create profile",
     "openStores": "Open stores",
     "profilesCount": "Launch profiles: {{count}}",
@@ -170,7 +170,7 @@
     "connected": "Storage connected",
     "notConnected": "No storage connected yet",
     "count": "Storages connected: {{count}}",
-    "intro": "The company's ready images live in the corporate Nexus. Connect a storage to see the release catalog.",
+    "intro": "The company's ready images live in the corporate Nexus. Connect a store to see the image catalog.",
     "connectedHint": "Storage connected — you can go to the next step",
     "listLabel": "Connected storages",
     "empty": "No storages yet",

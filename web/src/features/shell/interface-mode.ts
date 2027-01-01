@@ -1,46 +1,39 @@
-// Упрощённый режим интерфейса (FR-APP-08, T-3.11.4): настройка `simpleInterface`
-// ядра решает, какие разделы показывать. Идея владельца: человек открыл
-// приложение, подключил хранилище образов, выбрал и запустил песочницу —
-// без сборки образов и настройки окружения. По умолчанию выключен (полный
-// интерфейс); включается и выключается в «Настройках → Режим интерфейса».
+// Режим сотрудника (FR-APP-11, D-80; развивает упрощённый режим FR-APP-08,
+// T-3.11.4): настройка `simpleInterface` ядра решает, какие разделы показывать.
+// Чистая установка включает его сама (T-3.14.1), существующая — как сохранено;
+// включается и выключается в «Настройках → Режим интерфейса». Видимость пунктов
+// меню задана полем `modes` в `nav.ts`: без поля — в обоих режимах.
 
 import { useSettings } from '@/shared/api/queries'
 
-import type { NavItem } from './nav'
+import type { NavItem, NavMode } from './nav'
 
-/** Пункты навигации, которые остаются в упрощённом режиме:
- *  обзор, запуски, песочницы, хранилища, диагностика и настройки */
-export const SIMPLE_MODE_ITEMS: ReadonlySet<string> = new Set([
-  'overview',
-  'runs',
-  'sandboxes',
-  'dist-stores',
-  'diagnostics-doctor',
-  'diagnostics-operations',
-  'diagnostics-logs',
-  'settings-app',
-  'settings-sbx',
-])
-
-/** Адреса разделов, скрытых в упрощённом режиме: образы и библиотека целиком,
- *  раздача (кроме хранилищ), сеть, окружение, MCP-серверы. Журнал операций
- *  остаётся: на него ведут строки состояния любых операций */
+/**
+ * Адреса разделов, скрытых в режиме сотрудника: образы и библиотека целиком,
+ * интеграции (MCP-серверы, тома, навыки агентов), журнал демона, шаблоны и тары,
+ * история сборок. Обзор (`/`) скрыт не префиксом, а перенаправлением в каталог
+ * в маршруте обзора; `/distribution/stores`, `/network`, `/environment/*`
+ * (кроме навыков) видны сотруднику.
+ */
 const HIDDEN_PREFIXES: readonly string[] = [
   '/library',
   '/images',
-  '/network',
-  '/environment',
+  '/integrations',
+  '/diagnostics/logs',
   '/distribution/tars',
   '/distribution/builds',
-  '/integrations',
+  '/environment/skills',
 ]
 
 /** Действия палитры команд (ключевые сценарии), которые остаются
- *  в упрощённом режиме: запуск профиля, удаление песочницы и журнал операций */
+ *  в режиме сотрудника: запуск профиля, удаление песочницы, журнал операций,
+ *  разрешение хоста и добавление ключа */
 export const SIMPLE_MODE_ACTIONS: ReadonlySet<string> = new Set([
   'action:launch-profile',
   'action:delete-sandbox',
   'action:operations-log',
+  'action:allow-host',
+  'action:add-key',
 ])
 
 /** Шаги мастера первого запуска, которых в режиме сотрудника нет:
@@ -66,34 +59,24 @@ export function hiddenInSimpleMode(pathname: string): boolean {
   )
 }
 
-/** Пункты меню для режима: в упрощённом остаются перечисленные в
- *  `SIMPLE_MODE_ITEMS`; группа с единственным видимым пунктом становится
- *  самостоятельным пунктом («Раздача» → «Хранилища»), без видимых — пропускается */
+/** Пункты меню для режима: остаются пункты, видимые в этом режиме по полю
+ *  `modes`; группа без видимых пунктов пропускается */
 export function navItemsForMode(
   items: readonly NavItem[],
   simple: boolean,
 ): NavItem[] {
-  if (!simple) return [...items]
+  const mode: NavMode = simple ? 'simple' : 'full'
+  const visible = (item: NavItem): boolean =>
+    item.modes === undefined || item.modes.includes(mode)
   const result: NavItem[] = []
   for (const item of items) {
+    if (!visible(item)) continue
     if (item.path) {
-      if (SIMPLE_MODE_ITEMS.has(item.id)) result.push(item)
+      result.push(item)
       continue
     }
-    const children = (item.children ?? []).filter((child) =>
-      SIMPLE_MODE_ITEMS.has(child.id),
-    )
-    const only = children.length === 1 ? children[0] : undefined
-    if (only !== undefined) {
-      result.push({
-        id: only.id,
-        labelKey: only.labelKey,
-        path: only.path,
-        icon: only.icon,
-      })
-    } else if (children.length > 1) {
-      result.push({ ...item, children })
-    }
+    const children = (item.children ?? []).filter(visible)
+    if (children.length > 0) result.push({ ...item, children })
   }
   return result
 }
@@ -102,7 +85,7 @@ export function navItemsForMode(
 export type InterfaceMode = 'simple' | 'full' | 'unknown'
 
 /** Режим интерфейса. Пока настройки читаются, режим неизвестен: экран,
- *  скрытый в упрощённом режиме, не монтируют и не подменяют пояснением —
+ *  скрытый в режиме сотрудника, не монтируют и не подменяют пояснением —
  *  иначе он мелькнёт. Настройки недоступны (ошибка запроса) — полный */
 export function useInterfaceMode(): InterfaceMode {
   const settings = useSettings()
@@ -112,7 +95,7 @@ export function useInterfaceMode(): InterfaceMode {
   return settings.isError ? 'full' : 'unknown'
 }
 
-/** true — включён упрощённый режим интерфейса */
+/** true — включён режим сотрудника */
 export function useSimpleInterface(): boolean {
   return useInterfaceMode() === 'simple'
 }
