@@ -13,8 +13,9 @@ from typing import Literal, Protocol, cast
 from fastapi import APIRouter, BackgroundTasks
 
 from sbx_studio.api.deps import BootstrapDep, StateDep
-from sbx_studio.api.errors import ApiError
+from sbx_studio.api.errors import ApiError, from_service
 from sbx_studio.ops.models import Operation
+from sbx_studio.sandboxes.resources import SystemResources
 from sbx_studio.shared.models import CamelModel, UtcDateTime
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.text import Localized
@@ -72,6 +73,28 @@ def status(state: StateDep) -> SystemStatus:
         warning=warning,
         dev_origin=state.config.dev_origin,
     )
+
+
+class SystemResourcesProvider(Protocol):
+    """Стык ресурсов машины и занятости песочниц (T-3.14.13, FR-REG-13).
+
+    Службу заводит корень композиции (`sandboxes.resources.ResourcesService`);
+    маршрут только спрашивает её.
+    """
+
+    def resources(self) -> SystemResources: ...
+
+
+@router.get("/resources", response_model=SystemResources)
+def resources(state: StateDep) -> SystemResources:
+    """Ресурсы машины и сумма по работающим песочницам; без sbx `used` = null."""
+    provider = state.system_resources
+    if provider is None:
+        raise ApiError(503, "system.no_sbx", technical="resources service is unavailable")
+    try:
+        return cast(SystemResources, provider.resources())
+    except CodeError as error:
+        raise from_service(error) from error
 
 
 @router.post("/exit", status_code=202)

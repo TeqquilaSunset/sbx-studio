@@ -23,6 +23,7 @@ from sbx_studio.profiles.service import ProfileService
 from sbx_studio.registry.passport import StorePassportService
 from sbx_studio.registry.resolution import RegistryReleaseResolver
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.store.settings import SettingsStore
 
 
 @dataclass
@@ -44,6 +45,7 @@ def build_launch_part(
     transport: httpx.AsyncBaseTransport | None = None,
     registry_releases: RegistryReleaseResolver | None = None,
     passports: StorePassportService | None = None,
+    settings: SettingsStore | None = None,
 ) -> LaunchPart:
     """Собирает службу запуска и роутер; зависимости пришли из композиции."""
     service = LaunchService(
@@ -56,6 +58,7 @@ def build_launch_part(
         registry_releases=registry_releases,
         passports=passports,
         demo=state.demo,
+        settings=settings,
     )
     return LaunchPart(service=service, router=build_launch_router(service))
 

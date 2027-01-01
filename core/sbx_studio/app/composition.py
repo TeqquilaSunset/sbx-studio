@@ -108,6 +108,7 @@ from sbx_studio.render.file import RenderFile
 from sbx_studio.render.operations import RenderRevision, RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
+from sbx_studio.sandboxes.resources import ResourcesService
 from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
@@ -607,6 +608,9 @@ def compose(
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
+    # Ресурсы машины и сумма по работающим песочницам (T-3.14.13, FR-REG-13):
+    # маршрут `/system/resources`; машина читается всегда, занятость — из sbx ls.
+    state.system_resources = ResourcesService(client=client)
 
     # Часть «Переменные окружения» (пакет 2.7): переменные образа и песочницы.
     environment = build_environment_part(client, library=library)
@@ -765,6 +769,7 @@ def compose(
         library=library,
         registry_releases=registry_releases,
         passports=stores.passports,
+        settings=state.settings,
     )
 
     # --- пакет 3.6: настройки sbx ---

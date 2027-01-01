@@ -18,7 +18,7 @@ from sbx_studio.api.log_level import LogLevelControl
 from sbx_studio.api.maintenance import MaintenanceControl
 from sbx_studio.api.sbx_settings import SbxSettingsControl
 from sbx_studio.api.security import SecurityPolicy
-from sbx_studio.api.system import DaemonControl, SbxInfoProvider
+from sbx_studio.api.system import DaemonControl, SbxInfoProvider, SystemResourcesProvider
 from sbx_studio.app.auth import AuthService
 from sbx_studio.app.config import AppConfig
 from sbx_studio.ops.models import EventEnvelope
@@ -71,6 +71,8 @@ class AppState:
         self.bus: EventBusLike | None = None
         self.library_service: Any | None = None
         self.sbx_provider: SbxInfoProvider | None = None
+        # Ресурсы машины и занятость песочниц (T-3.14.13); до интеграции — None.
+        self.system_resources: SystemResourcesProvider | None = None
         # Управление демоном `sbx` (T-3.6.1); до интеграции — None.
         self.daemon_control: DaemonControl | None = None
         # Пакет 3.6 (T-3.6.2…T-3.6.11): занятое место и скорость записи, уровень

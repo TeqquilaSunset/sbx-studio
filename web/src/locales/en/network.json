@@ -198,7 +198,16 @@
     "removeConsequence": "access to {{resource}} via this rule stops immediately",
     "addFirst": "Add the first rule",
     "openDetails": "Rule details for {{resource}}",
-    "httpRule": "HTTP rule"
+    "httpRule": "HTTP rule",
+    "rememberLabel": "Remember in the profile",
+    "rememberHint": "The hosts go to the profile permissions and are granted on every sandbox launch.",
+    "rememberLoading": "Loading profiles…",
+    "rememberNoProfile": "The sandbox was created outside a profile — there is nowhere to remember the rule",
+    "rememberOnlyAllow": "Only an allow can be remembered",
+    "rememberAlready": "Already remembered in the profile",
+    "rememberedNotice": "Remembered in the profile: {{hosts}}. Each launch grants the rule again.",
+    "rememberFailed": "Could not remember the host in the profile",
+    "rememberProfileFailedText": "The rule was allowed, but the host was not saved to the profile — it may be missing on the next launch."
   },
   "effective": {
     "title": "Effective list of allowed hosts",
@@ -247,7 +256,15 @@
     "hiddenNotice": "Host {{host}} is hidden in the log — the Show hidden switch brings it back.",
     "unhiddenNotice": "Host {{host}} is visible in the log again.",
     "groupAdded": "The host was added to group {{group}}.",
-    "hideFailed": "Could not change the noise filter"
+    "hideFailed": "Could not change the noise filter",
+    "rememberAction": "Allow and remember",
+    "rememberedAction": "Already remembered",
+    "rememberAlready": "The host is already remembered in the profile — each launch grants the rule again",
+    "rememberNoProfile": "The sandbox was created outside a profile — there is nowhere to remember the rule",
+    "rememberedNotice": "Host {{host}} is allowed and remembered in the profile — the rule applies on every launch.",
+    "rememberRuleFailed": "The rule was not submitted",
+    "rememberProfileFailed": "Could not remember the host in the profile",
+    "rememberProfileFailedText": "The sandbox rule was allowed, but the host was not saved to the profile: {{host}}. The host may be missing on the next launch."
   },
   "action": {
     "title": "Allow host {{host}}",

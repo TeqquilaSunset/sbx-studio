@@ -119,6 +119,28 @@
         }
       }
     },
+    "/api/v1/system/resources": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Resources",
+        "description": "Ресурсы машины и сумма по работающим песочницам; без sbx `used` = null.",
+        "operationId": "resources_api_v1_system_resources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemResources"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/exit": {
       "post": {
         "tags": [
@@ -12192,6 +12214,32 @@
         "title": "LoginSessionInfo",
         "description": "Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9)."
       },
+      "MachineResources": {
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "title": "Cpus"
+          },
+          "memoryBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memorybytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpus"
+        ],
+        "title": "MachineResources",
+        "description": "Возможности машины: число процессоров и физическая память в байтах.\n\n``memoryBytes`` — ``None``, если ОС не дала объём памяти; процессоры —\nчисло, 0 если неизвестно."
+      },
       "McpAuthBody": {
         "properties": {
           "scopes": {
@@ -13844,6 +13892,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14146,6 +14197,21 @@
         "title": "ProfileList",
         "description": "Список профилей с живыми фактами и перечнем нечитаемых файлов."
       },
+      "ProfileNetwork": {
+        "properties": {
+          "extraAllow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extraallow"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileNetwork",
+        "description": "Сеть профиля: дополнительные разрешения, выданные с «запомнить» (5.3).\n\n`extraAllow` — хосты, которые профиль разрешает при каждом запуске\n(правило песочницы действует до её пересоздания, а профиль выдаёт его\nснова). Список может быть пустым; существующие профили без блока читаются\nкак пустой список."
+      },
       "ProfilePolicyView": {
         "properties": {
           "name": {
@@ -14277,6 +14343,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14353,6 +14422,9 @@
           "sandbox": {
             "$ref": "#/components/schemas/ProfileSandbox"
           },
+          "network": {
+            "$ref": "#/components/schemas/ProfileNetwork"
+          },
           "provider": {
             "anyOf": [
               {
@@ -14410,7 +14482,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileResources",
-        "description": "Ресурсы песочницы; `None` — значения по умолчанию `sbx`."
+        "description": "Ресурсы песочницы; `None` — значения по умолчанию `sbx`.\n\nПорядок источников при запуске (T-3.14.13): профиль → ресурсы образа →\nнастройка приложения `defaultResources` → умолчание `sbx`; каждое поле\nвыбирается независимо (`launch.plan.effective_resources`)."
       },
       "ProfileSandbox": {
         "properties": {
@@ -18840,6 +18912,30 @@
         "title": "StoreUseResult",
         "description": "Итог создания или обновления образа библиотеки по выпуску реестра."
       },
+      "SystemResources": {
+        "properties": {
+          "machine": {
+            "$ref": "#/components/schemas/MachineResources"
+          },
+          "used": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsedResources"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "machine"
+        ],
+        "title": "SystemResources",
+        "description": "Ответ ``GET /api/v1/system/resources``: машина и занятость."
+      },
       "SystemStatus": {
         "properties": {
           "version": {
@@ -19552,6 +19648,31 @@
         ],
         "title": "UnreadableProfileFile",
         "description": "Файл профиля, который не удалось прочитать: имя файла и код ошибки."
+      },
+      "UsedResources": {
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "title": "Cpus"
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "title": "Memorybytes"
+          },
+          "sandboxes": {
+            "type": "integer",
+            "title": "Sandboxes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpus",
+          "memoryBytes",
+          "sandboxes"
+        ],
+        "title": "UsedResources",
+        "description": "Сумма ресурсов работающих песочниц и их число."
       },
       "ValidateOut": {
         "properties": {
