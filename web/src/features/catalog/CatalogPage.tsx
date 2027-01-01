@@ -29,13 +29,16 @@ import {
 import type {
   ErrorBody,
   Operation,
+  StoreSummary,
   StoreUseResult,
 } from '@/shared/api/contracts'
 import { useTrackedOperation } from '@/shared/api/queries'
+import { useHealth } from '@/features/diagnostics/use-health'
 import {
   useTemplates,
   distributionKeys,
 } from '@/features/distribution/use-distribution'
+import { LoginRequiredPanel } from '@/features/login/LoginRequiredPanel'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { AlertsSection } from '@/features/overview/AlertsSection'
@@ -46,6 +49,7 @@ import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { EmptyState, LoadingState, WarningList } from '@/features/shell/states'
 import { StoreFormDialog } from '@/features/stores/StoreForm'
 import { StoreOperationProgress } from '@/features/stores/StoreOperationProgress'
+import { StorePasswordDialog } from '@/features/stores/StorePasswordDialog'
 import { storeKeys, useStores } from '@/features/stores/use-stores'
 import { formatDate, formatSize } from '@/shared/lib/format'
 import { ActionMenu, type ActionMenuItem } from '@/shared/ui/action-menu'
@@ -141,6 +145,9 @@ export function CatalogPage() {
 
   const storesQuery = useStores()
   const storeList = useMemo(() => storesQuery.data ?? [], [storesQuery.data])
+  const health = useHealth()
+  const authCheck = health.data?.checks.find((check) => check.id === 'auth')
+  const loginExpired = authCheck?.status === 'fail'
   const catalogQueries = useQueries({
     queries: storeList.map((store) => ({
       queryKey: storeKeys.catalog(store.id),
@@ -243,10 +250,15 @@ export function CatalogPage() {
   const [launchError, setLaunchError] = useState<{
     rowKey: string
     body: ErrorBody
+    row: CatalogReleaseRow
   } | null>(null)
   const [keyContext, setKeyContext] = useState<{
     provider: string
     env: string
+  } | null>(null)
+  const [passwordTarget, setPasswordTarget] = useState<{
+    store: StoreSummary
+    resume?: () => Promise<unknown> | void
   } | null>(null)
   const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
   const [useError, setUseError] = useState<ErrorBody | null>(null)
@@ -329,6 +341,14 @@ export function CatalogPage() {
     void queryClient.invalidateQueries({ queryKey: ['alerts'] })
   }
 
+  const openStorePassword = (
+    storeId: string,
+    resume?: () => Promise<unknown> | void,
+  ) => {
+    const store = storeList.find((item) => item.id === storeId)
+    if (store) setPasswordTarget({ store, resume })
+  }
+
   const openSettings = (row: CatalogReleaseRow) => {
     const target = runSettingsTarget(profiles, row.item.image, row.item.version)
     if (target.kind === 'edit') {
@@ -351,7 +371,7 @@ export function CatalogPage() {
       applyOperation(queryClient, operation)
       setActive({ kind: 'launch', row, operation })
     } catch (cause) {
-      setLaunchError({ rowKey: row.key, body: toErrorBody(cause) })
+      setLaunchError({ rowKey: row.key, body: toErrorBody(cause), row })
     } finally {
       setSubmitting(null)
     }
@@ -478,6 +498,9 @@ export function CatalogPage() {
       : null
   const keyNeeded =
     active?.kind === 'launch' ? keyNeededOf(operationError) : null
+  const loginRequired =
+    active?.kind === 'launch' && operationError?.code === 'login.required'
+  const operationUnauthorized = operationError?.code === 'store.unauthorized'
   // Панель «Нужен ключ» переживает повторный запуск: контекст запоминается
   // при нажатии «Записать и запустить», когда новая операция приходит уже без
   // ошибки, и панель ведёт запись ключа и проверку до закрытия операции.
@@ -541,26 +564,41 @@ export function CatalogPage() {
       )
     }
 
-    const storeErrors = failedStores.map(({ store, query }) => (
-      <div
-        key={store.id}
-        className="flex flex-col items-start gap-2"
-        data-testid={`catalog-store-error-${store.id}`}
-      >
-        <ApiErrorCard
-          title={t('storeCatalogFailed', { store: storeLabel(store) })}
-          error={toErrorBody(query?.error)}
-          namespaces={ISSUE_NAMESPACES}
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => void query?.refetch()}
+    const storeErrors = failedStores.map(({ store, query }) => {
+      const error = toErrorBody(query?.error)
+      const unauthorized = error.code === 'store.unauthorized'
+      return (
+        <div
+          key={store.id}
+          className="flex flex-col items-start gap-2"
+          data-testid={`catalog-store-error-${store.id}`}
         >
-          {t('common:actions.retry')}
-        </Button>
-      </div>
-    ))
+          <ApiErrorCard
+            title={t('storeCatalogFailed', { store: storeLabel(store) })}
+            error={error}
+            namespaces={ISSUE_NAMESPACES}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            {unauthorized ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => openStorePassword(store.id)}
+              >
+                {t('stores:password.action')}
+              </Button>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void query?.refetch()}
+            >
+              {t('common:actions.retry')}
+            </Button>
+          </div>
+        </div>
+      )
+    })
 
     if (entries.length === 0) {
       return (
@@ -627,18 +665,41 @@ export function CatalogPage() {
             data-testid="catalog-launch-error"
             data-error-code={launchError.body.code}
           >
-            <ApiErrorCard
-              title={t('launchFailed')}
-              error={launchError.body}
-              namespaces={ISSUE_NAMESPACES}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setLaunchError(null)}
-            >
-              {t('operation.close')}
-            </Button>
+            {launchError.body.code === 'login.required' ? (
+              <LoginRequiredPanel
+                onContinue={() => startLaunch(launchError.row)}
+              />
+            ) : (
+              <>
+                <ApiErrorCard
+                  title={t('launchFailed')}
+                  error={launchError.body}
+                  namespaces={ISSUE_NAMESPACES}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  {launchError.body.code === 'store.unauthorized' ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        openStorePassword(launchError.row.storeId, () =>
+                          startLaunch(launchError.row),
+                        )
+                      }
+                    >
+                      {t('stores:password.action')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setLaunchError(null)}
+                  >
+                    {t('operation.close')}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         ) : null}
         {active && current ? (
@@ -703,12 +764,27 @@ export function CatalogPage() {
                 env={activeKeyContext.env}
                 relaunch={relaunchActive}
               />
+            ) : loginRequired ? (
+              <LoginRequiredPanel onContinue={relaunchActive} />
             ) : operationError ? (
-              <ApiErrorCard
-                title={t('operation.failed')}
-                error={operationError}
-                namespaces={ISSUE_NAMESPACES}
-              />
+              <div className="flex flex-col items-start gap-2">
+                <ApiErrorCard
+                  title={t('operation.failed')}
+                  error={operationError}
+                  namespaces={ISSUE_NAMESPACES}
+                />
+                {operationUnauthorized && active.kind === 'launch' ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      openStorePassword(active.row.storeId, relaunchActive)
+                    }
+                  >
+                    {t('stores:password.action')}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
             {current.status === 'interrupted' ? (
               <p role="alert" className="m-0 text-md text-danger">
@@ -789,7 +865,8 @@ export function CatalogPage() {
                   const launchPending =
                     submitting?.kind === 'launch' &&
                     submitting.rowKey === row.key
-                  const launchDisabled = busy && !launchPending
+                  const launchDisabled =
+                    (busy && !launchPending) || loginExpired
                   const downloadDisabledReason = row.loaded
                     ? t('menu.downloadDisabled')
                     : busy
@@ -844,11 +921,13 @@ export function CatalogPage() {
                       },
                     },
                   ]
-                  const launchHint = t('launchAria', {
-                    image: row.item.image,
-                    version: row.item.version,
-                    store: row.storeTitle,
-                  })
+                  const launchHint = loginExpired
+                    ? t('loginRequired.disabledHint')
+                    : t('launchAria', {
+                        image: row.item.image,
+                        version: row.item.version,
+                        store: row.storeTitle,
+                      })
                   return (
                     <TableRow
                       key={row.key}
@@ -956,6 +1035,12 @@ export function CatalogPage() {
 
       <AlertsSection />
 
+      {loginExpired ? (
+        <div data-testid="catalog-login-required">
+          <LoginRequiredPanel onContinue={() => refresh()} />
+        </div>
+      ) : null}
+
       {renderContent()}
 
       {storeFormOpen ? (
@@ -965,6 +1050,24 @@ export function CatalogPage() {
           onSaved={() => {
             setStoreFormOpen(false)
             void queryClient.invalidateQueries({ queryKey: storeKeys.list })
+          }}
+        />
+      ) : null}
+
+      {passwordTarget ? (
+        <StorePasswordDialog
+          store={passwordTarget.store}
+          onClose={() => setPasswordTarget(null)}
+          onSaved={() => {
+            const target = passwordTarget
+            setPasswordTarget(null)
+            const index = storeList.findIndex(
+              (item) => item.id === target.store.id,
+            )
+            if (index >= 0) void catalogQueries[index]?.refetch()
+            void storesQuery.refetch()
+            void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+            if (target.resume) void target.resume()
           }}
         />
       ) : null}

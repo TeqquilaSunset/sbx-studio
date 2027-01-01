@@ -2,6 +2,15 @@
   "title": "Docker sign-in",
   "widgetLabel": "Sign-in terminal",
   "intro": "Sign-in runs in a terminal inside the app: sbx login prints a link, the browser confirms sign-in, and sbx diagnose checks the result. The wait is at most 5 minutes.",
+  "overlay": {
+    "hint": "Sign in to Docker — the interrupted action will continue automatically after sign-in."
+  },
+  "required": {
+    "title": "Docker sign-in has expired",
+    "hint": "Docker no longer accepts the sign-in: a sandbox cannot be launched without it. Sign in again — the action will continue automatically.",
+    "action": "Sign in and continue",
+    "continueFailed": "Could not continue the action after sign-in"
+  },
   "status": {
     "none": "Not authorized",
     "pending": "Waiting for sign-in",

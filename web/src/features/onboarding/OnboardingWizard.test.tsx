@@ -1455,6 +1455,8 @@ describe('шаг хранилища в режиме сотрудника (FR-ONB
       within(dialog).getByLabelText(/^Адрес/),
       'nexus.corp.local:8443',
     )
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
 
     await waitFor(() => expect(saveStore).toHaveBeenCalled())

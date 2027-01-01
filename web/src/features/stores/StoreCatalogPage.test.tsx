@@ -27,6 +27,7 @@ import type {
   Operation,
   OperationStep,
   StoreCatalog,
+  StoreDocument,
   StoreReleasePassport,
   StoreSummary,
   SystemStatus,
@@ -47,6 +48,15 @@ const NEXUS: StoreSummary = {
   file: null,
   publicationCount: 3,
   credentialPresent: true,
+}
+
+const NEXUS_DOCUMENT: StoreDocument = {
+  schema: 1,
+  title: 'Корпоративный Nexus',
+  kind: 'oci',
+  endpoint: 'nexus.corp.local:8443',
+  namespace: 'sbx',
+  auth: { method: 'credentials', username: 'sbx-deploy' },
 }
 
 const BACKUP: StoreSummary = {
@@ -459,6 +469,70 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     await user.click(screen.getByRole('button', { name: 'Повторить' }))
     expect(await screen.findByText('Каталог пуст')).toBeInTheDocument()
     expect(catalogSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('401 при чтении каталога: «Обновить пароль» сохраняет пароль и перечитывает каталог', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    let unauthorized = true
+    const catalogSpy = vi.spyOn(api, 'catalog').mockImplementation(async () => {
+      if (unauthorized) {
+        throw new ApiError(502, errorBody('store.unauthorized'))
+      }
+      return catalog([ITEM_DOTNET])
+    })
+    vi.spyOn(api, 'getStore').mockResolvedValue({
+      document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+      hash: 'h-nexus',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const save = vi.spyOn(api, 'saveStore').mockImplementation(async () => {
+      unauthorized = false
+      return {
+        document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+        hash: 'h-nexus-2',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      }
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Не удалось прочитать каталог хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Хранилище не приняло учётные данные: проверьте вход и права доступа',
+      ),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Обновить пароль' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Обновить пароль хранилища «Корпоративный Nexus»',
+    })
+    expect(await within(dialog).findByText('sbx-deploy')).toBeInTheDocument()
+    await user.type(
+      await within(dialog).findByLabelText(/^Новый пароль/),
+      'new-pass-MARKER',
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Сохранить пароль' }),
+    )
+
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith(
+        'corp-nexus',
+        NEXUS_DOCUMENT,
+        'h-nexus',
+        'new-pass-MARKER',
+      )
+    })
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
+    expect(catalogSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(
+      screen.queryByDisplayValue('new-pass-MARKER'),
+    ).not.toBeInTheDocument()
   })
 
   it('в демо-режиме поясняет и скрывает действия импорта', async () => {

@@ -175,6 +175,26 @@ def test_every_catalog_entry_recognizes_its_text_or_code() -> None:
         assert body.hints == [entry.action_code]
 
 
+def test_docker_login_expired_gets_login_required_code() -> None:
+    """«Not signed in to Docker» — отдельный код login.required (FR-GEN-15)."""
+    client = SbxClient(runner=ProcessRunner(), executable="sbx")
+    result = ProcessResult(
+        exit_code=1,
+        stdout="",
+        stderr="error: not signed in to Docker\n",
+        duration_ms=1,
+    )
+
+    with pytest.raises(SbxError) as excinfo:
+        client._payload(result, ["ls", "--format", "json"], "ls")
+
+    body = excinfo.value.body
+    assert body.code == "login.required"
+    assert body.params["exitCode"] == 1
+    assert [detail.code for detail in body.details] == ["cli.docker_login_expired.cause"]
+    assert body.hints == ["cli.docker_login_expired.action"]
+
+
 @pytest.mark.parametrize("exit_code", [1, 125])
 def test_real_not_found_probes_hit_sandbox_not_found(exit_code: int) -> None:
     text = REAL_SANDBOX_NOT_FOUND

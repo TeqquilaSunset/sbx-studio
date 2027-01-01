@@ -1555,6 +1555,69 @@ async def test_registry_unreachable_runs_from_cache_and_marks_launch(tmp_path: P
     assert "using cached template if present" in log
 
 
+async def test_docker_login_expired_fails_with_login_required(tmp_path: Path) -> None:
+    """Истёкший вход в Docker — код login.required, а не общий сбой команды (FR-GEN-15)."""
+    client = LaunchClient()
+    client.templates = [template()]
+
+    def deny(*, on_output: Any = None) -> list[Any]:
+        del on_output
+        raise SbxError(
+            "sbx.command_failed",
+            {"args": ["template", "ls", "--json"], "exitCode": 1},
+            "template ls: sbx exited with code 1",
+            raw="error: not signed in to Docker\n",
+            exit_code=1,
+        )
+
+    client.list_all_templates = deny  # type: ignore[method-assign]
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "login.required"
+    assert [detail.code for detail in done.error.details] == ["cli.docker_login_expired.cause"]
+    assert "cli.docker_login_expired.action" in done.error.hints
+    assert _step(done, "check").status is StepStatus.FAILED
+
+
+async def test_registry_create_login_expired_keeps_login_required(tmp_path: Path) -> None:
+    """Отказ «not signed in to Docker» при создании из реестра не маскируется сбоем реестра."""
+    client = LaunchClient()
+    client.templates = []
+    client.create_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["create"], "exitCode": 1},
+        "create sandbox: sbx exited with code 1",
+        raw="error: not signed in to Docker\n",
+        exit_code=1,
+    )
+    resolver = FakeRegistryReleases(registry_resolution(RegistryReleaseState.READY))
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "login.required"
+    assert _step(done, "sandbox").status is StepStatus.FAILED
+
+
 async def test_registry_pull_failure_wraps_cli_error(tmp_path: Path) -> None:
     client = LaunchClient()
     client.templates = []

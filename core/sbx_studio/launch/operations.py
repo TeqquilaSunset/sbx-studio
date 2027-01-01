@@ -777,6 +777,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                                 skills=profile.sandbox.skills,
                             )
                     except SbxError as error:
+                        # Истёкший вход в Docker — не «реестр недоступен»: код
+                        # login.required (FR-GEN-15) сохраняется для интерфейса.
+                        if error.body.code == "login.required":
+                            raise
                         if registry_release is not None and error.body.code != "sbx.cancelled":
                             raise _registry_unavailable_error(
                                 image_name, version, registry_release, error

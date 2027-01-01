@@ -4,7 +4,7 @@
 // удаление локального шаблона, доверие один раз на хранилище за сеанс,
 // оповещения полосой, ошибка одного хранилища и пустое состояние.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -20,19 +20,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, wireEvents } from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   AlertsView,
   CatalogItem,
   DocumentEnvelope,
   DocumentSummary,
+  EnvironmentHealth,
   ErrorBody,
+  LoginSessionInfo,
   Operation,
   OperationStep,
   ProfileList,
   ProfileView,
   SandboxSummary,
   StoreCatalog,
+  StoreDocument,
   StoreReleasePassport,
   StoreSummary,
   StoreUseResult,
@@ -57,6 +61,15 @@ const NEXUS: StoreSummary = {
   file: null,
   publicationCount: 3,
   credentialPresent: true,
+}
+
+const NEXUS_DOCUMENT: StoreDocument = {
+  schema: 1,
+  title: 'Корпоративный Nexus',
+  kind: 'oci',
+  endpoint: 'nexus.corp.local:8443',
+  namespace: 'sbx',
+  auth: { method: 'credentials', username: 'sbx-deploy' },
 }
 
 const BACKUP: StoreSummary = {
@@ -217,6 +230,35 @@ function errorBody(code: string): ErrorBody {
   }
 }
 
+function loginSession(
+  overrides: Partial<LoginSessionInfo> = {},
+): LoginSessionInfo {
+  return {
+    id: 'login-1',
+    status: 'pending',
+    authUrl: null,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    expiresAt: '2026-12-16T10:05:00.000Z',
+    finishedAt: null,
+    error: null,
+    tail: [],
+    ...overrides,
+  }
+}
+
+function mockLoginApis() {
+  vi.spyOn(api, 'getLoginSession').mockResolvedValue(null)
+  const startLogin = vi
+    .spyOn(api, 'startLogin')
+    .mockResolvedValue(loginSession())
+  vi.spyOn(api, 'sendLoginInput').mockResolvedValue(undefined)
+  vi.spyOn(api, 'resizeLogin').mockResolvedValue(undefined)
+  vi.spyOn(api, 'cancelLogin').mockResolvedValue(
+    loginSession({ status: 'cancelled' }),
+  )
+  return { startLogin }
+}
+
 function step(id: string, status: OperationStep['status']): OperationStep {
   return {
     id,
@@ -269,6 +311,42 @@ interface MockOptions {
   images?: DocumentSummary[]
   imageDocs?: Record<string, DocumentEnvelope>
   operations?: Record<string, Operation>
+  health?: EnvironmentHealth
+  refreshedHealth?: EnvironmentHealth
+}
+
+function health(checks: EnvironmentHealth['checks'] = []): EnvironmentHealth {
+  const count = (status: EnvironmentHealth['checks'][number]['status']) =>
+    checks.filter((item) => item.status === status).length
+  return {
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: null,
+    checks,
+    summary: {
+      ok: count('ok'),
+      warn: count('warn'),
+      fail: count('fail'),
+      unknown: count('unknown'),
+      skipped: count('skipped'),
+    },
+  }
+}
+
+function healthWithAuth(status: 'ok' | 'fail'): EnvironmentHealth {
+  return health([
+    {
+      id: 'auth',
+      status,
+      detail:
+        status === 'fail'
+          ? { code: 'health.detail.auth_required', params: {} }
+          : { code: 'health.detail.auth_ok', params: {} },
+      problem: null,
+      action: null,
+      diagnoseId: 'authentication',
+    },
+  ])
 }
 
 function mockApi(options: MockOptions = {}) {
@@ -322,16 +400,25 @@ function mockApi(options: MockOptions = {}) {
     }
     return found
   })
+  const currentHealth = options.health ?? health()
+  vi.spyOn(api, 'getHealth').mockResolvedValue(currentHealth)
+  vi.spyOn(api, 'refreshHealth').mockResolvedValue(
+    options.refreshedHealth ?? currentHealth,
+  )
 }
 
 function renderCatalog(initial = '/catalog') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const bridge = wireEvents(api, client)
+  const loginBus = bridge.loginBus
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <Outlet />
+        <BridgeContext.Provider value={bridge}>
+          <Outlet />
+        </BridgeContext.Provider>
       </QueryClientProvider>
     ),
   })
@@ -396,7 +483,7 @@ function renderCatalog(initial = '/catalog') {
     history: createMemoryHistory({ initialEntries: [initial] }),
   })
   render(<RouterProvider router={router} />)
-  return { client, router }
+  return { client, router, loginBus }
 }
 
 function rowEl(key: string): HTMLElement {
@@ -1326,6 +1413,267 @@ describe('CatalogPage — меню «Ещё»', () => {
       await screen.findByRole('dialog', {
         name: 'Доверять хранилищу «Резервные тары»?',
       }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('CatalogPage — 401 хранилища и истёкший вход в Docker', () => {
+  it('401 при чтении каталога: «Обновить пароль» сохраняет пароль и перечитывает каталог', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      catalogs: {
+        'corp-nexus': new ApiError(502, errorBody('store.unauthorized')),
+        'backup-tars': catalog('backup-tars', [LEGACY]),
+      },
+    })
+    let unauthorized = true
+    vi.mocked(api.catalog).mockImplementation(async (storeId) => {
+      if (storeId === 'corp-nexus' && unauthorized) {
+        throw new ApiError(502, errorBody('store.unauthorized'))
+      }
+      return storeId === 'corp-nexus'
+        ? catalog('corp-nexus', [OPENCODE])
+        : catalog('backup-tars', [LEGACY])
+    })
+    vi.spyOn(api, 'getStore').mockResolvedValue({
+      document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+      hash: 'h-nexus',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const save = vi.spyOn(api, 'saveStore').mockImplementation(async () => {
+      unauthorized = false
+      return {
+        document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+        hash: 'h-nexus-2',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      }
+    })
+    renderCatalog()
+
+    const errorBlock = await screen.findByTestId(
+      'catalog-store-error-corp-nexus',
+    )
+    expect(
+      within(errorBlock).getByText(
+        'Хранилище не приняло учётные данные: проверьте вход и права доступа',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(errorBlock).getByRole('button', { name: 'Обновить пароль' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Обновить пароль хранилища «Корпоративный Nexus»',
+    })
+    expect(await within(dialog).findByText('sbx-deploy')).toBeInTheDocument()
+    const input = await within(dialog).findByLabelText(/^Новый пароль/)
+    expect(input).toHaveAttribute('type', 'password')
+    await user.type(input, 'new-pass-MARKER')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Сохранить пароль' }),
+    )
+
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith(
+        'corp-nexus',
+        NEXUS_DOCUMENT,
+        'h-nexus',
+        'new-pass-MARKER',
+      )
+    })
+    expect(await findRow('corp-nexus:opencode:0.1.0')).toBeInTheDocument()
+    expect(
+      screen.queryByDisplayValue('new-pass-MARKER'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('401 при запуске из каталога: «Обновить пароль» и повторный запуск', async () => {
+    const user = userEvent.setup()
+    const succeeded = operation('op-ok', 'succeeded', {
+      steps: [step('open', 'succeeded')],
+    })
+    mockApi({
+      catalogs: {
+        'corp-nexus': catalog('corp-nexus', [OPENCODE]),
+        'backup-tars': catalog('backup-tars', []),
+      },
+      operations: { 'op-ok': succeeded },
+    })
+    vi.spyOn(api, 'getStore').mockResolvedValue({
+      document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+      hash: 'h-nexus',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'saveStore').mockResolvedValue({
+      document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+      hash: 'h-nexus-2',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const launchSpy = vi
+      .spyOn(api, 'launchCatalogRelease')
+      .mockRejectedValueOnce(new ApiError(502, errorBody('store.unauthorized')))
+      .mockResolvedValueOnce(succeeded)
+    renderCatalog()
+
+    const row = await findRow('corp-nexus:opencode:0.1.0')
+    await user.click(within(row).getByRole('button', { name: 'Запустить' }))
+    const trustDialog = await screen.findByRole('dialog', {
+      name: 'Доверять хранилищу «Корпоративный Nexus»?',
+    })
+    await user.click(
+      within(trustDialog).getByRole('button', {
+        name: 'Доверять и продолжить',
+      }),
+    )
+
+    const errorBlock = await screen.findByTestId('catalog-launch-error')
+    expect(errorBlock).toHaveAttribute('data-error-code', 'store.unauthorized')
+    await user.click(
+      within(errorBlock).getByRole('button', { name: 'Обновить пароль' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Обновить пароль хранилища «Корпоративный Nexus»',
+    })
+    await user.type(
+      await within(dialog).findByLabelText(/^Новый пароль/),
+      'new-pass',
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Сохранить пароль' }),
+    )
+
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(2))
+    expect(launchSpy).toHaveBeenNthCalledWith(2, {
+      storeId: 'corp-nexus',
+      image: 'opencode',
+      version: '0.1.0',
+    })
+    expect(
+      await screen.findByText('Образ opencode 0.1.0 запущен'),
+    ).toBeInTheDocument()
+  })
+
+  it('вход в Docker истёк: полоса на каталоге, кнопки запуска недоступны, после входа данные обновляются', async () => {
+    const user = userEvent.setup()
+    mockApi({
+      catalogs: {
+        'corp-nexus': catalog('corp-nexus', [OPENCODE]),
+        'backup-tars': catalog('backup-tars', []),
+      },
+      health: healthWithAuth('fail'),
+      refreshedHealth: healthWithAuth('ok'),
+    })
+    const { startLogin } = mockLoginApis()
+    const catalogSpy = vi.mocked(api.catalog)
+    const { loginBus } = renderCatalog()
+
+    const banner = await screen.findByTestId('catalog-login-required')
+    expect(within(banner).getByText('Вход в Docker истёк')).toBeInTheDocument()
+    const row = await findRow('corp-nexus:opencode:0.1.0')
+    expect(
+      within(row).getByRole('button', { name: 'Запустить' }),
+    ).toBeDisabled()
+    const before = catalogSpy.mock.calls.length
+
+    await user.click(
+      within(banner).getByRole('button', { name: 'Войти и продолжить' }),
+    )
+    await screen.findByRole('dialog', { name: 'Вход в Docker' })
+    expect(startLogin).toHaveBeenCalledTimes(1)
+    act(() => {
+      loginBus.publish({
+        session: loginSession({
+          status: 'authenticated',
+          finishedAt: '2026-12-16T10:00:05.000Z',
+        }),
+      })
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId('catalog-login-required'),
+      ).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(
+        within(row).getByRole('button', { name: 'Запустить' }),
+      ).toBeEnabled()
+    })
+    await waitFor(() => {
+      expect(catalogSpy.mock.calls.length).toBeGreaterThan(before)
+    })
+  })
+
+  it('запуск с ошибкой login.required: карточка «Войти и продолжить» и повторный запуск', async () => {
+    const user = userEvent.setup()
+    const loginError: ErrorBody = {
+      code: 'login.required',
+      params: { args: ['template', 'ls'], exitCode: 1 },
+      technical: 'template ls: sbx exited with code 1',
+      details: [{ code: 'cli.docker_login_expired.cause', params: {} }],
+      hints: ['cli.docker_login_expired.action'],
+      output: 'error: not signed in to Docker',
+    }
+    const failed = operation('op-login-fail', 'failed', {
+      error: loginError,
+      steps: [step('check', 'failed')],
+    })
+    const succeeded = operation('op-ok', 'succeeded', {
+      steps: [step('open', 'succeeded')],
+    })
+    mockApi({
+      catalogs: {
+        'corp-nexus': catalog('corp-nexus', [OPENCODE]),
+        'backup-tars': catalog('backup-tars', []),
+      },
+      operations: { 'op-login-fail': failed, 'op-ok': succeeded },
+    })
+    const launchSpy = vi
+      .spyOn(api, 'launchCatalogRelease')
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(succeeded)
+    mockLoginApis()
+    const { loginBus } = renderCatalog()
+
+    const row = await findRow('corp-nexus:opencode:0.1.0')
+    await user.click(within(row).getByRole('button', { name: 'Запустить' }))
+    const trustDialog = await screen.findByRole('dialog', {
+      name: 'Доверять хранилищу «Корпоративный Nexus»?',
+    })
+    await user.click(
+      within(trustDialog).getByRole('button', {
+        name: 'Доверять и продолжить',
+      }),
+    )
+
+    const panel = await screen.findByTestId('catalog-operation-status')
+    expect(
+      within(panel).queryByText('Операция не выполнена'),
+    ).not.toBeInTheDocument()
+    const loginPanel = await within(panel).findByTestId('login-required-panel')
+    expect(
+      within(loginPanel).getByText('Вход в Docker истёк'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(loginPanel).getByRole('button', { name: 'Войти и продолжить' }),
+    )
+    await screen.findByRole('dialog', { name: 'Вход в Docker' })
+    act(() => {
+      loginBus.publish({
+        session: loginSession({
+          status: 'authenticated',
+          finishedAt: '2026-12-16T10:00:05.000Z',
+        }),
+      })
+    })
+
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledTimes(2))
+    expect(launchSpy).toHaveBeenNthCalledWith(2, {
+      storeId: 'corp-nexus',
+      image: 'opencode',
+      version: '0.1.0',
+    })
+    expect(
+      await screen.findByText('Образ opencode 0.1.0 запущен'),
     ).toBeInTheDocument()
   })
 })

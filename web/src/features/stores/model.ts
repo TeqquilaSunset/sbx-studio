@@ -22,6 +22,12 @@ export const STORE_ID_RE = /^[a-zA-Z0-9-]{2,41}$/
 
 const STORE_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const HTTP_SCHEME_RE = /^https?:\/\//i
+const PLAIN_HTTP_RE = /^http:\/\//i
+
+/** Адрес задан по HTTP без TLS: sbx не отправит пароль, форме нужна подсказка */
+export function isPlainHttpAddress(text: string): boolean {
+  return PLAIN_HTTP_RE.test(text.trim())
+}
 
 export type StorePreset = 'nexus' | 'other'
 
@@ -155,8 +161,10 @@ export function storeFormFromDocument(
 ): StoreFormState {
   const kind: StoreKind = document.kind === 'file' ? 'file' : 'oci'
   const auth = asRecord(document.auth)
+  // OCI-хранилище подключается по личной учётной записи (FR-REG-16):
+  // выбор «анонимно» остаётся только у файловых хранилищ.
   const authMethod: StoreAuthMethod =
-    auth.method === 'anonymous' ? 'anonymous' : 'credentials'
+    kind === 'oci' || auth.method !== 'anonymous' ? 'credentials' : 'anonymous'
   const file = asRecord(document.file)
   const rawType = stringField(file.type)
   const fileType: StoreFileType = STORE_FILE_TYPES.includes(
@@ -207,11 +215,11 @@ export function buildStoreDocument(form: StoreFormState): StoreDocument {
     endpoint: form.endpoint.trim(),
     namespace: form.namespace.trim(),
     auth:
-      form.authMethod === 'anonymous'
-        ? { method: 'anonymous' }
-        : username === ''
+      form.kind === 'oci' || form.authMethod !== 'anonymous'
+        ? username === ''
           ? { method: 'credentials' }
-          : { method: 'credentials', username },
+          : { method: 'credentials', username }
+        : { method: 'anonymous' },
   }
   const pathPrefix = form.pathPrefix.trim()
   if (pathPrefix !== '') document.pathPrefix = pathPrefix

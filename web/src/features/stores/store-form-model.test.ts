@@ -4,7 +4,15 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { parseNexusAddress, slugFromTitle, uniqueStoreId } from './model'
+import {
+  buildStoreDocument,
+  emptyStoreForm,
+  isPlainHttpAddress,
+  parseNexusAddress,
+  slugFromTitle,
+  storeFormFromDocument,
+  uniqueStoreId,
+} from './model'
 
 describe('parseNexusAddress', () => {
   it('домен без пути — реестр OCI', () => {
@@ -83,6 +91,52 @@ describe('parseNexusAddress', () => {
     expect(parseNexusAddress('   ')).toBeNull()
     expect(parseNexusAddress('ftp://x')).toBeNull()
     expect(parseNexusAddress('host/a b')).toBeNull()
+  })
+})
+
+describe('isPlainHttpAddress', () => {
+  it('http:// — без TLS, https:// и адрес без схемы — нет', () => {
+    expect(isPlainHttpAddress('http://nexus.corp.local')).toBe(true)
+    expect(isPlainHttpAddress('  HTTP://nexus.corp.local  ')).toBe(true)
+    expect(isPlainHttpAddress('https://nexus.corp.local')).toBe(false)
+    expect(isPlainHttpAddress('nexus.corp.local:8443')).toBe(false)
+  })
+})
+
+describe('форма OCI-хранилища', () => {
+  it('документ с анонимным входом открывается как вход по учётным данным', () => {
+    const form = storeFormFromDocument('corp', {
+      title: 'Corp',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local',
+      namespace: 'sbx',
+      auth: { method: 'anonymous' },
+    })
+    expect(form.authMethod).toBe('credentials')
+  })
+
+  it('документ OCI всегда пишет способ входа credentials с логином', () => {
+    const document = buildStoreDocument({
+      ...emptyStoreForm(),
+      title: 'Corp',
+      endpoint: 'nexus.corp.local',
+      username: 'deploy',
+      authMethod: 'anonymous',
+    })
+    expect(document.auth).toEqual({ method: 'credentials', username: 'deploy' })
+  })
+
+  it('файловое хранилище сохраняет прежний выбор способа входа', () => {
+    const document = buildStoreDocument({
+      ...emptyStoreForm(),
+      title: 'Files',
+      kind: 'file',
+      endpoint: 'https://files.example',
+      authMethod: 'anonymous',
+      fileType: 'nexus-raw',
+      repository: 'sbx-images',
+    })
+    expect(document.auth).toEqual({ method: 'anonymous' })
   })
 })
 

@@ -98,6 +98,9 @@
     "source": "Источник: {{reference}}",
     "confirm": "Доверять и продолжить"
   },
+  "loginRequired": {
+    "disabledHint": "Вход в Docker истёк — нажмите «Войти и продолжить»"
+  },
   "operation": {
     "launch": "Запуск образа {{image}} {{version}}",
     "download": "Скачивание образа {{image}} {{version}}",
