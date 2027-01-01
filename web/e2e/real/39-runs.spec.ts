@@ -92,7 +92,9 @@ test('список профилей, создание, правка, обзор 
   await expect(page.getByText(t.passwordHint)).toBeVisible()
   await page.getByRole('button', { name: t.save, exact: true }).click()
 
-  await expect(page).toHaveURL(/\/runs$/)
+  // Сохранение не уводит со страницы: профиль открыт по своему адресу
+  await expect(page).toHaveURL(/\/runs\/e2e-profile$/)
+  await page.goto('/runs')
   const card = page.locator(
     '[data-testid="profile-card"][data-profile-id="e2e-profile"]',
   )
@@ -110,7 +112,10 @@ test('список профилей, создание, правка, обзор 
   ).toBeVisible()
   await page.getByLabel(t.title, { exact: true }).fill(updatedTitle)
   await page.getByRole('button', { name: t.save, exact: true }).click()
-  await expect(page).toHaveURL(/\/runs$/)
+  // Правка остаётся на форме профиля и показывает «Сохранено»
+  await expect(page).toHaveURL(/\/runs\/e2e-profile$/)
+  await expect(page.getByText(/^(Сохранено|Saved)$/)).toBeVisible()
+  await page.goto('/runs')
   await expect(card).toContainText(updatedTitle)
 
   // Обзор: карточка профиля в блоке «Запуски»

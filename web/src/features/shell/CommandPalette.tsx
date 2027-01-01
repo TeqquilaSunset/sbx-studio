@@ -4,6 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { registerDialog } from '@/shared/ui/dialog-stack'
+
 import { useCommandRegistry } from './commands'
 import { useShellUi } from './shell-ui-state'
 
@@ -55,6 +57,16 @@ export function CommandPalette() {
     close(false)
     item.run()
   }
+
+  // Открытая палитра — в стеке модальных окон: «Назад» закрывает её
+  const closeRef = useRef(close)
+  useEffect(() => {
+    closeRef.current = close
+  })
+  useEffect(() => {
+    if (!paletteOpen) return
+    return registerDialog(() => closeRef.current(true))
+  }, [paletteOpen])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {

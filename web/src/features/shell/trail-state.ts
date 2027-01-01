@@ -32,6 +32,11 @@ export function setTrailSuppressed(path: string, value: boolean): void {
   notify()
 }
 
+/** true — имя объекта для адреса сейчас скрыто (без подписки) */
+export function isTrailSuppressed(path: string): boolean {
+  return suppressed.has(path)
+}
+
 /** true — хвост пути для адреса сейчас скрыт */
 export function useTrailSuppressed(path: string): boolean {
   return useSyncExternalStore(

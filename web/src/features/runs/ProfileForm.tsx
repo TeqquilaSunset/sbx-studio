@@ -120,6 +120,8 @@ export interface ProfileFormProps {
   initialImage?: string
   /** Основное действие — «Сохранить и запустить» (переход с «Песочниц») */
   launchAfterSave?: boolean
+  /** Форма открыта сразу после сохранения нового профиля */
+  savedNotice?: boolean
 }
 
 export function ProfileForm({
@@ -127,6 +129,7 @@ export function ProfileForm({
   initial,
   initialImage,
   launchAfterSave = false,
+  savedNotice = false,
 }: ProfileFormProps) {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
@@ -175,6 +178,7 @@ export function ProfileForm({
     'save' | 'launch' | null
   >(null)
   const submitting = submittingMode !== null
+  const [saved, setSaved] = useState(savedNotice)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const [idTouched, setIdTouched] = useState(false)
@@ -604,6 +608,7 @@ export function ProfileForm({
     fields.markSubmitted()
     if (!canSubmit) return
     setSubmitError(null)
+    setSaved(false)
     const normalizedForm = { ...form, openClient }
     const values = parseProfileValues(normalizedForm)
     const request = buildProfileRequest(normalizedForm, values)
@@ -616,11 +621,26 @@ export function ProfileForm({
           })
         : await createProfile.mutateAsync(request)
       draft.markSaved(normalizedForm)
+      setSaved(true)
       if (intent === 'launch') {
         void launchController.launch(view.profile)
-        void navigate({ to: '/runs/$id', params: { id: view.profile.id } })
-      } else {
-        void navigate({ to: '/runs' })
+      }
+      // Действие сохранения не уводит со страницы (FR-NAV-05): у нового
+      // профиля адрес заменяется на карточку-форму объекта, у существующего
+      // форма остаётся на месте и показывает «Сохранено»
+      if (!editing) {
+        const nextId = view.profile.id || request.id || ''
+        if (nextId !== '') {
+          void navigate({
+            to: '/runs/$id',
+            params: { id: nextId },
+            replace: true,
+            state: (previous) => ({
+              ...previous,
+              profileSaved: true,
+            }),
+          })
+        }
       }
     } catch (error) {
       setSubmitError(profileErrorBody(error))
@@ -1792,6 +1812,7 @@ export function ProfileForm({
             ? submittingMode === 'launch'
             : submittingMode === 'save'
         }
+        saved={saved && !draft.dirty}
         errorCount={errorCount}
         onErrorClick={focusFirstError}
       >

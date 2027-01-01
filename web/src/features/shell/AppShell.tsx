@@ -4,7 +4,13 @@
 // — переходы, отмена операции, тема и язык — регистрируются в реестре.
 
 import { useEffect, useRef } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -42,11 +48,13 @@ import { useShellUi } from './shell-ui-state'
 import { useAppearanceActions } from '@/features/settings/use-appearance'
 import { useCancelOperation } from '@/features/operations/use-operations'
 import { useEnvironment } from './use-environment'
+import { navigateBack, navigateForward } from './navigation-tracker'
 import './shell.css'
 
 export function AppShell() {
   const { t, i18n } = useTranslation('shell')
   const navigate = useNavigate()
+  const router = useRouter()
   const location = useLocation()
   const queryClient = useQueryClient()
   const { paletteOpen, setPaletteOpen } = useShellUi()
@@ -96,6 +104,21 @@ export function AppShell() {
 
   // Обмен билета входа из адреса выполняется до монтирования каркаса
   // (SessionGate в app/root.tsx, T-3.13.106)
+
+  // Команды навигации из оболочки приложения (T-3.14.23, 10.83): Alt+←/→ и
+  // боковые кнопки мыши шлют странице window-события sbx:navigate-back и
+  // sbx:navigate-forward; выполняются те же действия, что у кнопок строки
+  // (включая закрытие верхнего диалога для «Назад»). В браузере событий нет.
+  useEffect(() => {
+    const onBack = () => navigateBack(router.history)
+    const onForward = () => navigateForward(router.history)
+    window.addEventListener('sbx:navigate-back', onBack)
+    window.addEventListener('sbx:navigate-forward', onForward)
+    return () => {
+      window.removeEventListener('sbx:navigate-back', onBack)
+      window.removeEventListener('sbx:navigate-forward', onForward)
+    }
+  }, [router])
 
   // Ctrl+K / Cmd+K открывает и закрывает палитру (кроме безкаркасных экранов
   // и фокуса во встроенном терминале); F5 в окне приложения обновляет данные

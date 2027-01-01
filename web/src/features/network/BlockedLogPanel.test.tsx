@@ -1146,3 +1146,24 @@ describe('BlockedLogPanel — «Разрешить и запомнить» (FR-P
     ).toBeInTheDocument()
   })
 })
+
+describe('BlockedLogPanel — режим сотрудника (FR-NAV-05)', () => {
+  it('скрывает «Добавить в образ» и «Добавить в группу» в строке журнала', async () => {
+    mockBase()
+    vi.spyOn(api, 'getSettings').mockResolvedValue(
+      settings({ simpleInterface: true }),
+    )
+    renderPanel()
+
+    expect(await screen.findByText('example.com:443')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Добавить в образ' }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Добавить в группу' }),
+    ).toBeNull()
+    expect(
+      screen.getAllByRole('button', { name: /Разрешить/ }).length,
+    ).toBeGreaterThan(0)
+  })
+})

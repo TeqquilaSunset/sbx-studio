@@ -10,14 +10,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Plus,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, TriangleAlert, X } from 'lucide-react'
 
 import { ApiError, api, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ErrorDetail, Issue } from '@/shared/api/contracts'
@@ -25,6 +18,7 @@ import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { listNetworkGroups } from '@/features/network/api'
 import { checkHostService } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
+import { BackLink } from '@/features/shell/BackLink'
 import {
   ErrorState,
   LoadingState,
@@ -119,16 +113,14 @@ export function ProviderEditor({
           title={t('editor.notFound')}
           hint={t('editor.notFoundHint', { name })}
           action={
-            <Button asChild variant="secondary">
-              <Link to="/environment/providers">{t('editor.toList')}</Link>
-            </Button>
+            <BackLink to="/environment/providers" label={t('editor.toList')} />
           }
         />
       )
     }
     return (
       <div className="flex flex-col items-start gap-3">
-        <BackLink />
+        <BackLink to="/environment/providers" label={t('editor.back')} />
         {error instanceof ApiError ? (
           <ApiErrorCard
             title={t('editor.loadFailed')}
@@ -157,19 +149,6 @@ export function ProviderEditor({
       initialHash={envelope.hash}
       initialWarnings={envelope.warnings ?? []}
     />
-  )
-}
-
-function BackLink() {
-  const { t } = useTranslation('providers')
-  return (
-    <Link
-      to="/environment/providers"
-      className="inline-flex items-center gap-1 self-start text-sm underline underline-offset-2 hover:text-fg-muted"
-    >
-      <ArrowLeft aria-hidden className="size-4" />
-      {t('editor.back')}
-    </Link>
   )
 }
 
@@ -559,7 +538,7 @@ function ProviderForm({
 
   return (
     <div className="flex min-h-full flex-col gap-4">
-      <BackLink />
+      <BackLink to="/environment/providers" label={t('editor.back')} />
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-xl font-medium tracking-[-0.02em]">
           {isNew

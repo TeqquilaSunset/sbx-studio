@@ -1,37 +1,51 @@
-// Верхняя строка (6.3): путь к экрану (раздел › пункт › хвост, T-3.12.24),
-// метка демо, индикаторы демона и входа, входящие разрешения со счётчиком
-// (T-3.2.1), кнопка операций со счётчиком выполняющихся, кнопка палитры.
-// Несохранённые изменения формы — «●» перед путём и в заголовке вкладки
-// браузера / окна (T-3.12.20).
+// Верхняя строка (6.3, FR-NAV-01/02, D-79): «Назад»/«Вперёд» и список
+// последних страниц, хлебные крошки на вложенных экранах (раздел › объект ›
+// вкладка), метка демо, индикаторы демона и входа, входящие разрешения со
+// счётчиком (T-3.2.1), кнопка операций со счётчиком выполняющихся, кнопка
+// палитры. Несохранённые изменения формы — «●» перед крошками и в заголовке
+// вкладки браузера / окна (T-3.12.20).
 
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Command, ListChecks } from 'lucide-react'
-import { useRouterState } from '@tanstack/react-router'
+import { ArrowLeft, ArrowRight, Command, ListChecks } from 'lucide-react'
+import { Link, useRouter, useRouterState } from '@tanstack/react-router'
 
 import {
   useSession,
   useSystemStatus,
   useOperations,
 } from '@/shared/api/queries'
+import { useDialogStackDepth } from '@/shared/ui/dialog-stack'
 import { ApprovalsIndicator } from '@/features/network/ApprovalsIndicator'
 
+import {
+  breadcrumbsFor,
+  crumbText,
+  pageTitleFor,
+  withoutObjectCrumbs,
+} from './breadcrumbs'
 import { useAnyDirtyForm } from './form-state'
 import { navItemsForMode, useSimpleInterface } from './interface-mode'
-import { navItems, sectionTrail } from './nav'
+import { activeNavId, navItems } from './nav'
+import { HistoryMenu } from './HistoryMenu'
+import { titleFor, useNavigationHistory } from './history-trail'
+import { navigateBack, navigateForward } from './navigation-tracker'
 import { useShellUi } from './shell-ui-state'
 import { useTrailSuppressed } from './trail-state'
 
 export function TopBar() {
-  const { t, i18n } = useTranslation('shell')
+  const { t, i18n } = useTranslation(['shell', 'images', 'sandboxes'])
+  const router = useRouter()
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
+  })
+  const search = useRouterState({
+    select: (state) => state.location.search,
   })
   const status = useSystemStatus()
   const session = useSession()
   const operations = useOperations()
-  // Название раздела — по пунктам текущего режима (в режиме сотрудника
-  // часть групп и пунктов скрыта, nav.ts -> navItemsForMode)
+  // Состав меню — по текущему режиму (в режиме сотрудника часть разделов скрыта)
   const simple = useSimpleInterface()
   const navModeItems = useMemo(
     () => navItemsForMode(navItems, simple),
@@ -40,40 +54,42 @@ export function TopBar() {
   const { setPanelOpen, setPaletteOpen, panelTriggerRef, panelOpen } =
     useShellUi()
   const anyDirty = useAnyDirtyForm()
+  const nav = useNavigationHistory()
+  const dialogDepth = useDialogStackDepth()
 
-  const trail = sectionTrail(pathname, navModeItems)
-  const owner = trail.ownerKey === null ? null : t(trail.ownerKey)
-  const leaf = trail.leafKey === null ? null : t(trail.leafKey)
-  // Хвост пути несуществующего объекта не называется (T-3.13.106)
   const trailSuppressed = useTrailSuppressed(pathname)
-  const tail =
-    trail.tailKey === null
-      ? trailSuppressed
-        ? null
-        : trail.tail
-      : t(trail.tailKey)
-  // Владелец не нужен, когда название пункта начинается с него же
-  const ownerHidden = owner !== null && leaf !== null && leaf.startsWith(owner)
-  // Страница верхнего уровня без вложенного адреса названия не показывает:
-  // заголовок страницы остаётся один. Исключение — журнал операций
-  const topLevel =
-    (trail.ownerKey === null || ownerHidden) &&
-    trail.leafKey !== 'nav.operations' &&
-    trail.tailKey === null &&
-    trail.tail === null
-  const parts: string[] = []
-  if (!topLevel) {
-    if (owner !== null && !ownerHidden) parts.push(owner)
-    if (leaf !== null) parts.push(leaf)
-    if (tail !== null) parts.push(tail)
-  }
-  const trailText = parts.join(' › ')
-  // Заголовок вкладки: у страницы верхнего уровня — имя раздела из меню,
-  // у остальных — путь экрана (D-40, T-3.13.106)
-  const titleText = topLevel ? (leaf ?? '') : trailText
+  const crumbs = useMemo(() => {
+    const all = breadcrumbsFor(
+      pathname,
+      search as Record<string, unknown>,
+      navModeItems,
+    )
+    const filtered = trailSuppressed ? withoutObjectCrumbs(all) : all
+    // Текущий элемент — последняя крошка: она не ссылка
+    return filtered.map((crumb, index) =>
+      index === filtered.length - 1
+        ? { ...crumb, to: undefined, search: undefined }
+        : crumb,
+    )
+  }, [pathname, search, navModeItems, trailSuppressed])
+  const crumbLabels = crumbs.map(crumbText)
+  const trailText = crumbLabels.join(' › ')
+  const inMenu = activeNavId(pathname, navModeItems) !== null
+  // Заголовок вкладки: у вложенного экрана — крошки, у страницы раздела —
+  // её название из меню; вне меню — только имя приложения
+  const titleText =
+    crumbLabels.length > 0
+      ? trailText
+      : inMenu
+        ? pageTitleFor(
+            pathname,
+            search as Record<string, unknown>,
+            navModeItems,
+          )
+        : ''
 
   // Заголовок вкладки браузера / окна приложения: «●» — есть несохранённые
-  // изменения, раздел и путь экрана — «● <Раздел> — sbx-studio»
+  // изменения, название экрана — «● <Экран> — sbx-studio»
   useEffect(() => {
     const path = titleText === '' ? '' : `${titleText} — `
     document.title = `${anyDirty ? '● ' : ''}${path}${t('app.title')}`
@@ -81,6 +97,24 @@ export function TopBar() {
       document.title = t('app.title')
     }
   }, [anyDirty, titleText, t])
+
+  const backTitle =
+    nav.previous === null
+      ? null
+      : titleFor(nav.previous.pathname, nav.previous.search)
+  const forwardTitle =
+    nav.next === null ? null : titleFor(nav.next.pathname, nav.next.search)
+  // Подсказка над кнопкой называет страницу, куда вернёт; без истории —
+  // подпись без имени страницы (не совпадает с «Назад» полосы действий форм)
+  const backLabel =
+    backTitle === null
+      ? t('navigation.backHistory')
+      : t('navigation.backTo', { title: backTitle })
+  const forwardLabel =
+    forwardTitle === null
+      ? t('navigation.forwardHistory')
+      : t('navigation.forwardTo', { title: forwardTitle })
+  const backDisabled = !nav.canGoBack && dialogDepth === 0
 
   const running = (operations.data ?? []).filter(
     (item) => item.status === 'running' || item.status === 'cancelling',
@@ -118,19 +152,82 @@ export function TopBar() {
 
   return (
     <header className="sbx-topbar">
-      {trailText === '' ? (
+      <div className="flex flex-none items-center gap-0.5">
+        <button
+          type="button"
+          className="sbx-icon-btn"
+          onClick={() => navigateBack(router.history)}
+          disabled={backDisabled}
+          aria-label={backLabel}
+          title={backLabel}
+          data-testid="nav-back"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="sbx-icon-btn"
+          onClick={() => navigateForward(router.history)}
+          disabled={!nav.canGoForward}
+          aria-label={forwardLabel}
+          title={forwardLabel}
+          data-testid="nav-forward"
+        >
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+        <HistoryMenu
+          key={nav.currentIndex}
+          entries={nav.recent}
+          onSelect={(entry) => {
+            router.history.go(entry.index - nav.currentIndex)
+          }}
+        />
+      </div>
+
+      {crumbs.length === 0 ? (
         <div className="min-w-0 flex-1 truncate text-sm font-medium">
           {dirtyMarker}
         </div>
       ) : (
-        // Путь к экрану — ориентир навигации с подписью (T-3.13.116):
-        // aria-label на обычном div программы чтения не объявляют
+        // Крошки — ориентир навигации с подписью (T-3.13.116): aria-label на
+        // обычном div программы чтения не объявляют
         <nav
-          className="min-w-0 flex-1 truncate text-sm font-medium"
+          className="min-w-0 flex-1 text-sm font-medium"
           aria-label={t('topbar.trailAria')}
         >
           {dirtyMarker}
-          {trailText}
+          <ol className="m-0 flex min-w-0 list-none items-center gap-1 p-0">
+            {crumbs.map((crumb, index) => {
+              const text = crumbLabels[index] ?? ''
+              return (
+                <li key={crumb.id} className="flex min-w-0 items-center gap-1">
+                  {index > 0 ? (
+                    <span aria-hidden="true" className="sbx-subtle flex-none">
+                      ›
+                    </span>
+                  ) : null}
+                  {index === crumbs.length - 1 ? (
+                    <span
+                      aria-current="page"
+                      title={text}
+                      className="block max-w-[16rem] truncate"
+                    >
+                      {text}
+                    </span>
+                  ) : (
+                    <Link
+                      to={crumb.to ?? '/'}
+                      search={crumb.search as never}
+                      title={text}
+                      className="block max-w-[16rem] truncate underline underline-offset-2 hover:text-fg-muted"
+                    >
+                      {text}
+                    </Link>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
         </nav>
       )}
 

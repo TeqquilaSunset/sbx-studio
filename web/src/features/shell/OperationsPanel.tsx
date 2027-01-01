@@ -11,6 +11,7 @@ import { isActiveOperationStatus } from '@/shared/api'
 import { useOperations } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
+import { registerDialog } from '@/shared/ui/dialog-stack'
 
 import { EmptyState, ErrorState, LoadingState } from './states'
 import { useShellUi } from './shell-ui-state'
@@ -27,6 +28,15 @@ export function OperationsPanel() {
   const { panelOpen, setPanelOpen, panelTriggerRef } = useShellUi()
   const panelRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+
+  // Открытая панель — в стеке модальных окон: «Назад» закрывает её
+  useEffect(() => {
+    if (!panelOpen) return
+    return registerDialog(() => {
+      setPanelOpen(false)
+      panelTriggerRef.current?.focus()
+    })
+  }, [panelOpen, setPanelOpen, panelTriggerRef])
 
   useEffect(() => {
     if (!panelOpen) return

@@ -4,7 +4,7 @@
 // сборки и кнопка «Собрать».
 
 import { useState } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
@@ -29,6 +29,7 @@ import {
 } from '@/shared/lib/format'
 import { useTrackedOperation } from '@/shared/api/queries'
 import { useLocale } from '@/shared/lib/language'
+import { BackLink } from '@/features/shell/BackLink'
 import {
   EmptyState,
   ErrorCard,
@@ -70,11 +71,7 @@ function ImageNotFound() {
     <EmptyState
       title={t('notFound.title')}
       hint={t('notFound.hint')}
-      action={
-        <Button asChild variant="secondary">
-          <Link to="/images">{t('ui:formBar.back')}</Link>
-        </Button>
-      }
+      action={<BackLink to="/images" label={t('ui:formBar.back')} />}
     />
   )
 }
@@ -510,10 +507,12 @@ function ReportBuildView({
   const reportQuery = useImageReport(imageId, true)
   const build = useImageBuild(imageId, {
     onOpenBuild: (id, operationId) => {
+      // Экран сборки уже открыт: параметр операции — замена записи, не новая
       void navigate({
         to: '/images/$imageId/build',
         params: { imageId: id },
         search: { op: operationId },
+        replace: true,
       })
     },
   })

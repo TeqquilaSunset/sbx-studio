@@ -36,6 +36,21 @@
     "settingsSbx": "sbx",
     "operations": "Операции"
   },
+  "history": {
+    "settingsApp": "Настройки приложения",
+    "settingsSbx": "Настройки sbx",
+    "sandboxesCreated": "Созданные песочницы"
+  },
+  "crumbs": {
+    "build": "Сборка"
+  },
+  "navigation": {
+    "backHistory": "Назад по истории",
+    "forwardHistory": "Вперёд по истории",
+    "backTo": "Назад: {{title}}",
+    "forwardTo": "Вперёд: {{title}}",
+    "recent": "Последние страницы"
+  },
   "topbar": {
     "operationsOpen": "Показать панель операций",
     "runningAria_one": "Выполняется {{count}} операция",
@@ -48,7 +63,7 @@
     "statusLoading": "Читаю состояние ядра…",
     "approvalsAria": "Ожидает разрешения: {{count}} — открыть раздел сети",
     "unsaved": "есть несохранённые изменения",
-    "trailAria": "Путь к экрану"
+    "trailAria": "Хлебные крошки"
   },
   "demo": "Демо: без настоящего sbx",
   "daemon": {
