@@ -12,6 +12,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { ApiError, api } from '@/shared/api'
 import type { ErrorBody, StoreSummary } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
+import { CompanyProfileDialog } from '@/features/company/CompanyProfileDialog'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LibraryBrokenWarning } from '@/features/library/LibraryBrokenWarning'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
@@ -54,6 +55,7 @@ function StoreCard({
   onEdit,
   onDelete,
   onCheck,
+  onProfile,
 }: {
   store: StoreSummary
   demo: boolean
@@ -61,8 +63,9 @@ function StoreCard({
   onEdit: (store: StoreSummary) => void
   onDelete: (store: StoreSummary) => void
   onCheck: (store: StoreSummary) => void
+  onProfile: (store: StoreSummary) => void
 }) {
-  const { t, i18n } = useTranslation(['stores', 'common'])
+  const { t, i18n } = useTranslation(['stores', 'company', 'common'])
   const title = store.title || store.id
   const kindLabel =
     store.kind === 'file' && store.file
@@ -139,6 +142,14 @@ function StoreCard({
         >
           {t('list.check')}
         </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          title={t('company:actions.openAria', { title })}
+          onClick={() => onProfile(store)}
+        >
+          {t('company:actions.open')}
+        </Button>
         {!demo ? (
           <>
             <Button
@@ -168,7 +179,7 @@ function StoreCard({
 }
 
 export function StoresSection() {
-  const { t } = useTranslation(['stores', 'common'])
+  const { t } = useTranslation(['stores', 'company', 'common'])
   const queryClient = useQueryClient()
   const status = useSystemStatus()
   const demo = status.data?.demo === true
@@ -179,11 +190,29 @@ export function StoresSection() {
   } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<StoreSummary | null>(null)
   const [checkTarget, setCheckTarget] = useState<StoreSummary | null>(null)
+  const [profileTarget, setProfileTarget] = useState<StoreSummary | null>(null)
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
   const [notice, setNotice] = useState<{
     kind: 'saved' | 'deleted'
     title: string
   } | null>(null)
+
+  const checkCompanyProfile = async (store: StoreSummary) => {
+    try {
+      const summary = await api.getCompanyProfile(store.id)
+      if (summary.found) {
+        setCheckTarget(null)
+        setProfileNotice(null)
+        setProfileTarget(store)
+      }
+    } catch {
+      // Профиль не прочитался — подключение состоялось; тихая строка вместо ошибки
+      setProfileNotice(
+        t('company:actions.readFailed', { title: store.title || store.id }),
+      )
+    }
+  }
 
   const deleteMutation = useMutation({
     mutationFn: (store: StoreSummary) => api.deleteStore(store.id),
@@ -205,6 +234,7 @@ export function StoresSection() {
   const openCreate = () => {
     setNotice(null)
     setDeleteError(null)
+    setProfileNotice(null)
     setFormTarget({ store: null })
   }
 
@@ -281,6 +311,10 @@ export function StoresSection() {
             onCheck={(target) => {
               setCheckTarget(target)
             }}
+            onProfile={(target) => {
+              setProfileNotice(null)
+              setProfileTarget(target)
+            }}
           />
         ))}
       </div>
@@ -311,6 +345,12 @@ export function StoresSection() {
         </p>
       ) : null}
 
+      {profileNotice ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+          {profileNotice}
+        </p>
+      ) : null}
+
       {deleteError ? (
         <ApiErrorCard
           title={t('list.deleteFailed')}
@@ -329,6 +369,7 @@ export function StoresSection() {
             const isNew = formTarget.store === null
             setFormTarget(null)
             setDeleteError(null)
+            setProfileNotice(null)
             setNotice({ kind: 'saved', title: saved.title })
             if (!isNew) return
             // Новое хранилище проверяется после сохранения — когда список уже обновлён
@@ -348,12 +389,25 @@ export function StoresSection() {
           key={checkTarget.id}
           store={checkTarget}
           onClose={() => setCheckTarget(null)}
+          onFinished={(ok) => {
+            // Проверка соединения прошла — предлагаем профиль компании, если он есть
+            if (ok) void checkCompanyProfile(checkTarget)
+          }}
           onEdit={(target) => {
             setCheckTarget(null)
             setNotice(null)
             setDeleteError(null)
             setFormTarget({ store: target })
           }}
+        />
+      ) : null}
+
+      {profileTarget ? (
+        <CompanyProfileDialog
+          key={profileTarget.id}
+          storeId={profileTarget.id}
+          storeTitle={profileTarget.title || profileTarget.id}
+          onClose={() => setProfileTarget(null)}
         />
       ) : null}
 

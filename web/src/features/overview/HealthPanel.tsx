@@ -198,6 +198,9 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       daemonSubmit.mutate(target.action, {
         onSuccess: (op) => setDaemonOp({ action: target.action, id: op.id }),
       })
+    } else if (target.kind === 'company') {
+      // «Применить заново» профиля компании живёт на «Докторе»
+      void navigate({ to: '/diagnostics' })
     } else {
       // Якорь раздела на странице-приёмнике («Освободить место» — блок места)
       void navigate({

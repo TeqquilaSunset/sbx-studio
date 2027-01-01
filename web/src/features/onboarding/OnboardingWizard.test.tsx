@@ -1476,6 +1476,143 @@ describe('шаг хранилища в режиме сотрудника (FR-ONB
     expect(stepButton('key')).toHaveAttribute('aria-current', 'step')
   })
 
+  it('после проверки соединения с профилем компании поверх мастера открывается предпросмотр', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const full = await unstartedView()
+    let view = employeeView(full, {
+      sbx: 'done',
+      install: 'done',
+      login: 'done',
+      store: 'pending',
+      key: 'done',
+    })
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId
+              ? {
+                  ...step,
+                  status,
+                  ...(stepId === 'store' ? { data: { count: 1 } } : {}),
+                }
+              : step,
+          ),
+        }
+        return view
+      },
+    )
+    let stores: StoreSummary[] = []
+    vi.spyOn(api, 'listStores').mockImplementation(async () =>
+      stores.map((store) => ({ ...store })),
+    )
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    const saveStore = vi
+      .spyOn(api, 'saveStore')
+      .mockImplementation(async (id, document) => {
+        const doc = document as Record<string, unknown>
+        stores = [
+          {
+            id,
+            title: String(doc.title ?? ''),
+            kind: 'oci',
+            endpoint: String(doc.endpoint ?? ''),
+            namespace: String(doc.namespace ?? ''),
+            auth: { method: 'credentials', username: 'sbx-deploy' },
+            baseHash: 'h1',
+            pathPrefix: null,
+            ca: null,
+            file: null,
+            publicationCount: 0,
+            credentialPresent: true,
+          },
+        ]
+        return {
+          document: { schema: 1, ...doc },
+          hash: 'h1',
+          modifiedAt: '2027-01-01T10:00:00.000Z',
+        }
+      })
+    vi.spyOn(api, 'checkStore').mockResolvedValue(
+      succeededOperation('op-check', 'store.check', 'corp-nexus'),
+    )
+    const profile = vi.spyOn(api, 'getCompanyProfile').mockResolvedValue({
+      found: true,
+      title: 'Профиль компании «Демо»',
+      version: '2027.01',
+      updatedAt: '2027-01-01T10:00:00Z',
+      digest: 'sha256:demo',
+    })
+    vi.spyOn(api, 'getCompanyProfilePreview').mockResolvedValue({
+      found: true,
+      storeId: 'korporativnyy-nexus',
+      title: 'Профиль компании «Демо»',
+      version: '2027.01',
+      updatedAt: '2027-01-01T10:00:00Z',
+      digest: 'sha256:demo',
+      changes: [
+        {
+          id: 'sbx.proxy',
+          current: '',
+          target: 'http://proxy.corp.example:8080',
+          changed: true,
+        },
+      ],
+      applied: false,
+    })
+    renderAt()
+
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await waitFor(() =>
+      expect(stepButton('store')).toHaveAttribute('aria-current', 'step'),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Подключить хранилище' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Новое хранилище',
+    })
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный Nexus',
+    )
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443',
+    )
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    // Предпросмотр открывается поверх мастера; шаг уже отмечен выполненным
+    expect(
+      await screen.findByRole('dialog', { name: 'Профиль компании' }),
+    ).toBeInTheDocument()
+    const savedId = saveStore.mock.calls[0]?.[0] ?? ''
+    expect(savedId).not.toBe('')
+    expect(profile).toHaveBeenCalledWith(savedId)
+    await waitFor(() =>
+      expect(stepButton('store')).toHaveAttribute('data-status', 'done'),
+    )
+    expect(await screen.findByText('Что изменится')).toBeInTheDocument()
+    await user.click(
+      within(
+        screen.getByRole('dialog', { name: 'Профиль компании' }),
+      ).getByRole('button', { name: 'Отмена' }),
+    )
+    expect(
+      screen.queryByRole('dialog', { name: 'Профиль компании' }),
+    ).not.toBeInTheDocument()
+    expect(stepButton('store')).toHaveAttribute('aria-current', 'step')
+  })
+
   it('уже подключённое хранилище показывает название, адрес и состояние, шаг можно пройти сразу', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getSettings').mockResolvedValue({

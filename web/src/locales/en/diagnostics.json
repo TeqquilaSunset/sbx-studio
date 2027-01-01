@@ -54,7 +54,8 @@
     "certificates": "certificates",
     "sandbox-certificates": "sandbox certificates",
     "stores": "image stores",
-    "log_level": "daemon log level"
+    "log_level": "daemon log level",
+    "company-profile": "company profile"
   },
   "daemon": {
     "title": "sbx daemon",

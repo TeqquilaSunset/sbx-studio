@@ -894,6 +894,21 @@ export interface PublicationView {
   stale: boolean
 }
 
+// ——— Профиль компании в хранилище (FR-REG-14, SC-35, T-3.14.16) ——————
+
+/** Сведения о профиле компании в хранилище (GET .../company-profile) */
+export type CompanyProfileSummary =
+  components['schemas']['CompanyProfileSummary']
+
+/** Одно изменение предпросмотра профиля компании: сейчас → станет */
+export type CompanyChange = components['schemas']['CompanyChange']
+
+/** Предпросмотр применения профиля компании (GET .../company-profile/preview) */
+export type CompanyApplyPreview = components['schemas']['CompanyApplyPreview']
+
+/** Ресурсы песочниц по умолчанию (Settings.companyProfile, 5.4) */
+export type DefaultResources = components['schemas']['DefaultResources']
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'
