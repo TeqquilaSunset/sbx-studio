@@ -1,8 +1,8 @@
 // Домен «Мастер первого запуска» (FR-ONB-01..08, FR-ONB-10, SC-23): состояние
 // шагов, живые факты из кеша «Доктора», стартовая библиотека и операции
-// политики, телеметрии и SSH-доступа. HTTP-реализация работает через
-// типизированный клиент openapi-fetch; заглушка — в памяти, состояние читает и
-// пишет через переданные функции.
+// политики и SSH-доступа. HTTP-реализация работает через типизированный
+// клиент openapi-fetch; заглушка — в памяти, состояние читает и пишет через
+// переданные функции.
 
 import type { Client } from 'openapi-fetch'
 
@@ -167,12 +167,7 @@ export interface MockOnboardingDeps {
   isSimpleMode?: () => boolean
   /** Создать и запомнить операцию заглушки */
   createOperation(
-    type:
-      | 'policy.apply'
-      | 'settings.apply'
-      | 'system.ssh_setup'
-      | 'system.ssh_remove',
-    key?: string,
+    type: 'policy.apply' | 'system.ssh_setup' | 'system.ssh_remove',
   ): Operation
   /** Создать стартовую библиотеку в папке и сделать текущей */
   createLibrary(path: string): Promise<LibraryRef>

@@ -4888,24 +4888,6 @@
         }
       }
     },
-    "/api/v1/onboarding/telemetry": {
-      "post": {
-        "summary": "Disable Onboarding Telemetry",
-        "operationId": "disable_onboarding_telemetry_api_v1_onboarding_telemetry_post",
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Operation"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/onboarding/ssh": {
       "post": {
         "summary": "Setup Onboarding Ssh",

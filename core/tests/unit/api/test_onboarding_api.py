@@ -133,7 +133,7 @@ def test_post_step_unknown_is_404(client: TestClient) -> None:
         json={"status": "done"},
         headers=POST_HEADERS,
     )
-    assert response.status_code == 404
+    assert response.status_code == 404, f"{response.status_code} {response.text}"
     error = response.json()["error"]
     assert error["code"] == "onboarding.step_unknown"
     assert error["params"]["step"] == "nope"
@@ -185,16 +185,22 @@ def test_onboarding_library_creates_current_and_rejects_non_empty(
     assert rejected.json()["error"]["code"] == "library.not_empty"
 
 
-def test_onboarding_policy_and_telemetry_submit_operations(client: TestClient) -> None:
+def test_onboarding_policy_submits_operation(client: TestClient) -> None:
     policy = client.post("/api/v1/onboarding/policy", headers=POST_HEADERS)
     assert policy.status_code == 202
     assert policy.json()["type"] == "policy.apply"
     assert policy.json()["queueClass"] == "policy"
 
-    telemetry = client.post("/api/v1/onboarding/telemetry", headers=POST_HEADERS)
-    assert telemetry.status_code == 202
-    assert telemetry.json()["type"] == "settings.apply"
-    assert telemetry.json()["queueClass"] == "settings"
+
+def test_onboarding_telemetry_route_is_removed(client: TestClient) -> None:
+    """Маршрут без вызывающей стороны убран (D-74, T-3.14.30).
+
+    POST на снятый адрес попадает только в SPA-заглушку ``GET /{path:path}`` —
+    метод не разрешён (405), маршрута мастера нет.
+    """
+    response = client.post("/api/v1/onboarding/telemetry", headers=POST_HEADERS)
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "request.method_not_allowed"
 
 
 def _wait_operation(client: TestClient, operation_id: str) -> dict[str, Any]:

@@ -61,7 +61,7 @@ describe('RunsPage', () => {
       within(card).queryByRole('link', { name: 'Открыть клиента' }),
     ).not.toBeInTheDocument()
 
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(within(card).getByRole('menuitem', { name: 'Удалить…' }))
     const dialog = await screen.findByRole('dialog', {
       name: 'Удалить профиль «OpenCode»?',
@@ -156,7 +156,7 @@ describe('RunsPage', () => {
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     expect(
       within(card).getByRole('menuitem', { name: 'Дублировать…' }),
     ).toBeInTheDocument()
@@ -202,7 +202,7 @@ describe('RunsPage', () => {
       ).not.toBeInTheDocument(),
     )
 
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(
       within(card).getByRole('menuitem', {
         name: 'Файл окружения sbxenv.yaml',
@@ -237,7 +237,7 @@ describe('RunsPage', () => {
     )
     expect(sbxenv).toHaveBeenCalledWith('demo-opencode')
 
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(
       within(card).getByRole('menuitem', { name: 'Файл профиля' }),
     )
@@ -281,7 +281,7 @@ describe('RunsPage', () => {
       within(card).queryByRole('menuitem', { name: 'Дублировать…' }),
     ).not.toBeInTheDocument()
 
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(
       within(card).getByRole('menuitem', { name: 'Файл профиля' }),
     )

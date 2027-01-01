@@ -31,7 +31,7 @@ export interface ActionMenuItem {
 
 export interface ActionMenuProps {
   items: readonly ActionMenuItem[]
-  /** Доступное имя кнопки: «Действия с профилем «OpenCode»» */
+  /** Доступное имя кнопки: «Действия с профилем «OpenCode»» (T-3.14.30, NFR-A11Y-04) */
   label: string
   /** Вид и размер кнопки — как у Button */
   variant?: 'primary' | 'secondary' | 'ghost' | 'destructive'
@@ -217,7 +217,7 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={compact ? `${t('menu.more')}: ${label}` : undefined}
+        aria-label={`${t('menu.more')}: ${label}`}
         title={label}
         className={compact ? 'px-2' : undefined}
         onClick={() => setOpen((value) => !value)}

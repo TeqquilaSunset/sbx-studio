@@ -40,7 +40,7 @@ describe('ProfileCard: ярлык профиля', () => {
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(within(card).getByRole('menuitem', { name: 'Ярлык…' }))
 
     const dialog = await screen.findByRole('dialog', {
@@ -86,7 +86,7 @@ describe('ProfileCard: ярлык профиля', () => {
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(within(card).getByRole('menuitem', { name: 'Ярлык…' }))
 
     const dialog = await screen.findByRole('dialog', {
@@ -127,7 +127,7 @@ describe('ProfileCard: ярлык профиля', () => {
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
-    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('button', { name: /^Ещё: / }))
     await user.click(within(card).getByRole('menuitem', { name: 'Ярлык…' }))
     const dialog = await screen.findByRole('dialog', {
       name: 'Ярлык на профиль «OpenCode»',
