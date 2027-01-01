@@ -38,7 +38,8 @@ describe('ActionMenu', () => {
     const user = userEvent.setup()
     render(<ActionMenu items={menuItems()} label={LABEL} />)
 
-    const trigger = screen.getByRole('button', { name: 'Ещё' })
+    const trigger = screen.getByRole('button', { name: `Ещё: ${LABEL}` })
+    expect(trigger).toHaveAttribute('aria-label', `Ещё: ${LABEL}`)
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -60,7 +61,7 @@ describe('ActionMenu', () => {
     const user = userEvent.setup()
     render(<ActionMenu items={menuItems()} label={LABEL} />)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     expect(screen.getByRole('menuitem', { name: 'Дублировать…' })).toHaveFocus()
   })
 
@@ -68,7 +69,7 @@ describe('ActionMenu', () => {
     const user = userEvent.setup()
     const items = menuItems()
     render(<ActionMenu items={items} label={LABEL} />)
-    const trigger = screen.getByRole('button', { name: 'Ещё' })
+    const trigger = screen.getByRole('button', { name: `Ещё: ${LABEL}` })
 
     await user.click(trigger)
     await user.click(screen.getByRole('menuitem', { name: 'Файл профиля' }))
@@ -82,7 +83,7 @@ describe('ActionMenu', () => {
   it('Escape закрывает список и возвращает фокус кнопке', async () => {
     const user = userEvent.setup()
     render(<ActionMenu items={menuItems()} label={LABEL} />)
-    const trigger = screen.getByRole('button', { name: 'Ещё' })
+    const trigger = screen.getByRole('button', { name: `Ещё: ${LABEL}` })
 
     await user.click(trigger)
     expect(screen.getByRole('menuitem', { name: 'Дублировать…' })).toHaveFocus()
@@ -101,7 +102,7 @@ describe('ActionMenu', () => {
       </div>,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     expect(screen.getByRole('menu')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Снаружи' }))
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -111,7 +112,7 @@ describe('ActionMenu', () => {
     const user = userEvent.setup()
     render(<ActionMenu items={menuItems()} label={LABEL} />)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     const items = screen.getAllByRole('menuitem')
     expect(items.map((item) => item.textContent)).toEqual([
       'Дублировать…',
@@ -134,7 +135,7 @@ describe('ActionMenu', () => {
     const items = menuItems()
     render(<ActionMenu items={items} label={LABEL} />)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     const disabled = screen.getByRole('menuitem', { name: 'Переименовать' })
     expect(disabled).toBeDisabled()
     await user.click(disabled)
@@ -157,7 +158,7 @@ describe('ActionMenu', () => {
     ]
     render(<ActionMenu items={items} label={LABEL} />)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     const disabled = screen.getByRole('menuitem', { name: 'Второй' })
     expect(disabled).toHaveAttribute('title', 'Уже загружено на машину')
     expect(disabled).toHaveAttribute(
@@ -181,7 +182,7 @@ describe('ActionMenu', () => {
     ]
     render(<ActionMenu items={items} label={LABEL} />)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(screen.getByRole('button', { name: `Ещё: ${LABEL}` }))
     const first = screen.getByRole('menuitem', { name: 'Первый' })
     const second = screen.getByRole('menuitem', { name: 'Второй' })
     const disabled = screen.getByRole('menuitem', { name: 'Выключенный' })
@@ -207,12 +208,34 @@ describe('ActionMenu', () => {
   it('Tab закрывает список', async () => {
     const user = userEvent.setup()
     render(<ActionMenu items={menuItems()} label={LABEL} />)
-    const trigger = screen.getByRole('button', { name: 'Ещё' })
+    const trigger = screen.getByRole('button', { name: `Ещё: ${LABEL}` })
 
     await user.click(trigger)
     expect(screen.getByRole('menu')).toBeInTheDocument()
     await user.tab()
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  // T-3.14.30, NFR-A11Y-04: кнопка называется по объекту — в обоих видах,
+  // значком строки таблицы и с подписью.
+  it('доступное имя кнопки называет объект в компактном и обычном видах', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <ActionMenu items={menuItems()} label={LABEL} compact />,
+    )
+    const compactTrigger = screen.getByRole('button', {
+      name: `Ещё: ${LABEL}`,
+    })
+    expect(compactTrigger).toHaveAttribute('aria-label', `Ещё: ${LABEL}`)
+    expect(compactTrigger).toHaveTextContent('Ещё')
+    unmount()
+
+    render(<ActionMenu items={menuItems()} label={LABEL} />)
+    const trigger = screen.getByRole('button', { name: `Ещё: ${LABEL}` })
+    expect(trigger).toHaveAttribute('aria-label', `Ещё: ${LABEL}`)
+    expect(trigger).toHaveTextContent('Ещё')
+    await user.click(trigger)
+    expect(screen.getByRole('menu', { name: LABEL })).toBeInTheDocument()
   })
 })

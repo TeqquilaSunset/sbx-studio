@@ -102,15 +102,23 @@ function allOutJs() {
   );
 }
 
-// 4. Запросы разрешений отклоняются.
+// 4. Запросы разрешений отклоняются; разрешены только уведомления
+//    (T-3.14.28, D-72, 10.83): камера, микрофон, геолокация и прочее — нет.
 {
   const source = read('main.ts');
   const ok =
     /setPermissionRequestHandler\(/.test(source) &&
-    /callback\(false\)/.test(source) &&
+    /callback\(permission === 'notifications'\)/.test(source) &&
     /setPermissionCheckHandler\(/.test(source) &&
-    /\(\)\s*=>\s*false/.test(source);
-  check(4, 'setPermissionRequestHandler/CheckHandler отклоняют', ok, 'нет в src/main.ts');
+    /permission === 'notifications'/.test(source) &&
+    !/callback\(true\)/.test(source) &&
+    !/setPermissionCheckHandler\([^)]*=>\s*true/.test(source);
+  check(
+    4,
+    "разрешены только notifications, остальные запросы разрешений отклоняются",
+    ok,
+    'нет в src/main.ts',
+  );
 }
 
 // 5. Предзагрузка не отдаёт объекты с произвольными вызовами: строковые поля
@@ -148,9 +156,17 @@ function allOutJs() {
   const pageBridgeOk = pageMethods.join(',') === 'getState,onState,perform';
   const invokes = countMatches(preload, /ipcRenderer\.invoke\(/g) === 2;
   const sends = countMatches(preload, /ipcRenderer\.send\(/g) === 3;
+  // Две точки подписки preload: состояние страницы оболочки и общий приёмник
+  // каналов навигации окна (T-3.14.23) — уходит странице window-событием без detail.
   const subscriptions =
-    countMatches(preload, /ipcRenderer\.on\(/g) === 1 &&
+    countMatches(preload, /ipcRenderer\.on\(/g) === 2 &&
     countMatches(preload, /ipcRenderer\.removeListener\(/g) === 1;
+  const navigationRelay =
+    /ipcRenderer\.on\(channel, \(\) => \{\s*window\.dispatchEvent\(new Event\(channel\)\);\s*\}\)/.test(
+      preload,
+    ) &&
+    countMatches(preload, /relayNavigationEvent\(NAVIGATE_BACK_CHANNEL\)/g) === 1 &&
+    countMatches(preload, /relayNavigationEvent\(NAVIGATE_FORWARD_CHANNEL\)/g) === 1;
   // Сборка: вызов мог приехать из модуля, который импортирует preload, —
   // считаем по собранным файлам, как в пунктах 3 и 6
   const builtPreload = readOut('preload.js');
@@ -170,16 +186,22 @@ function allOutJs() {
     countMatches(preload, /SHELL_PAGE_STATE_CHANNEL/g) === 2 &&
     countMatches(preload, /SHELL_PAGE_UPDATED_CHANNEL/g) === 3 &&
     countMatches(preload, /SHELL_PAGE_ACTION_CHANNEL/g) === 2 &&
+    countMatches(preload, /NAVIGATE_BACK_CHANNEL/g) === 2 &&
+    countMatches(preload, /NAVIGATE_FORWARD_CHANNEL/g) === 2 &&
     countMatches(read('shell-channels.ts'), /'shell:show-main-window'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell:open-operation-log'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell-page:state'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell-page:updated'/g) === 1 &&
     countMatches(read('shell-channels.ts'), /'shell-page:action'/g) === 1 &&
+    countMatches(read('shell-channels.ts'), /'sbx:navigate-back'/g) === 1 &&
+    countMatches(read('shell-channels.ts'), /'sbx:navigate-forward'/g) === 1 &&
     countMatches(main, /SHOW_MAIN_WINDOW_CHANNEL/g) === 2 &&
     countMatches(main, /OPEN_OPERATION_LOG_CHANNEL/g) === 2 &&
     countMatches(main, /SHELL_PAGE_STATE_CHANNEL/g) === 2 &&
     countMatches(main, /SHELL_PAGE_UPDATED_CHANNEL/g) === 2 &&
-    countMatches(main, /SHELL_PAGE_ACTION_CHANNEL/g) === 2;
+    countMatches(main, /SHELL_PAGE_ACTION_CHANNEL/g) === 2 &&
+    countMatches(main, /NAVIGATE_BACK_CHANNEL/g) === 2 &&
+    countMatches(main, /NAVIGATE_FORWARD_CHANNEL/g) === 2;
   const dangerous = /ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow|ipcRenderer\.(sendSync|postMessage)|\bwindow\.open\(/.test(
     preload,
   );
@@ -205,6 +227,7 @@ function allOutJs() {
     invokes &&
     sends &&
     subscriptions &&
+    navigationRelay &&
     callsBuilt &&
     channels &&
     !dangerous &&
@@ -216,7 +239,7 @@ function allOutJs() {
     5,
     'мост exposeInMainWorld: строковые поля, selectDirectory, команды окну и мост страницы состояния; каналы invoke/send/on, отправитель проверяется (исходники и сборка)',
     ok,
-    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; методов=${methodsCount}; invoke=${invokes}; send=${sends}; подписка=${subscriptions}; каналы=${channels}; обработчики=${handlers}; сборка=${callsBuilt && handlersBuilt}; file=${fileGuard}${dangerous ? '; опасные ссылки в preload' : ''}`,
+    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; методов=${methodsCount}; invoke=${invokes}; send=${sends}; подписка=${subscriptions}; навигация=${navigationRelay}; каналы=${channels}; обработчики=${handlers}; сборка=${callsBuilt && handlersBuilt}; file=${fileGuard}${dangerous ? '; опасные ссылки в preload' : ''}`,
   );
 }
 

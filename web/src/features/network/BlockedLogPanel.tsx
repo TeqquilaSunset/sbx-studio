@@ -413,20 +413,6 @@ export function BlockedLogPanel() {
                           ? t('log.rememberedAction')
                           : t('log.rememberAction')}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAction(entry, 'image')}
-                      >
-                        {t('log.addToImage')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAction(entry, 'group')}
-                      >
-                        {t('log.addToGroup')}
-                      </Button>
                       {/* В режиме сотрудника «Добавить в образ» и «Добавить
                           в группу» скрыты (FR-NAV-05) */}
                       {!simple ? (

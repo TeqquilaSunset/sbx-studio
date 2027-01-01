@@ -62,12 +62,19 @@ import {
 } from './shell-options';
 
 import {
+  NAVIGATE_BACK_CHANNEL,
+  NAVIGATE_FORWARD_CHANNEL,
   OPEN_OPERATION_LOG_CHANNEL,
   SHELL_PAGE_ACTION_CHANNEL,
   SHELL_PAGE_STATE_CHANNEL,
   SHELL_PAGE_UPDATED_CHANNEL,
   SHOW_MAIN_WINDOW_CHANNEL,
 } from './shell-channels';
+import {
+  historyActionFromAppCommand,
+  historyActionFromInput,
+  type HistoryDirection,
+} from './history-keys';
 
 import { launchErrorDetail, resolveShellLanguage, t, type ShellLanguage } from './i18n';
 import {
@@ -257,12 +264,27 @@ function createWindow(target: string, show = true): BrowserWindow {
   });
   window.webContents.on('before-input-event', (event, input) => {
     const action = zoomActionFromInput(input);
-    if (action === null) {
+    if (action !== null) {
+      event.preventDefault();
+      applyZoom(action);
       return;
     }
-    event.preventDefault();
-    applyZoom(action);
+    const direction = historyActionFromInput(input);
+    if (direction !== null) {
+      event.preventDefault();
+      sendHistoryNavigation(window, direction);
+    }
   });
+  // Боковые кнопки мыши (T-3.14.23, 10.83): на Windows — app-command окна,
+  // на других ОС — запасной путь BrowserBack/BrowserForward в before-input-event.
+  if (process.platform === 'win32') {
+    window.on('app-command', (_event, command) => {
+      const direction = historyActionFromAppCommand(command);
+      if (direction !== null) {
+        sendHistoryNavigation(window, direction);
+      }
+    });
+  }
   // Сворачивание в трей (FR-PRF-10): закрытие окна при включённой настройке
   // и доступном трее скрывает окно, а не завершает приложение.
   window.on('resize', () => scheduleBoundsSave(window));
@@ -317,6 +339,14 @@ function persistShellSettings(): void {
       `shell settings save failed: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+// Навигация истории из окна приложения (T-3.14.23, 10.83): канал main →
+// preload; preload пересылает странице window-событие с тем же именем.
+function sendHistoryNavigation(window: BrowserWindow, direction: HistoryDirection): void {
+  window.webContents.send(
+    direction === 'back' ? NAVIGATE_BACK_CHANNEL : NAVIGATE_FORWARD_CHANNEL,
+  );
 }
 
 // Масштаб главного окна: шаг 0,5 в пределах уровня −3…+3, запоминается.
@@ -726,10 +756,16 @@ async function openLaunchProgressWindow(
   }
 }
 
-// Все запросы разрешений отклоняются (NFR-SEC-06, п. 4).
-function denyPermissions(): void {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+// Разрешены только системные уведомления о входящих разрешениях (T-3.14.28,
+// D-72, 10.83); камера, микрофон, геолокация и прочие запросы разрешений
+// по-прежнему отклоняются (NFR-SEC-06, п. 4).
+function configurePermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
+    callback(permission === 'notifications'),
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (_wc, permission) => permission === 'notifications',
+  );
 }
 
 // Мост (10.61, D-34, T-3.13.79): системный диалог выбора папки и команды
@@ -1384,7 +1420,12 @@ if (!hasLock) {
     // уходило бы в трей вопреки выключенной настройке.
     closeToTray = readCoreCloseToTray(dataDir) ?? true;
     ensureSettingsWatcher();
-    denyPermissions();
+    // Windows: AUMID приложения (совпадает с appId сборки, electron-builder.yml)
+    // — без него системные уведомления окна не показываются (T-3.14.28, 10.83).
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('sbx-studio');
+    }
+    configurePermissions();
     installDialogBridge();
     createTray();
     // Первый старт: окно с «Запуск sbx-studio…» показывается сразу, до

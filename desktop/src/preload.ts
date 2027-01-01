@@ -14,6 +14,8 @@ import type {
 } from './types';
 import { SELECT_DIRECTORY_CHANNEL } from './dialog-channel';
 import {
+  NAVIGATE_BACK_CHANNEL,
+  NAVIGATE_FORWARD_CHANNEL,
   OPEN_OPERATION_LOG_CHANNEL,
   SHELL_PAGE_ACTION_CHANNEL,
   SHELL_PAGE_STATE_CHANNEL,
@@ -41,6 +43,17 @@ const api: SbxDesktopApi = {
 };
 
 contextBridge.exposeInMainWorld('sbxDesktop', api);
+
+// Навигация из окна приложения (T-3.14.23, 10.83): Alt+←/→ и боковые кнопки
+// мыши приходят каналами main → preload, странице уходят window-события с теми
+// же именами. Событие без detail: из изолированного мира detail не переносится.
+function relayNavigationEvent(channel: string): void {
+  ipcRenderer.on(channel, () => {
+    window.dispatchEvent(new Event(channel));
+  });
+}
+relayNavigationEvent(NAVIGATE_BACK_CHANNEL);
+relayNavigationEvent(NAVIGATE_FORWARD_CHANNEL);
 
 // Мост страниц состояния оболочки — только для локальных страниц file://;
 // на странице ядра (http://127.0.0.1) он не выставляется.

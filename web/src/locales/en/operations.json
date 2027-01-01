@@ -226,8 +226,6 @@
   "step.policy.reset": "Resetting network rules",
   "step.policy.init": "Initializing the deny-all policy",
   "step.policy.verify": "Verifying the policy again",
-  "step.settings.set": "Applying setting {{key}}",
-  "step.settings.restart": "Daemon restart required",
   "op.system.ssh_setup": "Setting up SSH access to sandboxes",
   "op.system.ssh_remove": "Removing SSH access setup",
   "op.system.daemon.start": "Starting the sbx daemon",

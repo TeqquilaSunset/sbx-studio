@@ -106,7 +106,7 @@ async function openActions(
   user: ReturnType<typeof userEvent.setup>,
   itemName: string,
 ) {
-  await user.click(screen.getByRole('button', { name: 'Ещё' }))
+  await user.click(screen.getByRole('button', { name: /^Ещё: / }))
   await user.click(screen.getByRole('menuitem', { name: itemName }))
 }
 
@@ -176,7 +176,11 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     renderEditor()
     await screen.findByLabelText(/^Название/)
 
-    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Ещё: Действия с образом «.NET 10 SDK + OpenCode»',
+      }),
+    )
     const menu = screen.getByRole('menu', {
       name: 'Действия с образом «.NET 10 SDK + OpenCode»',
     })

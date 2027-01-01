@@ -3,13 +3,16 @@
 // предыдущем, и настройка «Системные уведомления» включена с данным
 // браузером разрешением — показывается системное уведомление с песочницей
 // и адресом; клик по нему открывает раздел на /network. Хук монтируется в
-// верхней строке (6.3) — она смонтирована всегда.
+// верхней строке (6.3) — она смонтирована всегда. В окне приложения
+// разрешение `notifications` даёт оболочка (T-3.14.28, 10.83), а клик
+// показывает главное окно, даже если оно свёрнуто в трей.
 
 import { useEffect, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useSettings } from '@/shared/api/queries'
+import { showMainWindow } from '@/shared/desktop'
 import { useApprovals } from './use-approvals'
 
 /** Разрешение браузера на уведомления; без API — «не дано» */
@@ -50,6 +53,9 @@ export function useApprovalNotifications(enabled: boolean): void {
           },
         )
         notification.onclick = () => {
+          // В окне приложения главное окно могло уйти в трей — мост оболочки
+          // показывает его (в браузере метода нет, showMainWindow вернёт false).
+          showMainWindow()
           window.focus()
           void navigate({ to: '/network', search: { tab: 'access' } })
         }

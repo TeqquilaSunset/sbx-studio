@@ -2026,23 +2026,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/onboarding/telemetry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Disable Onboarding Telemetry */
-        post: operations["disable_onboarding_telemetry_api_v1_onboarding_telemetry_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/onboarding/ssh": {
         parameters: {
             query?: never;
@@ -11830,26 +11813,6 @@ export interface operations {
         };
     };
     apply_onboarding_policy_api_v1_onboarding_policy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Operation"];
-                };
-            };
-        };
-    };
-    disable_onboarding_telemetry_api_v1_onboarding_telemetry_post: {
         parameters: {
             query?: never;
             header?: never;
