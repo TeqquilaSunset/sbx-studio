@@ -124,25 +124,25 @@
   "interfaceMode": {
     "title": "Interface mode",
     "toggle": "Simplified mode",
-    "hintFull": "Full interface: image builds, distribution, network and environment as usual.",
-    "hintSimple": "Simplified mode: only launching sandboxes from stores, diagnostics and settings.",
+    "hintFull": "Full interface: image builds, templates and tars, integrations and the library — all sections.",
+    "hintSimple": "Employee mode: ready images, sandboxes, keys and providers, network, diagnostics and settings.",
     "detailsTitle": "What changes in simplified mode",
-    "keptTitle": "Kept in simplified mode",
+    "keptTitle": "Kept in employee mode",
     "kept": {
-      "overview": "Overview",
-      "runs": "Runs",
-      "sandboxes": "Sandboxes",
-      "stores": "Stores",
-      "diagnostics": "Diagnostics",
-      "settings": "Settings"
+      "readyImages": "Ready images: catalog and stores",
+      "sandboxes": "Sandboxes: launch profiles and created",
+      "keysProviders": "Keys and providers: keys, providers, environment variables, certificates",
+      "network": "Network: access and log",
+      "diagnostics": "Diagnostics: Doctor and Operations",
+      "settings": "Settings: Application and sbx"
     },
     "hiddenTitle": "Hidden",
     "hidden": {
-      "images": "Images and the whole library",
-      "distribution": "Distribution: templates, tars and build history",
-      "network": "Network",
-      "environment": "Environment",
-      "mcp": "MCP servers"
+      "images": "Images: images, templates and tars, build history",
+      "library": "Library",
+      "overview": "Overview — the address redirects to the catalog",
+      "integrations": "Integrations: MCP servers, volumes, agent skills",
+      "daemonLog": "Daemon log"
     }
   },
   "advanced": {

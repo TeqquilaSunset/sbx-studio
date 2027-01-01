@@ -10,7 +10,7 @@ skipWithoutCore(test)
 
 const TEXT = {
   ru: {
-    runs: 'Запуски',
+    runs: 'Профили запуска',
     empty: 'Профилей запуска пока нет',
     create: 'Создать профиль',
     newTitle: 'Новый профиль запуска',
@@ -35,7 +35,7 @@ const TEXT = {
     back: 'Назад',
   },
   en: {
-    runs: 'Runs',
+    runs: 'Launch profiles',
     empty: 'No launch profiles yet',
     create: 'Create profile',
     newTitle: 'New launch profile',

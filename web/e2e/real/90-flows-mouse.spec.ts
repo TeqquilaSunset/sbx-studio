@@ -19,7 +19,11 @@ test('F-01: ежедневный запуск — панель прогресс�
 
   // Шаг 1: «Запустить» на карточке профиля — панель прогресса со списком шагов
   await page.goto('/')
-  await page.getByRole('link', { name: t('navRunsLink') }).click()
+  await openNavGroup(page, t('navSandboxesGroup'))
+  await page
+    .getByRole('navigation', { name: 'sbx-studio' })
+    .getByRole('link', { name: t('navRunsLink'), exact: true })
+    .click()
   await expect(
     page.getByRole('heading', { name: t('navRuns'), level: 1 }),
   ).toBeVisible()
@@ -131,6 +135,7 @@ test('F-03: новый образ — мастер, предпроверка, с
   // Шаг 1: «Образы → Создать» — имя, агент, инструменты и версии,
   // сетевые группы, провайдер, сервер
   await page.goto('/')
+  await openNavGroup(page, t('navImages'))
   await page.getByRole('link', { name: t('navImages') }).click()
   await expect(
     page.getByRole('heading', { name: t('navImages'), level: 1 }),
@@ -293,7 +298,8 @@ test('F-05: удаление песочницы — карточка песоч�
   // В демо действия скрыты с пояснением (SandboxActions), поэтому проверяем
   // достижимое состояние карточки и список.
   await page.goto('/')
-  await page.getByRole('link', { name: t('navSandboxes') }).click()
+  await openNavGroup(page, t('navSandboxesGroup'))
+  await page.getByRole('link', { name: t('navSandboxesCreated') }).click()
   await expect(
     page.getByRole('heading', { name: t('navSandboxes'), level: 1 }),
   ).toBeVisible()

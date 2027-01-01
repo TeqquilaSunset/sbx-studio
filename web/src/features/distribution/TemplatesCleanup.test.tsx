@@ -236,7 +236,7 @@ describe('TemplatesSection — выбор и удаление неиспольз
     ).toBeInTheDocument()
     expect(
       within(results).getByText(
-        'Не удалён: docker.io/library/old2:1.0 — Шаблон docker.io/library/old2:1.0 используется песочницами: sbx-1',
+        'Не удалён: docker.io/library/old2:1.0 — Локальный шаблон docker.io/library/old2:1.0 используется песочницами: sbx-1',
       ),
     ).toBeInTheDocument()
     await waitFor(() =>
@@ -291,7 +291,7 @@ describe('TemplatesSection — выбор и удаление неиспольз
     )
     expect(
       await within(results).findByText(
-        'Не удалён: docker.io/library/old:1.0 — Шаблон docker.io/library/old:1.0 используется песочницами: sbx-1',
+        'Не удалён: docker.io/library/old:1.0 — Локальный шаблон docker.io/library/old:1.0 используется песочницами: sbx-1',
         {},
         { timeout: 3000 },
       ),

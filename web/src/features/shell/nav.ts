@@ -1,9 +1,12 @@
-// Реестр разделов — информационная архитектура 6.2: пункты меню, путь к
-// экрану в верхней строке и подсветка активного раздела.
+// Реестр разделов — информационная архитектура 6.2 (целевая структура
+// 01.01.2027, D-80, FR-APP-11): пункты меню, путь к экрану в верхней строке
+// и подсветка активного раздела. Видимость пункта в режимах — поле `modes`:
+// без поля пункт виден в обоих, `['full']` — только в полном.
 
 import {
   Archive,
   Box,
+  Boxes,
   Braces,
   Cloud,
   Cylinder,
@@ -11,25 +14,30 @@ import {
   HardDrive,
   HeartPulse,
   History,
+  Key,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
+  Layers,
   Library,
   ListChecks,
   Network,
+  Package,
   Play,
   Plug,
   ScrollText,
   Server,
   Settings,
-  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Stethoscope,
   Terminal,
-  Variable,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+
+/** Режим интерфейса: `simple` — режим сотрудника (настройка simpleInterface) */
+export type NavMode = 'simple' | 'full'
 
 export interface NavItem {
   id: string
@@ -38,32 +46,83 @@ export interface NavItem {
   path?: string
   icon: LucideIcon
   children?: NavItem[]
+  /** Режимы, в которых пункт виден; без поля — в обоих */
+  modes?: readonly NavMode[]
 }
 
 export const navItems: NavItem[] = [
+  {
+    id: 'ready-images',
+    labelKey: 'nav.readyImages',
+    icon: Package,
+    children: [
+      // Каталог готовых образов — главный экран режима сотрудника (SC-34, T-3.14.5)
+      {
+        id: 'catalog',
+        labelKey: 'nav.catalog',
+        path: '/catalog',
+        icon: LayoutGrid,
+      },
+      {
+        id: 'dist-stores',
+        labelKey: 'nav.distributionStores',
+        path: '/distribution/stores',
+        icon: Database,
+      },
+    ],
+  },
+  {
+    id: 'sandboxes-group',
+    labelKey: 'nav.sandboxes',
+    icon: Boxes,
+    children: [
+      { id: 'runs', labelKey: 'nav.runs', path: '/runs', icon: Play },
+      {
+        id: 'sandboxes',
+        labelKey: 'nav.sandboxesCreated',
+        path: '/sandboxes',
+        icon: Box,
+      },
+    ],
+  },
+  {
+    id: 'images-group',
+    labelKey: 'nav.images',
+    icon: Layers,
+    modes: ['full'],
+    children: [
+      {
+        id: 'images',
+        labelKey: 'nav.images',
+        path: '/images',
+        icon: HardDrive,
+      },
+      {
+        id: 'dist-tars',
+        labelKey: 'nav.distributionTars',
+        path: '/distribution/tars',
+        icon: Archive,
+      },
+      {
+        id: 'dist-builds',
+        labelKey: 'nav.dist-builds',
+        path: '/distribution/builds',
+        icon: History,
+      },
+    ],
+  },
   {
     id: 'overview',
     labelKey: 'nav.overview',
     path: '/',
     icon: LayoutDashboard,
+    modes: ['full'],
   },
-  { id: 'runs', labelKey: 'nav.runs', path: '/runs', icon: Play },
-  { id: 'sandboxes', labelKey: 'nav.sandboxes', path: '/sandboxes', icon: Box },
-  // Библиотека целиком одним видом — только чтение (SC-33, T-3.11.15)
-  { id: 'library', labelKey: 'nav.library', path: '/library', icon: Library },
-  { id: 'images', labelKey: 'nav.images', path: '/images', icon: HardDrive },
-  { id: 'network', labelKey: 'nav.network', path: '/network', icon: Network },
   {
     id: 'environment',
-    labelKey: 'nav.environment',
-    icon: Variable,
+    labelKey: 'nav.keysProviders',
+    icon: Key,
     children: [
-      {
-        id: 'env-variables',
-        labelKey: 'nav.environmentVariables',
-        path: '/environment/variables',
-        icon: Braces,
-      },
       {
         id: 'env-keys',
         labelKey: 'nav.environmentKeys',
@@ -77,41 +136,43 @@ export const navItems: NavItem[] = [
         icon: Cloud,
       },
       {
+        id: 'env-variables',
+        labelKey: 'nav.environmentVariables',
+        path: '/environment/variables',
+        icon: Braces,
+      },
+      {
         id: 'env-certificates',
         labelKey: 'nav.environmentCertificates',
         path: '/environment/certificates',
         icon: ShieldCheck,
+      },
+    ],
+  },
+  { id: 'network', labelKey: 'nav.network', path: '/network', icon: Network },
+  {
+    id: 'integrations',
+    labelKey: 'nav.integrations',
+    icon: Plug,
+    modes: ['full'],
+    children: [
+      {
+        id: 'int-mcp',
+        labelKey: 'nav.integrationsMcp',
+        path: '/integrations/mcp',
+        icon: Server,
+      },
+      {
+        id: 'int-volumes',
+        labelKey: 'nav.volumes',
+        path: '/integrations/volumes',
+        icon: Cylinder,
       },
       {
         id: 'env-skills',
         labelKey: 'nav.skills',
         path: '/environment/skills',
         icon: Sparkles,
-      },
-    ],
-  },
-  {
-    id: 'distribution',
-    labelKey: 'nav.distribution',
-    icon: Share2,
-    children: [
-      {
-        id: 'dist-tars',
-        labelKey: 'nav.distributionTars',
-        path: '/distribution/tars',
-        icon: Archive,
-      },
-      {
-        id: 'dist-builds',
-        labelKey: 'nav.dist-builds',
-        path: '/distribution/builds',
-        icon: History,
-      },
-      {
-        id: 'dist-stores',
-        labelKey: 'nav.distributionStores',
-        path: '/distribution/stores',
-        icon: Database,
       },
     ],
   },
@@ -138,25 +199,7 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.diagnosticsLogs',
         path: '/diagnostics/logs',
         icon: ScrollText,
-      },
-    ],
-  },
-  {
-    id: 'integrations',
-    labelKey: 'nav.integrations',
-    icon: Plug,
-    children: [
-      {
-        id: 'int-mcp',
-        labelKey: 'nav.integrationsMcp',
-        path: '/integrations/mcp',
-        icon: Server,
-      },
-      {
-        id: 'int-volumes',
-        labelKey: 'nav.volumes',
-        path: '/integrations/volumes',
-        icon: Cylinder,
+        modes: ['full'],
       },
     ],
   },
@@ -179,6 +222,14 @@ export const navItems: NavItem[] = [
       },
     ],
   },
+  // Библиотека — на решении владельца (13.11.4): пока остаётся в полном режиме
+  {
+    id: 'library',
+    labelKey: 'nav.library',
+    path: '/library',
+    icon: Library,
+    modes: ['full'],
+  },
 ]
 
 /** Плоский список листьев с путями — для палитры команд */
@@ -189,7 +240,7 @@ export interface NavLeaf {
 }
 
 /** Плоский список листьев с путями — для палитры команд; пункты можно
- *  передать по режиму интерфейса (упрощённый скрывает часть разделов) */
+ *  передать по режиму интерфейса (режим сотрудника скрывает часть разделов) */
 export function navLeaves(items: readonly NavItem[] = navItems): NavLeaf[] {
   const leaves: NavLeaf[] = []
   for (const item of items) {

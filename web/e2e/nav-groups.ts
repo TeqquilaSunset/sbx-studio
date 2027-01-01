@@ -7,7 +7,7 @@ export async function openNavGroup(
   page: Page,
   name: string | RegExp,
 ): Promise<void> {
-  const button = page.getByRole('button', { name })
+  const button = page.getByRole('button', { name, exact: true })
   await expect(button).toBeVisible()
   if ((await button.getAttribute('aria-expanded')) !== 'true') {
     await button.click()

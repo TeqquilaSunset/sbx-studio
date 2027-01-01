@@ -157,7 +157,9 @@ class SettingsStore:
 
     def _read(self) -> Settings:
         if not self._path.exists():
-            return Settings()
+            # Чистая установка: режим сотрудника включён (FR-APP-11, T-3.14.1).
+            # Существующая установка без ключа читается поумолчанию — false.
+            return Settings(simple_interface=True)
         try:
             document = json.loads(self._path.read_bytes())
             if not isinstance(document, dict):

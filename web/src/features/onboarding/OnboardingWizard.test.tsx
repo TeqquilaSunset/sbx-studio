@@ -792,7 +792,7 @@ describe('шаг первого образа', () => {
       screen.getByRole('button', { name: 'Импортировать тар' }),
     ).toHaveAttribute(
       'aria-description',
-      'Импорт тара откроется на экране «Раздача»',
+      'Импорт тара откроется на экране «Образы → Шаблоны и тары»',
     )
     expect(
       screen.getByRole('button', { name: 'Импортировать тар' }),

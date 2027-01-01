@@ -40,7 +40,28 @@ def client(
         yield built
 
 
-def test_get_onboarding_default_contract(client: TestClient) -> None:
+def test_get_onboarding_clean_install_defaults_to_employee_mode(client: TestClient) -> None:
+    """Чистая установка включает режим сотрудника: пять шагов мастера (FR-APP-11)."""
+    response = client.get("/api/v1/onboarding")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["started"] is False
+    assert body["state"]["completed"] is False
+    assert body["nextStep"] == "sbx"
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    by_id = {step["id"]: step for step in body["steps"]}
+    assert by_id["store"]["status"] == "pending"
+    assert by_id["store"]["data"] == {"count": 0}
+
+
+def test_get_onboarding_full_mode_contract(client: TestClient) -> None:
+    _enable_full_mode(client)
     response = client.get("/api/v1/onboarding")
     assert response.status_code == 200
     body = response.json()
@@ -207,6 +228,7 @@ def test_onboarding_ssh_submits_setup_and_remove_operations(client: TestClient) 
 
 
 def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> None:
+    _enable_full_mode(client)
     for step_id in ("sbx", "install", "login"):
         done = client.post(
             f"/api/v1/onboarding/steps/{step_id}",
@@ -227,6 +249,7 @@ def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> 
 
 def test_onboarding_key_step_is_done_and_skipped_like_other_steps(client: TestClient) -> None:
     # Шаг `key` необязательный (FR-ONB-09): статус ставится общим маршрутом.
+    _enable_full_mode(client)
     for step_id in ("sbx", "install", "login", "ssh", "policy", "telemetry", "library", "image"):
         done = client.post(
             f"/api/v1/onboarding/steps/{step_id}",
@@ -291,6 +314,15 @@ def _enable_employee_mode(client: TestClient) -> None:
     response = client.patch(
         "/api/v1/settings",
         json={"simpleInterface": True},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+
+
+def _enable_full_mode(client: TestClient) -> None:
+    response = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": False},
         headers=POST_HEADERS,
     )
     assert response.status_code == 200

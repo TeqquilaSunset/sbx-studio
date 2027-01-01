@@ -30,8 +30,8 @@ export function TopBar() {
   const status = useSystemStatus()
   const session = useSession()
   const operations = useOperations()
-  // Название раздела — по пунктам текущего режима: в упрощённом «Хранилища»
-  // стали самостоятельным пунктом вместо группы «Раздача»
+  // Название раздела — по пунктам текущего режима (в режиме сотрудника
+  // часть групп и пунктов скрыта, nav.ts -> navItemsForMode)
   const simple = useSimpleInterface()
   const navModeItems = useMemo(
     () => navItemsForMode(navItems, simple),
@@ -52,15 +52,15 @@ export function TopBar() {
         ? null
         : trail.tail
       : t(trail.tailKey)
+  // Владелец не нужен, когда название пункта начинается с него же
+  const ownerHidden = owner !== null && leaf !== null && leaf.startsWith(owner)
   // Страница верхнего уровня без вложенного адреса названия не показывает:
   // заголовок страницы остаётся один. Исключение — журнал операций
   const topLevel =
-    trail.ownerKey === null &&
+    (trail.ownerKey === null || ownerHidden) &&
     trail.leafKey !== 'nav.operations' &&
     trail.tailKey === null &&
     trail.tail === null
-  // Владелец не нужен, когда название пункта начинается с него же
-  const ownerHidden = owner !== null && leaf !== null && leaf.startsWith(owner)
   const parts: string[] = []
   if (!topLevel) {
     if (owner !== null && !ownerHidden) parts.push(owner)

@@ -289,16 +289,20 @@ describe('AlertsSection (FR-DASH-04, SC-01)', () => {
 
     const block = await screen.findByTestId('overview-alerts')
     const hidden = await within(block).findByTestId('alerts-hidden-in-simple')
-    expect(hidden).toHaveTextContent('Ещё в скрытых разделах: 3 оповещения')
+    // В режиме сотрудника скрыты только оповещения с действием в «Образы»
+    expect(hidden).toHaveTextContent('Ещё в скрытых разделах: 1 оповещение')
     expect(
       within(block).getByRole('heading', {
-        name: 'Требует внимания (1)',
+        name: 'Требует внимания (3)',
       }),
     ).toBeInTheDocument()
     const rows = within(block).getAllByTestId('overview-alert')
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toHaveAttribute('data-kind', 'build_sandbox_left')
-    expect(rows[0]).toHaveTextContent(
+    expect(rows.map((row) => row.getAttribute('data-kind'))).toEqual([
+      'provider_key_missing',
+      'certificate_expired',
+      'build_sandbox_left',
+    ])
+    expect(rows[2]).toHaveTextContent(
       'Сборочные песочницы остались: sbx-kit-a, sbx-kit-b — удалите их',
     )
     expect(within(block).queryByText(/Профиль «p1»/)).not.toBeInTheDocument()
@@ -314,23 +318,7 @@ describe('AlertsSection (FR-DASH-04, SC-01)', () => {
 
   it('упрощённый режим: если видимых оповещений нет, карточка показывает счётчик скрытых', async () => {
     await api.patchSettings({ simpleInterface: true })
-    vi.spyOn(api, 'alerts').mockResolvedValue(
-      view({
-        items: [
-          alert({
-            kind: 'provider_key_missing',
-            message: {
-              code: 'alert.provider_key_missing',
-              params: { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' },
-            },
-            action: {
-              code: 'alert.action.add_key',
-              params: { env: 'DEMO_CLOUD_API_KEY' },
-            },
-          }),
-        ],
-      }),
-    )
+    vi.spyOn(api, 'alerts').mockResolvedValue(view({ items: [alert()] }))
     renderSection()
 
     const block = await screen.findByTestId('overview-alerts')

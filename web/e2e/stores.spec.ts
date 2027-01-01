@@ -25,7 +25,7 @@ test.describe('Хранилища и каталог', () => {
     ).toBeVisible()
     await expect(
       page.getByText(
-        'Демо-режим: импорт выпусков недоступен без настоящего sbx.',
+        'Демо-режим: скачивание образов недоступно без настоящего sbx.',
       ),
     ).toBeVisible()
 
@@ -35,7 +35,7 @@ test.describe('Хранилища и каталог', () => {
     const old = page.locator('[data-catalog-item="dotnet10:0.9.0"]')
     await expect(old).toContainText('Нет на машине')
     await expect(
-      page.getByRole('button', { name: 'Импортировать' }),
+      page.getByRole('button', { name: 'Скачать на машину' }),
     ).toHaveCount(0)
 
     await page.getByLabel('Поиск по каталогу').fill('corp-oc')

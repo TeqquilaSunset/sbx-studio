@@ -5,6 +5,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { openNavGroup } from './nav-groups'
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
 test.use({ locale: 'ru-RU' })
@@ -156,7 +157,8 @@ test.describe('Провайдеры — заглушка', () => {
     await createSandboxViaProfile(page, 'e2e-provider-sandbox')
 
     // Строка списка открывает карточку запущенной песочницы
-    await page.getByRole('link', { name: 'Песочницы' }).click()
+    await openNavGroup(page, 'Песочницы')
+    await page.getByRole('link', { name: 'Созданные' }).click()
     const table = page.getByTestId('sandboxes-list')
     await expect(
       table.locator('[data-sandbox-name="e2e-provider-sandbox"]'),

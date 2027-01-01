@@ -13,14 +13,14 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test.describe('Запуски', () => {
+test.describe('Профили запуска', () => {
   test('создать профиль → запустить → панель прошла шаги → адрес → удалить', async ({
     page,
   }) => {
     await page.goto('/runs')
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
     await expect(
-      page.getByRole('heading', { name: 'Запуски', level: 1 }),
+      page.getByRole('heading', { name: 'Профили запуска', level: 1 }),
     ).toBeVisible()
     await expect(page.getByText('Профилей запуска пока нет')).toBeVisible()
 

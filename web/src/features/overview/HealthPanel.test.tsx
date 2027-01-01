@@ -132,8 +132,7 @@ describe('HealthPanel', () => {
     expect(within(row).queryByText('ожидают: 2')).not.toBeInTheDocument()
   })
 
-  it('упрощённый режим: без политики и телеметрии, скрытые строки — со счётчиком и переходом в полный интерфейс', async () => {
-    const user = userEvent.setup()
+  it('режим сотрудника: без политики и телеметрии в сводке, входящие разрешения — видимая строка', async () => {
     const base = await api.getHealth()
     vi.spyOn(api, 'getHealth').mockResolvedValue({
       ...base,
@@ -148,37 +147,30 @@ describe('HealthPanel', () => {
       ),
     })
     await api.patchSettings({ simpleInterface: true })
-    const patch = vi.spyOn(api, 'patchSettings')
     renderPanel()
 
-    // Скрытая строка — со счётчиком и переходом в полный интерфейс
-    const hidden = await screen.findByTestId('health-hidden-in-simple')
-    expect(hidden).toHaveTextContent('Ещё в скрытых разделах: 1 проблема')
-
+    // В режиме сотрудника «Сеть» видна: входящие разрешения — обычная
+    // строка с действием, скрытых строк панели нет
     const summary = await screen.findByTestId('health-summary')
+    await waitFor(() => expect(summary).not.toHaveTextContent('политика'))
     expect(summary).toHaveTextContent('sbx 0.56.0')
     expect(summary).toHaveTextContent('виртуализация есть')
     expect(summary).toHaveTextContent(/свободно 200\sГБ/)
-    expect(summary).not.toHaveTextContent('политика')
     expect(summary).not.toHaveTextContent('телеметрия')
 
-    // Строка с действием в видимый раздел остаётся, скрытая в /network — нет
     const problems = await screen.findByTestId('health-problems')
-    expect(within(problems).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(problems).getAllByRole('listitem')).toHaveLength(2)
     expect(
       within(problems).getByRole('button', { name: 'Освободить место' }),
     ).toBeInTheDocument()
-    expect(problems.querySelector('[data-check-id="approvals"]')).toBeNull()
-    expect(screen.queryByText('Ожидают решения: 1')).not.toBeInTheDocument()
-
-    await user.click(
-      within(hidden).getByRole('button', {
-        name: 'Перейти в полный интерфейс',
-      }),
+    const approvals = problems.querySelector<HTMLElement>(
+      '[data-check-id="approvals"]',
     )
-    await waitFor(() =>
-      expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
-    )
+    if (!approvals) throw new Error('no approvals row')
+    expect(
+      within(approvals).getByText('Ожидают решения: 1'),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('health-hidden-in-simple')).toBeNull()
   })
 
   it('«Освободить место» ведёт на «Доктор» с якорем блока места', async () => {
