@@ -1,13 +1,16 @@
 // Тесты верхней строки (6.3, T-3.12.24): путь к экрану «раздел › пункт › хвост»;
 // на страницах верхнего уровня названия нет — заголовок страницы остаётся один.
+// Целевая структура меню — 01.01.2027 (T-3.14.2, T-3.14.27).
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import { api } from '@/shared/api'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -18,14 +21,18 @@ function renderShell(path: string) {
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
+  resetMockSettings()
+  vi.restoreAllMocks()
   window.localStorage.clear()
 })
 
 describe('TopBar: путь к экрану (T-3.12.24)', () => {
-  it('/environment/keys → «Окружение › Ключи»', async () => {
+  it('/environment/keys → «Ключи и провайдеры › Ключи»', async () => {
     renderShell('/environment/keys')
     const banner = await screen.findByRole('banner')
-    expect(within(banner).getByText('Окружение › Ключи')).toBeInTheDocument()
+    expect(
+      within(banner).getByText('Ключи и провайдеры › Ключи'),
+    ).toBeInTheDocument()
   })
 
   it('путь к экрану — навигация с подписью (T-3.13.116)', async () => {
@@ -35,39 +42,44 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
       name: 'Путь к экрану',
     })
     expect(trail.tagName).toBe('NAV')
-    expect(trail).toHaveTextContent('Окружение › Ключи')
+    expect(trail).toHaveTextContent('Ключи и провайдеры › Ключи')
   })
 
   it('на странице верхнего уровня без пути навигации нет', async () => {
-    renderShell('/sandboxes')
+    renderShell('/network')
     const banner = await screen.findByRole('banner')
     expect(within(banner).queryByRole('navigation')).toBeNull()
   })
 
-  it('/settings → «Настройки приложения» без владельца «Настройки»', async () => {
+  it('/settings → «Настройки › Приложение»', async () => {
     renderShell('/settings')
     const banner = await screen.findByRole('banner')
-    expect(within(banner).getByText('Настройки приложения')).toBeInTheDocument()
-    expect(within(banner).queryByText(/Настройки ›/)).toBeNull()
+    expect(
+      within(banner).getByText('Настройки › Приложение'),
+    ).toBeInTheDocument()
   })
 
-  it('/settings/sbx → «Настройки sbx»', async () => {
+  it('/settings/sbx → «Настройки › sbx»', async () => {
     renderShell('/settings/sbx')
     const banner = await screen.findByRole('banner')
-    expect(within(banner).getByText('Настройки sbx')).toBeInTheDocument()
+    expect(within(banner).getByText('Настройки › sbx')).toBeInTheDocument()
   })
 
-  it('/sandboxes/dotnet10 → «Песочницы › dotnet10»', async () => {
+  it('/sandboxes/dotnet10 → «Песочницы › Созданные › dotnet10»', async () => {
     renderShell('/sandboxes/dotnet10')
     const banner = await screen.findByRole('banner')
-    expect(within(banner).getByText('Песочницы › dotnet10')).toBeInTheDocument()
+    expect(
+      within(banner).getByText('Песочницы › Созданные › dotnet10'),
+    ).toBeInTheDocument()
   })
 
   it('страницы верхнего уровня без вложенного адреса названия не показывают', async () => {
     const cases = [
-      { path: '/sandboxes', title: 'Песочницы' },
       { path: '/', title: 'Обзор' },
-      { path: '/runs', title: 'Запуски' },
+      { path: '/network', title: 'Сеть' },
+      { path: '/library', title: 'Библиотека' },
+      // «Образы» — единственный пункт группы с тем же названием: владелец не дублируется
+      { path: '/images', title: 'Образы' },
     ]
     for (const { path, title } of cases) {
       const { view } = renderShell(path)
@@ -77,30 +89,28 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
     }
   })
 
-  it('заголовок вкладки страниц верхнего уровня — «<Раздел> — sbx-studio»', async () => {
+  it('заголовок вкладки: у страницы верхнего уровня — раздел, у вложенной — путь', async () => {
     const cases = [
-      { path: '/', title: 'Обзор' },
-      { path: '/runs', title: 'Запуски' },
-      { path: '/sandboxes', title: 'Песочницы' },
-      { path: '/library', title: 'Библиотека' },
-      { path: '/images', title: 'Образы' },
-      { path: '/network', title: 'Сеть' },
+      { path: '/', title: 'Обзор — sbx-studio' },
+      { path: '/network', title: 'Сеть — sbx-studio' },
+      { path: '/library', title: 'Библиотека — sbx-studio' },
+      { path: '/images', title: 'Образы — sbx-studio' },
+      { path: '/runs', title: 'Песочницы › Профили запуска — sbx-studio' },
+      { path: '/sandboxes', title: 'Песочницы › Созданные — sbx-studio' },
     ]
     for (const { path, title } of cases) {
       const { view } = renderShell(path)
       await screen.findByRole('banner')
-      await waitFor(() =>
-        expect(document.title, path).toBe(`${title} — sbx-studio`),
-      )
+      await waitFor(() => expect(document.title, path).toBe(title))
       view.unmount()
     }
   })
 
-  it('/runs/new → «Запуски › Новый профиль»', async () => {
+  it('/runs/new → «Песочницы › Профили запуска › Новый профиль»', async () => {
     renderShell('/runs/new')
     const banner = await screen.findByRole('banner')
     expect(
-      within(banner).getByText('Запуски › Новый профиль'),
+      within(banner).getByText('Песочницы › Профили запуска › Новый профиль'),
     ).toBeInTheDocument()
   })
 
@@ -119,8 +129,28 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
       }),
     ).toBeInTheDocument()
     await waitFor(() =>
-      expect(within(banner).getByText('Песочницы')).toBeInTheDocument(),
+      expect(
+        within(banner).getByText('Песочницы › Созданные'),
+      ).toBeInTheDocument(),
     )
     expect(within(banner).queryByText(/no-such-sandbox/)).toBeNull()
+  })
+
+  it('режим сотрудника: каталог — «Готовые образы › Каталог», сеть — без пути', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    const catalog = renderShell('/catalog')
+    const catalogBanner = await screen.findByRole('banner')
+    expect(
+      within(catalogBanner).getByText('Готовые образы › Каталог'),
+    ).toBeInTheDocument()
+    catalog.view.unmount()
+
+    const network = renderShell('/network')
+    const networkBanner = await screen.findByRole('banner')
+    expect(within(networkBanner).queryByRole('navigation')).toBeNull()
+    network.view.unmount()
   })
 })

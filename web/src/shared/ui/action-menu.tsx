@@ -25,6 +25,8 @@ export interface ActionMenuItem {
   /** Опасное действие: красным текстом, после разделителя */
   destructive?: boolean
   disabled?: boolean
+  /** Пояснение к пункту (подсказка и доступное описание, в т. ч. для выключенного) */
+  description?: string
 }
 
 export interface ActionMenuProps {
@@ -183,6 +185,8 @@ export function ActionMenu({
         role="menuitem"
         tabIndex={-1}
         disabled={item.disabled}
+        title={item.description}
+        aria-description={item.description}
         onClick={() => {
           if (item.disabled === true) return
           close()

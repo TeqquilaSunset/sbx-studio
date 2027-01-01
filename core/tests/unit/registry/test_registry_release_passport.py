@@ -86,7 +86,7 @@ def test_passport_for_shell_image_uses_group_hosts_and_defaults(tmp_path: Path) 
         sha256="a" * 64,
     )
 
-    assert passport.schema == 1
+    assert passport.schema == 2
     assert passport.image == "demo-shell"
     assert passport.version == "1.0.0"
     assert passport.title == "Демо: только оболочка"
@@ -168,7 +168,7 @@ def test_passport_env_lists_names_only_and_manifest_has_no_secret_values(tmp_pat
     assert passport.env == ["DOTNET_CLI_TELEMETRY_OPTOUT", "MY_TOKEN"]
     assert passport.server_port == 8080
     assert manifest == passport.model_dump(by_alias=True)
-    assert manifest["schema"] == 1
+    assert manifest["schema"] == 2
     assert manifest["agentKind"] == "shell"
     assert manifest["serverPort"] == 8080
     assert manifest["networkAllow"] == EXPECTED_SHELL_HOSTS
@@ -176,6 +176,9 @@ def test_passport_env_lists_names_only_and_manifest_has_no_secret_values(tmp_pat
     assert manifest["librarySchema"] == 1
     assert manifest["createdAt"] == passport.created_at
     assert manifest["size"] == 10 and manifest["sha256"] == "b" * 64
+    assert manifest["providers"] == []
+    assert manifest["certificatePems"] == []
+    assert manifest["resources"] is None
     assert set(manifest) == {
         "schema",
         "image",
@@ -193,6 +196,9 @@ def test_passport_env_lists_names_only_and_manifest_has_no_secret_values(tmp_pat
         "createdAt",
         "size",
         "sha256",
+        "providers",
+        "certificatePems",
+        "resources",
     }
     text = json.dumps(manifest, ensure_ascii=False)
     assert SECRET_VALUE not in text
@@ -219,7 +225,7 @@ def test_passport_agent_release_and_unknown_image_errors(tmp_path: Path) -> None
         assert caught.value.body.params["name"] == name
 
 
-def test_image_document_is_valid_and_omits_provider_certificates_and_env(tmp_path: Path) -> None:
+def test_image_document_transfers_provider_and_certificates_for_schema2(tmp_path: Path) -> None:
     service = _demo_service(tmp_path)
     bound = service.current()
     passport = release_passport_for_image(bound, "demo-provider-cert")
@@ -233,12 +239,13 @@ def test_image_document_is_valid_and_omits_provider_certificates_and_env(tmp_pat
     assert document["agent"] == {"kind": "opencode"}
     assert document["network"] == {"allow": EXPECTED_PROVIDER_HOSTS}
     assert document["server"] == {"port": 4096}
-    assert "provider" not in document
-    assert "certificates" not in document
+    assert document["provider"] == "demo-cloud"
+    assert document["certificates"] == ["demo-ca"]
     assert "env" not in document
+    assert "resources" not in document
     assert validate_document("image", "demo-provider-cert", new_map(document)) == []
     model = Image.model_validate(document)
-    assert model.provider is None and model.certificates == [] and model.env == {}
+    assert model.provider == "demo-cloud" and model.certificates == ["demo-ca"] and model.env == {}
 
 
 def test_image_document_filtering_covered_hosts_and_optional_parts() -> None:

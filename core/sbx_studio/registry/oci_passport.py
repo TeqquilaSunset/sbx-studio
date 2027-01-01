@@ -3,8 +3,10 @@
 Паспорт в OCI-реестре едет метками конфигурации образа: ключ —
 `io.sbx-studio.<поле>`, значение — строка; списки кодируются компактным JSON.
 Скалярные поля пишутся как есть, отсутствующие необязательные поля не пишутся.
-Полный паспорт занимает 15-16 меток (CH-24: 202 метки ~18 КБ читаются без
-потерь).
+Схема 1 занимает 15-16 меток (CH-24: 202 метки ~18 КБ читаются без потерь).
+Схема 2 добавляет необязательные `providers`, `certificatePems` и `resources`
+(компактный JSON, пишутся только когда поле непустое); значения ключей не
+хранятся ни в одном поле.
 """
 
 from __future__ import annotations
@@ -14,11 +16,29 @@ import warnings
 from collections.abc import Mapping
 from typing import Any, cast
 
-from pydantic import Field
+from pydantic import Field, ValidationError
 
+from sbx_studio.library.models import ImageResources, Provider
 from sbx_studio.shared.models import CamelModel
 
 PASSPORT_LABEL_PREFIX = "io.sbx-studio."
+
+#: Отсутствие метки в подписях; отдельный объект отличает его от JSON `null`.
+_MISSING: object = object()
+
+
+class PassportCertificate(CamelModel):
+    """Открытый сертификат удостоверяющего центра в паспорте схемы 2 (5.9.1)."""
+
+    name: str
+    pem: str
+
+
+class PassportProvider(Provider):
+    """Описание провайдера в паспорте схемы 2: документ 5.2.3 и имя файла `id`."""
+
+    id: str = Field(min_length=1)
+
 
 # Поле schema перекрывает устаревший метод BaseModel.schema — предупреждение подавляем.
 with warnings.catch_warnings():
@@ -43,10 +63,21 @@ with warnings.catch_warnings():
         created_at: str | None = None
         size: int | None = None
         sha256: str | None = None
+        providers: list[PassportProvider] = Field(default_factory=list)
+        certificate_pems: list[PassportCertificate] = Field(default_factory=list)
+        resources: ImageResources | None = None
 
 
 def _compact_json_list(values: list[str]) -> str:
     return json.dumps(values, ensure_ascii=False, separators=(",", ":"))
+
+
+def _compact_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _label_error(suffix: str) -> ValueError:
+    return ValueError(f"invalid passport label {PASSPORT_LABEL_PREFIX}{suffix}")
 
 
 def passport_to_labels(passport: ReleasePassport) -> dict[str, str]:
@@ -74,6 +105,21 @@ def passport_to_labels(passport: ReleasePassport) -> dict[str, str]:
     for suffix, value in optional_scalars:
         if value is not None:
             labels[f"{PASSPORT_LABEL_PREFIX}{suffix}"] = str(value)
+    if passport.providers:
+        labels[f"{PASSPORT_LABEL_PREFIX}providers"] = _compact_json(
+            [
+                provider.model_dump(by_alias=True, exclude_none=True)
+                for provider in passport.providers
+            ]
+        )
+    if passport.certificate_pems:
+        labels[f"{PASSPORT_LABEL_PREFIX}certificatePems"] = _compact_json(
+            [item.model_dump(by_alias=True) for item in passport.certificate_pems]
+        )
+    if passport.resources is not None:
+        labels[f"{PASSPORT_LABEL_PREFIX}resources"] = _compact_json(
+            passport.resources.model_dump(by_alias=True, exclude_none=True)
+        )
     return labels
 
 
@@ -84,29 +130,79 @@ def _decode_int(prefixed: Mapping[str, str], suffix: str) -> int | None:
     try:
         return int(raw)
     except ValueError as error:
-        raise ValueError(f"invalid passport label {PASSPORT_LABEL_PREFIX}{suffix}") from error
+        raise _label_error(suffix) from error
+
+
+def _decode_json_label(prefixed: Mapping[str, str], suffix: str) -> object:
+    raw = prefixed.get(suffix)
+    if raw is None:
+        return _MISSING
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise _label_error(suffix) from error
 
 
 def _decode_string_list(prefixed: Mapping[str, str], suffix: str) -> list[str]:
-    raw = prefixed.get(suffix)
-    if raw is None:
+    value = _decode_json_label(prefixed, suffix)
+    if value is _MISSING:
         return []
-    try:
-        value: Any = json.loads(raw)
-    except json.JSONDecodeError as error:
-        raise ValueError(
-            f"invalid passport label {PASSPORT_LABEL_PREFIX}{suffix}",
-        ) from error
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        raise ValueError(f"invalid passport label {PASSPORT_LABEL_PREFIX}{suffix}")
+        raise _label_error(suffix)
     return [cast(str, item) for item in value]
+
+
+def _decode_providers(prefixed: Mapping[str, str]) -> list[PassportProvider]:
+    value = _decode_json_label(prefixed, "providers")
+    if value is _MISSING:
+        return []
+    if not isinstance(value, list):
+        raise _label_error("providers")
+    providers: list[PassportProvider] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise _label_error("providers")
+        try:
+            providers.append(PassportProvider.model_validate(cast(dict[str, Any], item)))
+        except ValidationError as error:
+            raise _label_error("providers") from error
+    return providers
+
+
+def _decode_certificate_pems(prefixed: Mapping[str, str]) -> list[PassportCertificate]:
+    value = _decode_json_label(prefixed, "certificatePems")
+    if value is _MISSING:
+        return []
+    if not isinstance(value, list):
+        raise _label_error("certificatePems")
+    certificates: list[PassportCertificate] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise _label_error("certificatePems")
+        try:
+            certificates.append(PassportCertificate.model_validate(cast(dict[str, Any], item)))
+        except ValidationError as error:
+            raise _label_error("certificatePems") from error
+    return certificates
+
+
+def _decode_resources(prefixed: Mapping[str, str]) -> ImageResources | None:
+    value = _decode_json_label(prefixed, "resources")
+    if value is _MISSING:
+        return None
+    if not isinstance(value, dict):
+        raise _label_error("resources")
+    try:
+        return ImageResources.model_validate(cast(dict[str, Any], value))
+    except ValidationError as error:
+        raise _label_error("resources") from error
 
 
 def passport_from_labels(labels: Mapping[str, str]) -> ReleasePassport | None:
     """Читает паспорт из меток; без `image` и `version` возвращает `None`.
 
     Неизвестные метки `io.sbx-studio.*` игнорируются; битое значение известного
-    поля поднимает `ValueError`.
+    поля поднимает `ValueError`. Без метки `schema` паспорт читается как схема 1.
     """
     prefixed = {
         key[len(PASSPORT_LABEL_PREFIX) :]: value
@@ -135,6 +231,9 @@ def passport_from_labels(labels: Mapping[str, str]) -> ReleasePassport | None:
         created_at=prefixed.get("createdAt"),
         size=_decode_int(prefixed, "size"),
         sha256=prefixed.get("sha256"),
+        providers=_decode_providers(prefixed),
+        certificate_pems=_decode_certificate_pems(prefixed),
+        resources=_decode_resources(prefixed),
     )
 
 
@@ -167,6 +266,8 @@ def passport_from_config(config: Mapping[str, Any]) -> ReleasePassport | None:
 
 __all__ = [
     "PASSPORT_LABEL_PREFIX",
+    "PassportCertificate",
+    "PassportProvider",
     "ReleasePassport",
     "config_labels",
     "passport_from_config",

@@ -16,6 +16,9 @@ import { messageText } from '@/features/shell/message-text'
 import { useNowLive } from '@/features/operations/use-operations'
 import { LogViewer } from '@/features/operations/LogViewer'
 import { ErrorCard } from '@/features/shell/states'
+import { LoginRequiredPanel } from '@/features/login/LoginRequiredPanel'
+import { KeyNeededPanel } from './KeyNeededPanel'
+import { keyNeededOf } from './key-needed'
 import { trapTabKey } from '@/shared/lib/focus-trap'
 import { Button, buttonVariants } from '@/shared/ui/button'
 import { Notification, type NotificationTone } from '@/shared/ui/notification'
@@ -63,6 +66,11 @@ export function LaunchPanel({
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const [logOpen, setLogOpen] = useState(false)
+  const [keyContext, setKeyContext] = useState<{
+    profileId: string
+    provider: string
+    env: string
+  } | null>(null)
   const [notice, setNotice] = useState<{
     tone: NotificationTone
     title: string
@@ -152,6 +160,17 @@ export function LaunchPanel({
           params: { ...rawFailureBody.params, sandbox: launchSandboxName },
         }
       : rawFailureBody
+  const keyNeeded = keyNeededOf(failureBody)
+  // Истёкший вход в Docker (FR-GEN-15): вместо общей карточки ошибки —
+  // карточка «Войти и продолжить», повторяющая запуск после входа.
+  const loginRequired = failureBody?.code === 'login.required'
+  // Панель «Нужен ключ» держит контекст, пока идёт запись и повторный запуск:
+  // контекст запоминается при нажатии «Записать и запустить», когда новая
+  // операция приходит уже без ошибки, и панель не исчезает.
+  const activeKeyContext =
+    keyContext !== null && keyContext.profileId === profile.id
+      ? keyContext
+      : keyNeeded
 
   const steps = operation.steps ?? []
   const progress = operation.progress
@@ -380,13 +399,36 @@ export function LaunchPanel({
           })}
         </ol>
 
-        {operation.status === 'failed' ? (
+        {operation.status === 'failed' &&
+        activeKeyContext === null &&
+        !loginRequired ? (
           <div className="flex flex-col gap-3">
             <p className="m-0 font-medium text-danger">
               {t('launch.failedTitle')}
             </p>
             {failureBody ? <ErrorCard error={failureBody} /> : null}
           </div>
+        ) : null}
+
+        {activeKeyContext !== null ? (
+          <KeyNeededPanel
+            provider={activeKeyContext.provider}
+            env={activeKeyContext.env}
+            relaunch={async () => {
+              if (keyNeeded !== null) {
+                setKeyContext({ profileId: profile.id, ...keyNeeded })
+              }
+              return controller.relaunch(profile)
+            }}
+          />
+        ) : null}
+
+        {loginRequired ? (
+          <LoginRequiredPanel
+            onContinue={async () => {
+              await controller.relaunch(profile)
+            }}
+          />
         ) : null}
 
         {operation.status === 'interrupted' ? (
@@ -542,7 +584,9 @@ export function LaunchPanel({
 
         {terminal && !inWindow ? (
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
-            {operation.status !== 'succeeded' ? (
+            {operation.status !== 'succeeded' &&
+            activeKeyContext === null &&
+            !loginRequired ? (
               <Button
                 variant="secondary"
                 size="sm"

@@ -29,6 +29,11 @@ export interface LibraryStepData {
   name: string | null
 }
 
+/** Живой факт шага «Хранилище»: сколько хранилищ подключено (FR-ONB-12) */
+export interface StoreStepData {
+  count: number
+}
+
 export interface ImageStepData {
   count: number
 }
@@ -127,6 +132,12 @@ export function readLibraryData(value: unknown): LibraryStepData {
   }
 }
 
+export function readStoreData(value: unknown): StoreStepData {
+  const data = asRecord(value)
+  const count = data['count']
+  return { count: typeof count === 'number' ? count : 0 }
+}
+
 export function readImageData(value: unknown): ImageStepData {
   const data = asRecord(value)
   const count = data['count']
@@ -176,6 +187,7 @@ export type StepLiveState = 'fulfilled' | 'unfulfilled' | 'unknown'
 /**
  * Условие шага по живому факту из ответа ядра — то же, что открывает «Далее».
  * Установка сделана, когда sbx на месте, а платформа гипервизора не выключена;
+ * хранилище подключено, если в библиотеке есть хотя бы одно;
  * первый образ выполнен, если в библиотеке есть готовый образ (шаблон и тар);
  * `imageReady === null` — готовность ещё неизвестна.
  */
@@ -229,6 +241,8 @@ export function stepLiveState(
     }
     case 'library':
       return readLibraryData(step.data).connected ? 'fulfilled' : 'unfulfilled'
+    case 'store':
+      return readStoreData(step.data).count > 0 ? 'fulfilled' : 'unfulfilled'
     case 'image':
       if (imageReady === null) return 'unknown'
       return imageReady ? 'fulfilled' : 'unfulfilled'
@@ -249,8 +263,9 @@ export function stepLiveState(
   }
 }
 
-/** Необязательные шаги: пропуск — норма. Первый профиль можно пропустить
- *  по тексту самого шага; первый образ — отложить */
+/** Необязательные шаги: пропуск — норма. Шаг «Хранилище» обязательный:
+ *  без него сотрудник не видит каталог компании (FR-ONB-12). Первый образ —
+ *  отложить, ключ модели — FR-ONB-09. */
 const OPTIONAL_STEPS: ReadonlySet<string> = new Set([
   'ssh',
   'image',
@@ -376,6 +391,8 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return readTelemetryData(step.data).disabled === true
     case 'library':
       return readLibraryData(step.data).connected
+    case 'store':
+      return readStoreData(step.data).count > 0
     case 'image':
       return false
     case 'key':

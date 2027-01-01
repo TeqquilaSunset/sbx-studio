@@ -859,6 +859,13 @@ export interface StoreUseBody {
   replace?: boolean
 }
 
+/** Тело POST /catalog/launch: запуск выпуска из каталога одной операцией (FR-REG-15) */
+export interface CatalogLaunchBody {
+  storeId: string
+  image: string
+  version: string
+}
+
 /** Итог создания или обновления образа библиотеки по выпуску реестра */
 export interface StoreUseResult {
   store: string
@@ -886,6 +893,21 @@ export interface PublicationView {
   /** Образ изменён после публикации */
   stale: boolean
 }
+
+// ——— Профиль компании в хранилище (FR-REG-14, SC-35, T-3.14.16) ——————
+
+/** Сведения о профиле компании в хранилище (GET .../company-profile) */
+export type CompanyProfileSummary =
+  components['schemas']['CompanyProfileSummary']
+
+/** Одно изменение предпросмотра профиля компании: сейчас → станет */
+export type CompanyChange = components['schemas']['CompanyChange']
+
+/** Предпросмотр применения профиля компании (GET .../company-profile/preview) */
+export type CompanyApplyPreview = components['schemas']['CompanyApplyPreview']
+
+/** Ресурсы песочниц по умолчанию (Settings.companyProfile, 5.4) */
+export type DefaultResources = components['schemas']['DefaultResources']
 
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 

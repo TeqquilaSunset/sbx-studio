@@ -128,11 +128,11 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     fireEvent.click(skipped.querySelector('summary') as HTMLElement)
     expect(skipped).toHaveAttribute('open')
     expect(
-      within(row('profile-ports')).getByRole('img', { name: 'пропущено' }),
+      within(row('stores')).getByRole('img', { name: 'пропущено' }),
     ).toBeInTheDocument()
     expect(
-      within(skipped).getAllByText('Не входит в эту версию.'),
-    ).toHaveLength(3)
+      within(skipped).getByText('Проверка хранилищ недоступна'),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/появится/)).toBeNull()
 
     // «В норме» — свёрнутый блок со счётчиком; раскрытие показывает строки
@@ -151,6 +151,21 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     expect(
       within(pathRow).getByText(/Найден: C:\/sbx-demo\/bin\/sbx\.exe/),
     ).toBeInTheDocument()
+
+    // Три проверки «Доктора» (T-3.14.19) в заглушке — в норме, с пояснением
+    for (const [id, text] of [
+      ['profile-ports', 'профилей запуска с портами нет'],
+      ['server-password', 'работающих песочниц с сервером агента нет'],
+      [
+        'sandbox-certificates',
+        'у образов работающих песочниц сертификатов нет',
+      ],
+    ] as const) {
+      expect(within(row(id)).getByText(text)).toBeInTheDocument()
+      expect(
+        within(row(id)).getByRole('img', { name: 'в норме' }),
+      ).toBeInTheDocument()
+    }
   })
 
   it('кнопка действия ведёт по маршруту, «Проверить снова» обновляет отчёт', async () => {
@@ -594,6 +609,97 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     // и потому виден итог без повторного запроса (staleTime приложения — 5 с)
     expect(await screen.findByText('Демон sbx запущен')).toBeInTheDocument()
   })
+
+  it('«Применить заново» профиля компании подаёт company.apply и перечитывает здоровье', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const companyCheck: HealthCheck = {
+      id: 'company-profile',
+      status: 'warn',
+      detail: {
+        code: 'health.detail.company_profile_diverged',
+        params: { title: 'Профиль компании «Демо»', version: '2027.01' },
+      },
+      problem: {
+        code: 'health.problem.company_profile',
+        params: {
+          fields: 'sbx.proxy, app.proxyBypass',
+          title: 'Профиль компании «Демо»',
+          version: '2027.01',
+        },
+      },
+      action: {
+        code: 'health.action.apply_company_profile',
+        params: { storeId: 'corp-nexus' },
+      },
+      diagnoseId: null,
+    }
+    const getHealth = vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: [...base.checks, companyCheck],
+      summary: { ...base.summary, warn: base.summary.warn + 1 },
+    })
+    const apply = vi
+      .spyOn(api, 'applyCompanyProfile')
+      .mockResolvedValue(companyApplyOperation())
+    renderDiagnostics()
+
+    const companyRow = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-check-id="company-profile"]',
+      )
+      if (!element) throw new Error('no company-profile row yet')
+      return element
+    })
+    expect(within(companyRow).getByText('профиль компании')).toBeInTheDocument()
+    const callsBefore = getHealth.mock.calls.length
+    await user.click(
+      within(companyRow).getByRole('button', { name: 'Применить заново' }),
+    )
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('corp-nexus'))
+    expect(
+      await screen.findByText('Профиль компании применён'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Применение профиля компании «Корпоративный Nexus»'),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('company-restart-warning')).toHaveTextContent(
+      /подействует после перезапуска демона sbx/,
+    )
+    await waitFor(() => {
+      expect(getHealth.mock.calls.length).toBeGreaterThan(callsBefore)
+    })
+  })
+
+  it('«Применить заново» без storeId в параметрах не показывается', async () => {
+    const base = await api.getHealth()
+    const companyCheck: HealthCheck = {
+      id: 'company-profile',
+      status: 'warn',
+      detail: {
+        code: 'health.detail.company_profile_diverged',
+        params: { title: 'Профиль компании «Демо»', version: '2027.01' },
+      },
+      problem: {
+        code: 'health.problem.company_profile',
+        params: { fields: 'sbx.proxy' },
+      },
+      action: { code: 'health.action.apply_company_profile', params: {} },
+      diagnoseId: null,
+    }
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: [...base.checks, companyCheck],
+      summary: { ...base.summary, warn: base.summary.warn + 1 },
+    })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+    const companyRow = document.querySelector<HTMLElement>(
+      '[data-check-id="company-profile"]',
+    )
+    expect(companyRow).not.toBeNull()
+    expect(within(companyRow as HTMLElement).queryByRole('button')).toBeNull()
+  })
 })
 
 /** Здоровье с остановленным демоном: строка не в норме и действием запуска */
@@ -651,6 +757,60 @@ function daemonOperation(
     })),
     progress: null,
     cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function companyApplyOperation(): Operation {
+  const now = '2027-01-01T10:00:00.000Z'
+  const step = (
+    id: string,
+    detail: Record<string, unknown>,
+  ): NonNullable<Operation['steps']>[number] => ({
+    id,
+    title: { code: `step.company.${id}`, params: {} },
+    status: 'succeeded',
+    detail,
+    startedAt: now,
+    finishedAt: now,
+  })
+  return {
+    id: 'op-company-page',
+    type: 'company.apply',
+    status: 'succeeded',
+    title: {
+      code: 'op.company.apply',
+      params: { store: 'Корпоративный Nexus' },
+    },
+    object: 'corp-nexus',
+    queueClass: 'store:corp-nexus',
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    steps: [
+      step('profile', {
+        title: 'Профиль компании «Демо»',
+        version: '2027.01',
+        digest: 'sha256:demo',
+      }),
+      step('sbx', { requiresRestart: true }),
+      step('app', {
+        applied: ['app.proxyBypass'],
+        already: ['app.defaultResources'],
+      }),
+      step('certificates', { created: [], existing: [], different: [] }),
+      step('providers', { created: [], existing: [] }),
+      step('applied', {
+        title: 'Профиль компании «Демо»',
+        version: '2027.01',
+        digest: 'sha256:demo',
+        requiresRestart: true,
+      }),
+    ],
+    progress: null,
+    cancellable: true,
     logSize: 0,
     logLines: 0,
     error: null,

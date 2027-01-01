@@ -218,12 +218,12 @@ describe('LifecycleTab — шаблон образа', () => {
     })
     expect(
       within(dialog).getByText(
-        'Шаблон удалится из хранилища sbx; тар в папке раздачи останется.',
+        'Шаблон удалится из локальных шаблонов; тар в папке раздачи останется.',
       ),
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'шаблон docker.io/library/dotnet10:1.0.0 в хранилище sbx',
+        'шаблон docker.io/library/dotnet10:1.0.0 в локальных шаблонах',
       ),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
@@ -403,7 +403,7 @@ describe('LifecycleTab — тар образа', () => {
     })
     expect(
       within(dialog).getByText(
-        'Удаляются файлы таров, файлы сумм и паспорты в папке раздачи библиотеки. Шаблон в хранилище sbx и образ не затрагиваются. Действие нельзя отменить.',
+        'Удаляются файлы таров, файлы сумм и паспорты в папке раздачи библиотеки. Шаблон среди локальных шаблонов и образ не затрагиваются. Действие нельзя отменить.',
       ),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('dotnet10-1.0.0.tar')).toBeInTheDocument()

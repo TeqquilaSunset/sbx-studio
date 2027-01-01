@@ -143,6 +143,29 @@ describe('ActionMenu', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument()
   })
 
+  it('пояснение пункта — подсказка и доступное описание, в том числе у выключенного', async () => {
+    const user = userEvent.setup()
+    const items: ActionMenuItem[] = [
+      { id: 'first', label: 'Первый', onSelect: vi.fn() },
+      {
+        id: 'second',
+        label: 'Второй',
+        onSelect: vi.fn(),
+        disabled: true,
+        description: 'Уже загружено на машину',
+      },
+    ]
+    render(<ActionMenu items={items} label={LABEL} />)
+
+    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    const disabled = screen.getByRole('menuitem', { name: 'Второй' })
+    expect(disabled).toHaveAttribute('title', 'Уже загружено на машину')
+    expect(disabled).toHaveAttribute(
+      'aria-description',
+      'Уже загружено на машину',
+    )
+  })
+
   it('стрелки двигают фокус по доступным пунктам, Home и End — к краям', async () => {
     const user = userEvent.setup()
     const items: ActionMenuItem[] = [

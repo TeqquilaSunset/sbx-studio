@@ -133,7 +133,7 @@ test.describe('Обслуживание sbx (T-3.6.5, T-3.6.8, T-3.6.6)', () => 
       ),
     ).toBeVisible()
     await expect(
-      step1.getByText('Будут удалены политика сети и шаблоны sbx.'),
+      step1.getByText('Будут удалены политика сети и локальные шаблоны.'),
     ).toBeVisible()
     await expect(
       step1.getByRole('link', { name: 'Сохранить шаблоны в тары' }),

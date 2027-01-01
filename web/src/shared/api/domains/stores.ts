@@ -11,6 +11,10 @@ import type { Client } from 'openapi-fetch'
 import { ApiError } from '../errors'
 import type {
   CatalogItem,
+  CatalogLaunchBody,
+  CompanyApplyPreview,
+  CompanyChange,
+  CompanyProfileSummary,
   DocumentEnvelope,
   Operation,
   PublicationView,
@@ -39,6 +43,10 @@ import type { paths } from '../schema'
 
 export type {
   CatalogItem,
+  CatalogLaunchBody,
+  CompanyApplyPreview,
+  CompanyChange,
+  CompanyProfileSummary,
   DocumentEnvelope,
   Operation,
   PublicationView,
@@ -89,6 +97,8 @@ export interface StoresApi {
   fetchFromStore(storeId: string, body: StoreFetchBody): Promise<Operation>
   /** Создать образ по выпуску без загрузки тара (POST /stores/{id}/use, T-3.13.89) */
   useRelease(storeId: string, body: StoreUseBody): Promise<StoreUseResult>
+  /** Запустить выпуск из каталога одной операцией (POST /catalog/launch, FR-REG-15) */
+  launchCatalogRelease(body: CatalogLaunchBody): Promise<Operation>
   /** Опубликовать выпуск операцией `store.publish` (FR-REG-06) */
   publishToStore(storeId: string, body: StorePublishBody): Promise<Operation>
   /** Предпросмотр паспорта публикации (GET /stores/{id}/publish-preview) */
@@ -99,6 +109,12 @@ export interface StoresApi {
   ): Promise<StorePublishPreview>
   /** Состояние публикаций; фильтры — образ и хранилище (GET /publications) */
   publications(image?: string, store?: string): Promise<PublicationView[]>
+  /** Сведения о профиле компании в хранилище (GET .../company-profile, FR-REG-14) */
+  getCompanyProfile(storeId: string): Promise<CompanyProfileSummary>
+  /** Предпросмотр «что изменится» профиля компании (GET .../company-profile/preview) */
+  getCompanyProfilePreview(storeId: string): Promise<CompanyApplyPreview>
+  /** Применить профиль компании операцией `company.apply` (POST .../company-profile/apply) */
+  applyCompanyProfile(storeId: string): Promise<Operation>
 }
 
 export interface StoresHttpDeps {
@@ -227,6 +243,15 @@ export function createHttpStoresApi({
       )
     },
 
+    launchCatalogRelease(body) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/catalog/launch', {
+          ...REQUEST_INIT,
+          body,
+        }),
+      )
+    },
+
     publishToStore(storeId, body) {
       return unwrap<Operation>(() =>
         post('/api/v1/stores/{store_id}/publish', {
@@ -259,6 +284,33 @@ export function createHttpStoresApi({
               ...(store !== undefined && store !== '' ? { store } : {}),
             },
           },
+        }),
+      )
+    },
+
+    getCompanyProfile(storeId) {
+      return unwrap<CompanyProfileSummary>(() =>
+        get('/api/v1/stores/{store_id}/company-profile', {
+          ...REQUEST_INIT,
+          params: { path: { store_id: storeId } },
+        }),
+      )
+    },
+
+    getCompanyProfilePreview(storeId) {
+      return unwrap<CompanyApplyPreview>(() =>
+        get('/api/v1/stores/{store_id}/company-profile/preview', {
+          ...REQUEST_INIT,
+          params: { path: { store_id: storeId } },
+        }),
+      )
+    },
+
+    applyCompanyProfile(storeId) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/stores/{store_id}/company-profile/apply', {
+          ...REQUEST_INIT,
+          params: { path: { store_id: storeId } },
         }),
       )
     },
@@ -381,6 +433,156 @@ const DIGEST_DOTNET_09 = mockDigest('41aa8f7c2d11')
 const DIGEST_BACKUP_DOTNET = mockDigest('0b8efc4b0495')
 const DIGEST_OPENCODE = mockDigest('d46e8e3bb2b0')
 const DIGEST_LEGACY = mockDigest('1f2a9c0b7d44')
+
+// ——— Профиль компании заглушки (FR-REG-14, SC-35, T-3.14.16) ————————————
+
+/** Хранилище редактируемой заглушки, у которого есть профиль компании */
+const MOCK_COMPANY_STORE = 'corp-nexus'
+const MOCK_COMPANY_TITLE = 'Профиль компании «Демо»'
+const MOCK_COMPANY_VERSION = '2027.01'
+const MOCK_COMPANY_UPDATED_AT = '2027-01-01T10:00:00Z'
+const MOCK_COMPANY_DIGEST = mockDigest('c0a1b2c3d4e5')
+
+function sameStringList(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  )
+}
+
+/**
+ * Изменения профиля заглушки: три изменяемых параметра и пять совпадающих.
+ * После применения (`applied`) текущие значения равны целевым.
+ */
+function mockCompanyChanges(applied: boolean): CompanyChange[] {
+  const proxy = 'http://proxy.corp.example:8080'
+  const noProxy = [
+    'nexus.corp.example',
+    '*.corp.example',
+    '.internal.example',
+    '10.0.0.0/8',
+  ]
+  const bypass = [
+    'nexus.corp.example',
+    '*.corp.example',
+    '.internal.example',
+    '10.0.0.0/8',
+    '192.168.0.0/16',
+  ]
+  const currentProxy = applied ? proxy : ''
+  const currentNoProxy = applied ? noProxy : []
+  const currentBypass = applied ? bypass : ['localhost']
+  return [
+    {
+      id: 'sbx.proxy',
+      current: currentProxy,
+      target: proxy,
+      changed: currentProxy !== proxy,
+    },
+    {
+      id: 'sbx.noProxy',
+      current: currentNoProxy,
+      target: noProxy,
+      changed: !sameStringList(currentNoProxy, noProxy),
+    },
+    {
+      id: 'sbx.telemetry',
+      current: false,
+      target: false,
+      changed: false,
+    },
+    {
+      id: 'sbx.policyMode',
+      current: 'deny-all',
+      target: 'deny-all',
+      changed: false,
+    },
+    {
+      id: 'app.proxyBypass',
+      current: currentBypass,
+      target: bypass,
+      changed: !sameStringList(currentBypass, bypass),
+    },
+    {
+      id: 'app.defaultResources',
+      current: { cpus: 2, memory: '4g' },
+      target: { cpus: 2, memory: '4g' },
+      changed: false,
+    },
+    {
+      id: 'certificates',
+      current: ['corp-root-ca'],
+      target: ['corp-root-ca'],
+      changed: false,
+    },
+    {
+      id: 'providers',
+      current: ['demo-cloud'],
+      target: ['demo-cloud'],
+      changed: false,
+    },
+  ]
+}
+
+function companyApplySpec(store: StoreSummary): MockOperationSpec {
+  const digest = MOCK_COMPANY_DIGEST
+  const steps: MockOperationStepSpec[] = [
+    {
+      id: 'profile',
+      title: 'step.company.profile',
+      detail: {
+        title: MOCK_COMPANY_TITLE,
+        version: MOCK_COMPANY_VERSION,
+        digest,
+      },
+    },
+    {
+      id: 'sbx',
+      title: 'step.company.sbx',
+      detail: { requiresRestart: true },
+    },
+    {
+      id: 'app',
+      title: 'step.company.app',
+      detail: {
+        applied: ['app.proxyBypass'],
+        already: ['app.defaultResources'],
+      },
+    },
+    {
+      id: 'certificates',
+      title: 'step.company.certificates',
+      detail: {
+        created: [],
+        existing: ['corp-root-ca'],
+        different: [],
+      },
+    },
+    {
+      id: 'providers',
+      title: 'step.company.providers',
+      detail: { created: [], existing: ['demo-cloud'] },
+    },
+    {
+      id: 'applied',
+      title: 'step.company.applied',
+      detail: {
+        title: MOCK_COMPANY_TITLE,
+        version: MOCK_COMPANY_VERSION,
+        digest,
+        requiresRestart: true,
+      },
+    },
+  ]
+  return {
+    type: 'company.apply',
+    title: { code: 'op.company.apply', params: { store: store.title } },
+    object: store.id,
+    queueClass: `store:${store.id}`,
+    steps,
+    cancellable: true,
+  }
+}
 
 interface MockImageInfo {
   version: string
@@ -957,6 +1159,31 @@ function fetchSpec(
   }
 }
 
+function catalogLaunchSpec(
+  store: StoreSummary,
+  image: string,
+  version: string,
+): MockOperationSpec {
+  const steps: MockOperationStepSpec[] = [
+    'image',
+    'profile',
+    'key',
+    'launch',
+    'open',
+  ].map((id) => ({ id, title: `step.catalog.launch.${id}` }))
+  return {
+    type: 'catalog.launch',
+    title: {
+      code: 'op.catalog.launch',
+      params: { store: store.title, image, version },
+    },
+    object: `${image}:${version}`,
+    queueClass: `store:${store.id}`,
+    steps,
+    cancellable: true,
+  }
+}
+
 function publishSpec(
   store: StoreSummary,
   image: string,
@@ -987,6 +1214,8 @@ function publishSpec(
 export interface MockStoresApi extends StoresApi {
   /** Образ изменён (заглушка): его публикации помечаются устаревшими */
   markImageStale(imageId: string): void
+  /** Число подключённых хранилищ (заглушка): живой факт шага мастера */
+  storeCount(): number
 }
 
 export interface MockStoresOptions {
@@ -996,6 +1225,15 @@ export interface MockStoresOptions {
   runOperation?: MockOperationRunner
   /** Свой набор хранилищ для тестов и сценариев */
   stores?: readonly StoreSummary[]
+  /**
+   * Сценарий «нужен ключ» (T-3.14.8, FR-PRF-16): выпуск требует ключ
+   * провайдера — вернуть провайдера и переменную из паспорта, пока ключа нет;
+   * null — ключ не нужен. Операция запуска падает provider.key_missing с
+   * подсказкой add_key до создания песочницы.
+   */
+  launchKeyMissing?: (
+    body: CatalogLaunchBody,
+  ) => { provider: string; env: string } | null
 }
 
 /** Домен хранилищ без ядра: демо-хранилища, изменения в демо недоступны */
@@ -1032,9 +1270,15 @@ export function createMockStoresApi(
   const publicationState: PublicationView[] = options.stores
     ? []
     : seedPublications()
+  // Профиль компании в заглушке (T-3.14.16): только у редактируемой заглушки
+  // и только у корпоративного Nexus; после применения изменения сходятся.
+  let companyApplied = false
 
   const find = (id: string): MockStoreRecord | undefined =>
     state.find((record) => record.summary.id === id)
+
+  const hasCompanyProfile = (record: MockStoreRecord): boolean =>
+    interactive && record.summary.id === MOCK_COMPANY_STORE
 
   const catalogOf = (id: string): CatalogItem[] => {
     let items = catalogs.get(id)
@@ -1276,6 +1520,36 @@ export function createMockStoresApi(
       }
     },
 
+    async launchCatalogRelease(body) {
+      const record = find(body.storeId)
+      if (!record) throw storeNotFoundError(body.storeId)
+      if (!interactive) throw storeDemoError('catalog.launch')
+      const item = catalogOf(body.storeId).find(
+        (entry) => entry.image === body.image && entry.version === body.version,
+      )
+      if (!item) throw storeReleaseNotFoundError(body.image, body.version)
+      const missingKey = options.launchKeyMissing?.(body) ?? null
+      if (missingKey !== null) {
+        return runOperation({
+          ...catalogLaunchSpec(record.summary, body.image, body.version),
+          failure: {
+            stepId: 'key',
+            error: {
+              code: 'provider.key_missing',
+              params: { provider: missingKey.provider, env: missingKey.env },
+              technical: `mock: provider ${missingKey.provider} requires key ${missingKey.env}`,
+              details: [],
+              hints: ['provider.hint.add_key'],
+              output: '',
+            },
+          },
+        })
+      }
+      return runOperation(
+        catalogLaunchSpec(record.summary, body.image, body.version),
+      )
+    },
+
     async publishToStore(storeId, body) {
       const record = find(storeId)
       if (!record) throw storeNotFoundError(storeId)
@@ -1372,10 +1646,107 @@ export function createMockStoresApi(
         .map(publicationFor)
     },
 
+    async getCompanyProfile(storeId) {
+      const record = find(storeId)
+      // Обычная заглушка профиля не показывает: found = false у всех
+      if (!record) {
+        if (!interactive) {
+          return {
+            found: false,
+            title: null,
+            version: null,
+            updatedAt: null,
+            digest: null,
+          }
+        }
+        throw storeNotFoundError(storeId)
+      }
+      if (!hasCompanyProfile(record)) {
+        return {
+          found: false,
+          title: null,
+          version: null,
+          updatedAt: null,
+          digest: null,
+        }
+      }
+      return {
+        found: true,
+        title: MOCK_COMPANY_TITLE,
+        version: MOCK_COMPANY_VERSION,
+        updatedAt: MOCK_COMPANY_UPDATED_AT,
+        digest: MOCK_COMPANY_DIGEST,
+      }
+    },
+
+    async getCompanyProfilePreview(storeId) {
+      const record = find(storeId)
+      if (!record) {
+        if (!interactive) {
+          return {
+            found: false,
+            storeId,
+            title: null,
+            version: null,
+            updatedAt: null,
+            digest: null,
+            changes: [],
+            applied: false,
+          }
+        }
+        throw storeNotFoundError(storeId)
+      }
+      if (!hasCompanyProfile(record)) {
+        return {
+          found: false,
+          storeId,
+          title: null,
+          version: null,
+          updatedAt: null,
+          digest: null,
+          changes: [],
+          applied: false,
+        }
+      }
+      return {
+        found: true,
+        storeId,
+        title: MOCK_COMPANY_TITLE,
+        version: MOCK_COMPANY_VERSION,
+        updatedAt: MOCK_COMPANY_UPDATED_AT,
+        digest: MOCK_COMPANY_DIGEST,
+        changes: mockCompanyChanges(companyApplied),
+        applied: companyApplied,
+      }
+    },
+
+    async applyCompanyProfile(storeId) {
+      const record = find(storeId)
+      if (!record) {
+        if (!interactive) throw storeDemoError('company.apply')
+        throw storeNotFoundError(storeId)
+      }
+      if (!interactive) throw storeDemoError('company.apply')
+      if (!hasCompanyProfile(record)) {
+        throw storeError(
+          404,
+          'company.profile_not_found',
+          { store: storeId },
+          `mock: company profile is not found in store ${storeId}`,
+        )
+      }
+      companyApplied = true
+      return runOperation(companyApplySpec(record.summary))
+    },
+
     markImageStale(imageId) {
       for (const item of publicationState) {
         if (item.image === imageId) item.stale = true
       }
+    },
+
+    storeCount() {
+      return state.length
     },
   }
 }

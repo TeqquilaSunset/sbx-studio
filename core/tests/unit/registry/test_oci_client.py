@@ -176,6 +176,33 @@ async def test_check_steps_anonymous_401_is_requires_auth_healthy(tmp_path: Path
     assert by_name["catalog"].code == "store.step.skipped"
 
 
+async def test_check_steps_plain_http_non_loopback_requires_https(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """HTTP без TLS не на loopback: шаг tls объясняет, что нужен HTTPS (FR-REG-16)."""
+    registry = FakeRegistry(prefix=PREFIX)
+    monkeypatch.setattr(oci_module, "resolve_host", lambda host, port: ["93.184.216.34"])
+    client = make_client(
+        registry,
+        endpoint="http://registry.example:8080",
+        path_prefix=PREFIX,
+    )
+    steps = await client.check_steps()
+    by_name = {step.name: step for step in steps}
+    assert by_name["dns"].status == StepStatus.OK
+    assert by_name["tls"].status == StepStatus.FAILED
+    assert by_name["tls"].code == "store.step.tls_plain_http_insecure"
+    assert by_name["tls"].hint == "store.hint.use_https"
+    assert by_name["auth"].status == StepStatus.SKIPPED
+    assert by_name["auth"].code == "store.step.skipped"
+    assert by_name["catalog"].status == StepStatus.SKIPPED
+    assert by_name["catalog"].code == "store.step.skipped"
+    assert len(registry.requests) == 1
+    assert registry.requests[0].url.path.endswith("/v2/")
+    assert "Authorization" not in registry.requests[0].headers
+    assert registry.token_requests == []
+
+
 async def test_check_steps_anonymous_200_but_catalog_401_requires_auth(
     tmp_path: Path,
 ) -> None:

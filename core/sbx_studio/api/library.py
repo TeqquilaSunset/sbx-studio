@@ -33,6 +33,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "build.destination_invalid": 409,
     "build.history_failed": 409,
     "build.not_found": 404,
+    "company.profile_not_found": 404,
     "file.invalid": 400,
     "file.kind_invalid": 400,
     "file.not_found": 404,

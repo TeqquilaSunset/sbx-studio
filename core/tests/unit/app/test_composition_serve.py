@@ -47,6 +47,10 @@ class _Core:
         self.data_dir = tmp_path / "data"
         self.port = _free_port()
         monkeypatch.setenv(BOOTSTRAP_ENV, BOOTSTRAP)
+        # Полный путь — полный режим (существующая установка): чистая установка
+        # по умолчанию идёт в режиме сотрудника (T-3.14.1).
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        (self.data_dir / "settings.json").write_text('{"simpleInterface": false}', encoding="utf-8")
         config = AppConfig.create(data_dir=self.data_dir, port=self.port, demo=demo)
         fake = FakeSbx(RecordStore(FIXTURES))
         ready = threading.Event()

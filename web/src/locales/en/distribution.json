@@ -1,9 +1,9 @@
 {
   "title": "Templates and tars",
-  "subtitle": "Import a foreign tarball into the sbx store and the library templates. The image template and tarball state, build, export and publication live in the image card, on the “Template and tar” tab.",
+  "subtitle": "Import a foreign tarball into local templates and the library templates. The image template and tarball state, build, export and publication live in the image card, on the “Template and tar” tab.",
   "importSection": {
     "title": "Tarball import",
-    "subtitle": "Load a ready tarball <name>-<version>.tar into the sbx store: the checksum is verified against a neighbouring <name>.tar.sha256 file, the passport is read when present.",
+    "subtitle": "Load a ready tarball <name>-<version>.tar into local templates: the checksum is verified against a neighbouring <name>.tar.sha256 file, the passport is read when present.",
     "demoHint": "Demo mode: importing tarballs is unavailable — data comes from demo records."
   },
   "orphanTars": {
@@ -19,7 +19,7 @@
     "publishAction": "Publish to GitHub…",
     "removeSelected": "Delete selected",
     "removeTitle": "Delete tars? ({{count}})",
-    "removeDescription": "The tar files, checksum files and passports in the library distribution folder are deleted. The template in the sbx store and the image are not affected. This cannot be undone.",
+    "removeDescription": "The tar files, checksum files and passports in the library distribution folder are deleted. The template among local templates and the image are not affected. This cannot be undone.",
     "removeConfirm": "Delete",
     "removedCount": "Deleted tars: {{count}}",
     "removeFailedTitle": "Failed to delete tars",
@@ -162,11 +162,11 @@
     "openLog": "Open operation log"
   },
   "templates": {
-    "title": "sbx templates",
-    "subtitle": "Templates in the sbx store and the images and sandboxes that use them.",
+    "title": "Local templates",
+    "subtitle": "Local templates and the images and sandboxes that use them.",
     "loading": "Loading templates…",
     "empty": "No templates",
-    "emptyHint": "Build an image — the template appears in the sbx store after a successful build.",
+    "emptyHint": "Build an image — the template appears among local templates after a successful build.",
     "toImages": "Go to images",
     "demoHint": "Demo mode: templates cannot be removed — data comes from demo records.",
     "columnReference": "Reference",
@@ -181,14 +181,14 @@
     "selectUnused": "Select unused",
     "inUse": "Used by sandboxes: {{sandboxes}}",
     "deleteTitle": "Delete template {{reference}}",
-    "deleteDescription": "The template will be removed from the sbx store; the tarball in the distribution folder stays.",
-    "deleteConsequence": "template {{reference}} in the sbx store",
+    "deleteDescription": "The template will be removed from local templates; the tarball in the distribution folder stays.",
+    "deleteConsequence": "template {{reference}} in local templates",
     "removing": "Removing template {{reference}}",
     "operationFailed": "Operation failed",
     "openLog": "Open operation log",
     "cleanup": {
       "confirmTitle": "Delete the selected templates ({{count}})?",
-      "confirmDescription": "Selected templates will be removed from the sbx store: {{count}}.",
+      "confirmDescription": "Selected templates will be removed from local templates: {{count}}.",
       "confirmKeeps": "Tarballs in the distribution folder stay",
       "confirmAction": "Delete",
       "running": "Removing template {{reference}}…",

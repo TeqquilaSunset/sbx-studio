@@ -19,6 +19,40 @@ def test_defaults_when_file_is_missing(tmp_path: Path) -> None:
     assert store.data.libraries == []
 
 
+def test_simple_interface_defaults_on_clean_install(tmp_path: Path) -> None:
+    """Режим сотрудника включается сам при чистой установке (FR-APP-11, T-3.14.1)."""
+    assert Settings().simple_interface is False
+    assert _store(tmp_path).data.simple_interface is True
+
+
+def test_simple_interface_defaults_off_in_existing_file_without_key(tmp_path: Path) -> None:
+    path = tmp_path / "data" / "settings.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"version": 1, "theme": "dark"}), encoding="utf-8")
+
+    assert SettingsStore(path).data.simple_interface is False
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_simple_interface_read_from_file(tmp_path: Path, value: bool) -> None:
+    path = tmp_path / "data" / "settings.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"version": 1, "simpleInterface": value}), encoding="utf-8")
+
+    assert SettingsStore(path).data.simple_interface is value
+
+
+def test_corrupt_file_defaults_to_full_interface(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text("{ not json", encoding="utf-8")
+
+    data = SettingsStore(store.path).data
+
+    assert data.simple_interface is False
+    assert len(list(store.path.parent.glob("settings.json.corrupt-*"))) == 1
+
+
 def test_update_is_validated_persisted_and_readable(tmp_path: Path) -> None:
     store = _store(tmp_path)
     first = LibraryRef(id=new_library_id(), name="Рабочая", path="C:/libs/work")

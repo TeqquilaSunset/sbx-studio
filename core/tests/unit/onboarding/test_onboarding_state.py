@@ -6,17 +6,23 @@ from pathlib import Path
 
 from sbx_studio.onboarding.service import OnboardingService
 from sbx_studio.onboarding.state import (
+    EMPLOYEE_ONBOARDING_STEPS,
+    FULL_ONBOARDING_STEPS,
     ONBOARDING_STEPS,
     is_empty_state,
     mark_demo_completed,
     next_step,
     parse_state,
     state_to_settings,
+    steps_for_mode,
 )
 from sbx_studio.store.settings import SettingsStore
 
 
 def _service(tmp_path: Path) -> OnboardingService:
+    # Проверки состояния — про полный режим: чистая установка теперь даёт
+    # режим сотрудника (T-3.14.1), поэтому выключаем его явно.
+    (tmp_path / "settings.json").write_text('{"simpleInterface": false}', encoding="utf-8")
     settings = SettingsStore(tmp_path / "settings.json")
     # Для проверок состояния службе достаточно хранилища; прочие зависимости
     # не вызываются, поэтому допустимы заглушки-объекты.
@@ -38,6 +44,7 @@ def test_missing_fields_mean_not_started_and_all_pending() -> None:
         "sbx",
         "install",
         "login",
+        "store",
         "ssh",
         "policy",
         "telemetry",
@@ -52,9 +59,67 @@ def test_missing_fields_mean_not_started_and_all_pending() -> None:
     assert next_step(state) == "sbx"
 
 
-def test_ssh_step_comes_after_login() -> None:
-    assert "ssh" in ONBOARDING_STEPS
-    assert ONBOARDING_STEPS.index("ssh") == ONBOARDING_STEPS.index("login") + 1
+def test_ssh_step_comes_after_login_in_full_mode() -> None:
+    assert "ssh" in FULL_ONBOARDING_STEPS
+    assert FULL_ONBOARDING_STEPS.index("ssh") == FULL_ONBOARDING_STEPS.index("login") + 1
+
+
+def test_store_step_comes_after_login_in_union_but_not_in_full_mode() -> None:
+    assert ONBOARDING_STEPS.index("store") == ONBOARDING_STEPS.index("login") + 1
+    assert "store" not in FULL_ONBOARDING_STEPS
+    assert "store" in EMPLOYEE_ONBOARDING_STEPS
+    assert FULL_ONBOARDING_STEPS == (
+        "sbx",
+        "install",
+        "login",
+        "ssh",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+        "key",
+        "profile",
+    )
+    assert EMPLOYEE_ONBOARDING_STEPS == ("sbx", "install", "login", "store", "key")
+
+
+def test_steps_for_mode_switches_composition() -> None:
+    assert steps_for_mode(False) == FULL_ONBOARDING_STEPS
+    assert steps_for_mode(True) == EMPLOYEE_ONBOARDING_STEPS
+    assert set(EMPLOYEE_ONBOARDING_STEPS) <= set(ONBOARDING_STEPS)
+    assert len(steps_for_mode(False)) == 10
+    assert len(steps_for_mode(True)) == 5
+
+
+def test_next_step_honours_mode_steps() -> None:
+    state = parse_state({})
+    for step in ("sbx", "install", "login"):
+        state.steps[step].status = "done"
+    # Полный режим минует шаг хранилища, режим сотрудника ведёт на него
+    assert next_step(state, steps_for_mode(False)) == "ssh"
+    assert next_step(state, steps_for_mode(True)) == "store"
+    state.steps["store"].status = "done"
+    assert next_step(state, steps_for_mode(True)) == "key"
+
+
+def test_parse_state_keeps_store_status_for_shared_dictionary() -> None:
+    saved = {
+        "started": True,
+        "steps": {
+            "sbx": {"status": "done", "at": "2026-12-15T10:00:00.000Z"},
+            "install": {"status": "done"},
+            "login": {"status": "done"},
+            "store": {"status": "done", "at": "2027-01-01T10:00:00.000Z"},
+            "key": {"status": "pending"},
+        },
+    }
+    state = parse_state(saved)
+    assert state.steps["store"].status == "done"
+    assert state.steps["store"].at == "2027-01-01T10:00:00.000Z"
+    assert next_step(state, steps_for_mode(True)) == "key"
+    # Полный режим читает то же состояние: статус store сохранён, но шаг не в составе
+    assert state.steps["store"].status == "done"
+    assert next_step(state, steps_for_mode(False)) == "ssh"
 
 
 def test_key_step_comes_after_image() -> None:
@@ -81,7 +146,10 @@ def test_saved_state_without_key_step_reads_it_as_pending() -> None:
     state = parse_state(saved)
     assert state.steps["key"].status == "pending"
     assert state.steps["key"].at is None
-    assert next_step(state) == "key"
+    # В полном режиме шаг `store` не показывается; в общем составе он pending
+    assert next_step(state, steps_for_mode(False)) == "key"
+    assert state.steps["store"].status == "pending"
+    assert next_step(state) == "store"
 
 
 def test_parse_tolerates_partial_and_foreign_values() -> None:

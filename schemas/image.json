@@ -68,6 +68,39 @@
       "title": "ImageNetwork",
       "type": "object"
     },
+    "ImageResources": {
+      "additionalProperties": false,
+      "description": "Рекомендуемые автором ресурсы песочницы (5.2.5).\n\nПоля и ограничения те же, что у `sandbox.resources` профиля (5.3):\n`cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы\nничего, поэтому оба пустых поля — ошибка проверки.",
+      "properties": {
+        "cpus": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpus"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory"
+        }
+      },
+      "title": "ImageResources",
+      "type": "object"
+    },
     "ImageServer": {
       "additionalProperties": false,
       "description": "Сервер агента образа (5.2.5); значения по умолчанию — автозапуск, порт 4096.",
@@ -223,6 +256,17 @@
       },
       "title": "Volumes",
       "type": "array"
+    },
+    "resources": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImageResources"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

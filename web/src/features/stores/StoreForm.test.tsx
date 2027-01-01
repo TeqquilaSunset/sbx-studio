@@ -244,11 +244,8 @@ describe('StoreForm — создание', () => {
     expect(
       within(dialog).getByText('Реестр: nexus.corp.local:8443'),
     ).toBeInTheDocument()
-    await user.type(
-      within(dialog).getByLabelText('Имя пользователя'),
-      'sbx-deploy',
-    )
-    const secretInput = within(dialog).getByLabelText('Ключ или пароль')
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    const secretInput = within(dialog).getByLabelText(/^Пароль/)
     expect(secretInput).toHaveAttribute('type', 'password')
     await user.type(secretInput, 's3cr3t-MARKER')
 
@@ -371,7 +368,7 @@ describe('StoreForm — создание', () => {
       kind: 'oci',
       endpoint: 'nexus.corp.local',
       namespace: 'sbx',
-      auth: { method: 'credentials' },
+      auth: { method: 'credentials', username: 'sbx-deploy' },
     }
     const save = vi
       .spyOn(api, 'saveStore')
@@ -393,9 +390,16 @@ describe('StoreForm — создание', () => {
     expect(idInput).toHaveValue('my-store')
 
     await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
-      expect(save).toHaveBeenCalledWith('my-store', expected)
+      expect(save).toHaveBeenCalledWith(
+        'my-store',
+        expected,
+        undefined,
+        's3cr3t-MARKER',
+      )
     })
   })
 
@@ -547,14 +551,8 @@ describe('StoreForm — создание', () => {
     expect(
       within(dialog).getByText('Реестр: nexus.corp.local:8443'),
     ).toBeInTheDocument()
-    await user.type(
-      within(dialog).getByLabelText('Имя пользователя'),
-      'sbx-deploy',
-    )
-    await user.type(
-      within(dialog).getByLabelText('Ключ или пароль'),
-      's3cr3t-MARKER',
-    )
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
 
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
@@ -580,7 +578,7 @@ describe('StoreForm — создание', () => {
       kind: 'oci',
       endpoint: 'nexus.corp.local',
       namespace: 'sbx',
-      auth: { method: 'credentials' },
+      auth: { method: 'credentials', username: 'sbx-deploy' },
       ca: 'manual-ca',
     }
     const save = vi
@@ -601,13 +599,63 @@ describe('StoreForm — создание', () => {
       within(dialog).getByLabelText('Сертификат центра сертификации'),
       'manual-ca',
     )
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
-      expect(save).toHaveBeenCalledWith('ruchnoi-tss', expected)
+      expect(save).toHaveBeenCalledWith(
+        'ruchnoi-tss',
+        expected,
+        undefined,
+        's3cr3t-MARKER',
+      )
     })
   })
 
-  it('анонимный вход скрывает имя пользователя и ключ', async () => {
+  it('для OCI-хранилища нет выбора «анонимно»: логин и пароль обязательны', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    renderPage()
+
+    const dialog = await openCreate(user)
+    expect(
+      within(dialog).queryByLabelText('Способ входа'),
+    ).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/^Логин/)).toBeInTheDocument()
+    const passwordInput = within(dialog).getByLabelText(/^Пароль/)
+    expect(passwordInput).toHaveAttribute('type', 'password')
+
+    await user.type(within(dialog).getByLabelText(/^Название/), 'Nexus')
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    expect(within(dialog).getByText('Укажите логин')).toBeInTheDocument()
+    expect(within(dialog).getByText('Укажите пароль')).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
+  })
+
+  it('ввод адреса http:// показывает предупреждение про HTTPS', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'http://nexus.corp.local',
+    )
+    expect(
+      within(dialog).getByText(
+        'HTTP без TLS: sbx не отправляет учётные данные по HTTP — нужен HTTPS (https://…).',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('файловое хранилище: анонимный вход по-прежнему скрывает логин и пароль', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
@@ -615,10 +663,11 @@ describe('StoreForm — создание', () => {
     const expected: StoreDocument = {
       schema: 1,
       title: 'Анонимное хранилище',
-      kind: 'oci',
-      endpoint: 'nexus.corp.local',
+      kind: 'file',
+      endpoint: 'https://nexus.corp.local',
       namespace: 'sbx',
       auth: { method: 'anonymous' },
+      file: { type: 'nexus-raw', repository: 'sbx-images' },
     }
     const save = vi
       .spyOn(api, 'saveStore')
@@ -630,7 +679,10 @@ describe('StoreForm — создание', () => {
       within(dialog).getByLabelText(/^Название/),
       'Анонимное хранилище',
     )
-    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'https://nexus.corp.local/repository/sbx-images',
+    )
     await user.selectOptions(
       within(dialog).getByLabelText('Способ входа'),
       'anonymous',
@@ -679,7 +731,7 @@ describe('StoreForm — правка', () => {
     await waitFor(() => {
       expect(titleInput).toHaveValue('Корпоративный Nexus')
     })
-    const secretInput = within(dialog).getByLabelText('Новый ключ')
+    const secretInput = within(dialog).getByLabelText(/^Пароль/)
     expect(secretInput).toHaveValue('')
     expect(secretInput).toHaveAttribute('type', 'password')
 
@@ -723,7 +775,7 @@ describe('StoreForm — правка', () => {
 
       const dialog = await openEdit(user)
       await within(dialog).findByLabelText('Идентификатор')
-      await user.type(within(dialog).getByLabelText('Новый ключ'), 'new-secret')
+      await user.type(within(dialog).getByLabelText(/^Пароль/), 'new-secret')
       await user.click(
         within(dialog).getByRole('button', { name: 'Сохранить' }),
       )
@@ -911,7 +963,7 @@ describe('StoreForm — правка', () => {
 
     const dialog = await openEdit(user)
     await within(dialog).findByLabelText('Идентификатор')
-    await user.type(within(dialog).getByLabelText('Новый ключ'), '   ')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), '   ')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
 
     expect(
@@ -921,6 +973,37 @@ describe('StoreForm — правка', () => {
       within(dialog).getByText(
         'Ключ реестра не подходит: введите непустое значение или не передавайте ключ при анонимном входе',
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('library.no_current без подключённой библиотеки показывается понятной ошибкой', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    vi.spyOn(api, 'saveStore').mockRejectedValue(
+      new ApiError(409, errorBody('library.no_current')),
+    )
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный Nexus',
+    )
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443',
+    )
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    expect(
+      await within(dialog).findByText('Не удалось сохранить хранилище'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Текущая библиотека не выбрана'),
     ).toBeInTheDocument()
   })
 })

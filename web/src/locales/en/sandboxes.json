@@ -1,6 +1,6 @@
 {
-  "title": "Sandboxes",
-  "subtitle": "Docker Sandboxes containers: state, image or template, ports, working folders, resources and actions.",
+  "title": "Created sandboxes",
+  "subtitle": "Created Docker Sandboxes containers: state, image, ports, working folders, resources and actions.",
   "list": {
     "loading": "Reading the sandbox list…",
     "loadFailed": "Could not read the sandbox list",

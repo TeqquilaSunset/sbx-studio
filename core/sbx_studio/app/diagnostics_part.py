@@ -19,12 +19,15 @@ import httpx
 from fastapi import APIRouter
 
 from sbx_studio.api.diagnostics import build_diagnostics_router
+from sbx_studio.certificates.service import CertificateService
 from sbx_studio.diagnostics.daemon_logs import DaemonLogWatcher
 from sbx_studio.diagnostics.health import (
     REGISTRY_URL,
     HealthDeps,
     HealthService,
+    ProfilePorts,
     RegistryOutcome,
+    SandboxCertificatesState,
     StoreHealth,
 )
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
@@ -32,12 +35,14 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.http import create_client
 from sbx_studio.platform.virtualization import hypervisor_present
+from sbx_studio.profiles.service import ProfileService
 from sbx_studio.registry.stores import StoreSummary
 from sbx_studio.sbx.capabilities import Capabilities
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Params
+from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger("sbx_studio.diagnostics.part")
 
@@ -76,6 +81,39 @@ def store_health(summaries: Iterable[StoreSummary]) -> list[StoreHealth]:
     ]
 
 
+def profile_port_plans(service: ProfileService) -> list[ProfilePorts]:
+    """Порты профилей для проверки ``profile-ports`` «Доктора» (T-3.14.19)."""
+    return [
+        ProfilePorts(profile=plan.profile, sandbox=plan.sandbox, ports=plan.ports)
+        for plan in service.port_plans()
+    ]
+
+
+class _ProfileServerPasswords:
+    """Порт проверки ``server-password`` «Доктора» поверх службы профилей."""
+
+    def __init__(self, service: ProfileService) -> None:
+        self._service = service
+
+    def stored(self, sandbox: str) -> bool | None:
+        return self._service.password_stored_for(sandbox)
+
+    def profile_for(self, sandbox: str) -> str | None:
+        return self._service.profile_id_for_sandbox(sandbox)
+
+
+def sandbox_certificate_states(service: CertificateService) -> list[SandboxCertificatesState]:
+    """Сертификаты образов работающих песочниц для проверки ``sandbox-certificates``."""
+    return [
+        SandboxCertificatesState(
+            sandbox=item.sandbox,
+            required=item.required,
+            installed=item.installed,
+        )
+        for item in service.running_sandbox_certificate_states()
+    ]
+
+
 def build_diagnostics_part(
     *,
     client: SbxApi | None,
@@ -91,6 +129,9 @@ def build_diagnostics_part(
     network: bool | None = None,
     sandboxes_busy: Callable[[], bool] | None = None,
     stores: Callable[[], list[StoreHealth]] | None = None,
+    settings: SettingsStore | None = None,
+    profiles: ProfileService | None = None,
+    certificates: CertificateService | None = None,
     scrubber: SecretScrubber | None = None,
 ) -> DiagnosticsPart:
     """Собирает службу здоровья, роутер и слежение за журналом демона.
@@ -101,6 +142,9 @@ def build_diagnostics_part(
     приходит другим слайсом, без него строка ``builder`` остаётся ``unknown``.
     ``sandboxes_busy`` — порт активных операций, создающих песочницы приложения:
     пока он истинен, их имена не считаются остатками в «Докторе».
+    ``profiles`` и ``certificates`` — службы для трёх проверок «Доктора»
+    (порты профилей, пароль сервера агента, сертификаты в песочницах);
+    без них эти строки остаются ``skipped``.
     """
     with_network = not demo if network is None else network
     deps = HealthDeps(
@@ -117,6 +161,12 @@ def build_diagnostics_part(
         demo=demo,
         sandboxes_busy=sandboxes_busy,
         stores=stores,
+        settings=settings,
+        profile_ports=(lambda: profile_port_plans(profiles)) if profiles is not None else None,
+        server_passwords=_ProfileServerPasswords(profiles) if profiles is not None else None,
+        sandbox_certificates=(
+            (lambda: sandbox_certificate_states(certificates)) if certificates is not None else None
+        ),
     )
     watcher: DaemonLogWatcher | None = None
     if client is not None and not demo:

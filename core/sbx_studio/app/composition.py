@@ -40,6 +40,7 @@ from sbx_studio.api.system import DaemonControl, SbxInfo, SbxInfoProvider
 from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
+from sbx_studio.app.company_part import build_company_part
 from sbx_studio.app.demo import (
     DemoAssetFetcher,
     demo_sbx_api,
@@ -61,6 +62,7 @@ from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.providers_part import build_providers_part
+from sbx_studio.app.proxy_settings import listen_proxy_bypass
 from sbx_studio.app.pty_part import build_pty_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
@@ -513,6 +515,30 @@ def compose(
     # части «Доктор», источник подключается после сборки части «Сеть» (T-3.2.1).
     late_approvals = _LateApprovals()
 
+    # Хранилище учётных данных ОС: в демо-режиме не подключается, чтобы не
+    # трогать машину; подмена — для тестов (общая для профилей и хранилищ).
+    os_credentials: CredentialStore = (
+        credentials
+        if credentials is not None
+        else (_UnavailableCredentialStore() if state.demo else KeyringCredentialStore())
+    )
+
+    # Части «Сертификаты» (T-2.7.14/15/17) и «Профили запуска» (T-2.4)
+    # собираются до «Доктора»: их данные читают проверки портов профилей,
+    # пароля сервера агента и сертификатов в песочницах (T-3.14.19).
+    certificates = build_certificates_part(engine=engine, client=client, library=library)
+    profiles = build_profiles_part(
+        state,
+        client=client,
+        library=library,
+        credentials=os_credentials,
+        shortcuts=lambda service: ShortcutService(
+            desktop_executable=state.config.desktop_executable,
+            desktop_args=state.config.desktop_args,
+            profile_title=profiles_title_lookup(service),
+        ),
+    )
+
     # Часть «Доктор» (T-2.1.12): служба здоровья, роутер, слежение за журналом
     # демона. Сборщик китов подключает свой слайс; строка builder — unknown.
     diagnostics = build_diagnostics_part(
@@ -527,6 +553,9 @@ def compose(
         approvals=late_approvals.pending,
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
+        settings=state.settings,
+        profiles=profiles.service,
+        certificates=certificates.service,
         scrubber=state.scrubber,
     )
 
@@ -578,9 +607,6 @@ def compose(
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
-
-    # Часть «Сертификаты» (T-2.7.14/15/17): хранилище certs/ и операции песочницы.
-    certificates = build_certificates_part(engine=engine, client=client, library=library)
 
     # Часть «Переменные окружения» (пакет 2.7): переменные образа и песочницы.
     environment = build_environment_part(client, library=library)
@@ -638,19 +664,6 @@ def compose(
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
-    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
-    # Служба ярлыков (T-3.4.1) собирается из конфигурации запуска и службы профилей.
-    profiles = build_profiles_part(
-        state,
-        client=client,
-        library=library,
-        shortcuts=lambda service: ShortcutService(
-            desktop_executable=state.config.desktop_executable,
-            desktop_args=state.config.desktop_args,
-            profile_title=profiles_title_lookup(service),
-        ),
-    )
-
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     # Собирается до мастера: шагу «Ключ модели» нужен список провайдеров (FR-ONB-09).
     providers = build_providers_part(engine=engine, client=client, library=library, demo=state.demo)
@@ -665,6 +678,7 @@ def compose(
         engine=engine,
         profiles=profiles.service,
         providers=providers.service,
+        data_dir=state.config.data_dir,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -679,11 +693,6 @@ def compose(
     # реестра и удаление. В демо-режиме клиента sbx и хранилища ОС нет: запись
     # без ключа и удаление работают, к реальному keyring обращений нет.
     # Сборщик buildx и каталог кита — для публикации кита v3 (T-3.1.10).
-    stores_credentials: CredentialStore = (
-        credentials
-        if credentials is not None
-        else (_UnavailableCredentialStore() if state.demo else KeyringCredentialStore())
-    )
     publications = PublicationStore(state.config.data_dir)
     launches = LaunchRecordStore(state.config.data_dir)
     stores = build_stores_part(
@@ -692,7 +701,7 @@ def compose(
         data_dir=state.config.data_dir,
         publications=publications,
         launches=launches,
-        credentials=stores_credentials,
+        credentials=os_credentials,
         secrets_provider=(lambda: None) if state.demo else (lambda: client),
         client_provider=(lambda: None) if state.demo else (lambda: client),
         scrubber=state.scrubber,
@@ -744,7 +753,7 @@ def compose(
         else DefaultRegistryReleaseResolver(
             publications=publications,
             launches=launches,
-            credentials=stores_credentials,
+            credentials=os_credentials,
             scrubber=state.scrubber,
         )
     )
@@ -755,6 +764,7 @@ def compose(
         client=client,
         library=library,
         registry_releases=registry_releases,
+        passports=stores.passports,
     )
 
     # --- пакет 3.6: настройки sbx ---
@@ -768,6 +778,20 @@ def compose(
         demo=state.demo,
     )
     state.sbx_settings = sbx_settings.service
+
+    # Часть «Профиль компании» (T-3.14.16): чтение артефакта из хранилища,
+    # предпросмотр и операция `company.apply`.
+    company = build_company_part(
+        library=library,
+        settings=state.settings,
+        engine=engine,
+        client=client,
+        sbx_settings=sbx_settings.service,
+        health=diagnostics.service,
+        credentials=os_credentials,
+        scrubber=state.scrubber,
+        demo=state.demo,
+    )
 
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
     repeats = _build_repeat_registry(
@@ -786,6 +810,9 @@ def compose(
         history=history,
         engine=engine,
     )
+    # Обход прокси для запросов приложения (`proxyBypass`, T-3.14.17):
+    # применяется при старте и на каждое успешное обновление настроек.
+    listen_proxy_bypass(state.settings)
 
     prune_task: asyncio.Task[None] | None = None
     orphan_task: asyncio.Task[None] | None = None
@@ -836,6 +863,9 @@ def compose(
             await asyncio.to_thread(_ensure_demo_library, state)
             # В демо мастер не открывается сам: пустое состояние — завершённое.
             await asyncio.to_thread(_ensure_demo_onboarding, state)
+        # Режим сотрудника (FR-ONB-12): стартовая библиотека создаётся сама до
+        # первого обращения к ней; ошибка не валит старт (10.83).
+        await asyncio.to_thread(onboarding.service.ensure_employee_library)
         # Восстановление операций — синхронно и быстро (файл истории), до готовности.
         engine.restore()
         await history.start()  # очистка журналов уводится в поток самой историей
@@ -918,6 +948,8 @@ def compose(
                 maintenance_router,
                 # --- пакет 3.3: встроенный терминал ---
                 pty.router,
+                # --- пакет 3.14: профиль компании ---
+                company.router,
             ),
         ),
         startup=startup,

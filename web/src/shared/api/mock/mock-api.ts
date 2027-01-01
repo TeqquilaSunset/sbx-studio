@@ -143,6 +143,8 @@ function seedSettings(): Settings {
     shell: { autostart: false, closeToTray: true },
     logging: { level: 'info', retentionDays: 14, maxOperations: 200 },
     hiddenHosts: [],
+    // Внутренние адреса в обход прокси для запросов приложения (T-3.14.17)
+    proxyBypass: [],
     advancedMode: false,
     // Упрощённый режим интерфейса (T-3.11.4): как в ядре, по умолчанию выключен
     simpleInterface: false,
@@ -956,6 +958,21 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
+  // Переменные ключей, записанные в редактируемой заглушке: сценарий «нужен
+  // ключ» (T-3.14.8) снимается после записи ключа провайдера demo-cloud
+  const storedSecretEnvs = new Set<string>()
+  // Заглушка хранилищ создаётся до мастера: шаг «Хранилище» считает подключённые
+  const storesMock = createMockStoresApi({
+    interactive: editable,
+    runOperation: runMockOperation,
+    launchKeyMissing: (body) =>
+      editable &&
+      body.image === 'corp-oc' &&
+      !storedSecretEnvs.has('DEMO_CLOUD_API_KEY')
+        ? { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' }
+        : null,
+  })
+
   let mockProfileCount = editable ? 0 : 1
   const onboardingMock = createMockOnboardingApi({
     getState: () =>
@@ -964,6 +981,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     setState: (next) => {
       settingsStore = { ...settingsStore, onboarding: next }
     },
+    isSimpleMode: () => settingsStore.simpleInterface === true,
     getStepData: (stepId: OnboardingStepId): unknown => {
       const current = (settingsStore.libraries ?? []).find(
         (library) => library.id === settingsStore.currentLibrary,
@@ -1007,6 +1025,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
             total: 2,
             withKey: 0,
           }
+        case 'store':
+          return { count: storesMock.storeCount() }
         case 'profile':
           return {
             profiles: mockProfileCount,
@@ -1275,10 +1295,6 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     runOperation: runMockOperation,
   })
-  const storesMock = createMockStoresApi({
-    interactive: editable,
-    runOperation: runMockOperation,
-  })
   // Домен «Доктора» в заглушке: состояние демона сценария меняют действия
   // start/restart/stop, операция проигрывается общим движком по шагам
   const diagnosticsMock = createMockDiagnosticsApi({
@@ -1389,6 +1405,24 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return all.slice(0, limit)
   }
 
+  const secretsMock = createMockSecretsApi({
+    noSbx,
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
+  // Запись ключа снимает сценарий «нужен ключ» у запуска из каталога
+  const secretsApi = {
+    ...secretsMock,
+    async setSecret(
+      request: Parameters<typeof secretsMock.setSecret>[0],
+      value?: string,
+    ) {
+      const operation = await secretsMock.setSecret(request, value)
+      if (operation.error === null) storedSecretEnvs.add(request.env)
+      return operation
+    },
+  }
+
   return {
     ...login,
     mode: 'mock',
@@ -1422,11 +1456,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     // Домен переменных окружения: демо-переменные образов и песочницы
     ...createMockEnvironmentApi({ noSbx }),
     // Домен ключей: запись secret-ls.json, действия в демо недоступны
-    ...createMockSecretsApi({
-      noSbx,
-      interactive: editable,
-      runOperation: runMockOperation,
-    }),
+    ...secretsApi,
     // Домен навыков агентов: запись skills-ls.json, действия меняют список в памяти
     ...createMockSkillsApi({
       noSbx,

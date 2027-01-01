@@ -46,6 +46,12 @@ from sbx_studio.shared.text import Params
 #: Сколько сырого текста попадает в тело ошибки (полностью хранится на исключении).
 RAW_FRAGMENT_LIMIT = 2000
 
+#: Код ошибки «вход в Docker не выполнен или истёк» (FR-GEN-15): CLI ответил
+#: «not signed in to Docker»; интерфейс по коду показывает «Войти и продолжить».
+LOGIN_REQUIRED_CODE = "login.required"
+#: Подробность справочника, по которой ошибка CLI распознана как истёкший вход.
+LOGIN_REQUIRED_DETAIL = "cli.docker_login_expired.cause"
+
 FAKE_STDERR_EXIT_125 = "error: daemon unavailable (exit 125)"
 FAKE_STDERR_BUILD_FAILED = "error: build failed: step 3/7 returned non-zero code"
 
@@ -54,7 +60,9 @@ class SbxError(CodeError):
     """Ошибка вызова или разбора ответа CLI.
 
     Коды: ``sbx.parse_failed`` — ответ не разобран (сырой фрагмент в параметрах);
-    ``sbx.command_failed`` — CLI вернул ненулевой код выхода; ``sbx.timeout`` —
+    ``sbx.command_failed`` — CLI вернул ненулевой код выхода; ``login.required`` —
+    CLI отказал «not signed in to Docker» (вход в Docker истёк или не выполнен,
+    FR-GEN-15; причина и действие справочника сохраняются); ``sbx.timeout`` —
     превышен таймаут класса команды; ``sbx.cancelled`` — команда отменена
     потребителем; ``sbx.start_failed`` — исполняемый файл не найден или не
     запустился; ``sbx.demo_no_record`` — в записях демо-режима нет ответа
@@ -81,7 +89,14 @@ class SbxError(CodeError):
             technical=technical,
             output=raw_fragment(raw),
         )
-        super().__init__(explain(body, exit_code=exit_code, raw=raw))
+        explained = explain(body, exit_code=exit_code, raw=raw)
+        # «Not signed in to Docker» — не общий сбой команды, а истёкший вход
+        # (FR-GEN-15): по коду интерфейс показывает «Войти и продолжить».
+        if explained.code == "sbx.command_failed" and any(
+            detail.code == LOGIN_REQUIRED_DETAIL for detail in explained.details
+        ):
+            explained = explained.model_copy(update={"code": LOGIN_REQUIRED_CODE})
+        super().__init__(explained)
         self.raw = raw
         self.exit_code = exit_code
 

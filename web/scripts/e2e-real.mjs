@@ -225,13 +225,25 @@ function killTree(pid) {
   }
 }
 
-async function runLanguage(language) {
-  log(`=== проход ${language} ===`)
+async function runPass(language, mode) {
+  const modeLabel = mode === 'employee' ? 'режим сотрудника' : 'полный режим'
+  log(`=== проход ${language}, ${modeLabel} ===`)
   mkdirSync(tempBase, { recursive: true })
-  const runDir = mkdtempSync(join(tempBase, `${language}-`))
+  const runDir = mkdtempSync(join(tempBase, `${language}-${mode}-`))
   const dataDir = join(runDir, 'data')
   const libDir = join(runDir, 'lib')
   mkdirSync(libDir, { recursive: true })
+  mkdirSync(dataDir, { recursive: true })
+  // Полный проход — существующая установка: режим сотрудника выключен в
+  // settings.json. Проход режима сотрудника — чистый каталог без settings.json:
+  // ядро включает режим сотрудника само (T-3.14.1).
+  if (mode === 'full') {
+    writeFileSync(
+      join(dataDir, 'settings.json'),
+      `${JSON.stringify({ version: 1, simpleInterface: false }, null, 2)}
+`,
+    )
+  }
   const addressFile = join(runDir, 'address.json')
   let ok = true
 
@@ -280,16 +292,21 @@ async function runLanguage(language) {
     SBX_E2E_LIB_DIR: libDir,
     SBX_E2E_STORAGE_STATE: join(runDir, 'storage.json'),
     SBX_E2E_ADDRESS_FILE: addressFile,
+    SBX_E2E_MODE: mode,
   }
 
   try {
-    // Фильтр сценариев — только на время правки; конвейер идёт без него
-    const grep = process.env.SBX_E2E_REAL_GREP
+    // Фильтр сценариев — только на время правки полного прохода
+    const grep = mode === 'full' ? process.env.SBX_E2E_REAL_GREP : undefined
     if (grep) {
       console.warn(
         `[e2e-real] ВНИМАНИЕ: задан SBX_E2E_REAL_GREP — пройдут только подходящие сценарии, это не полный прогон: ${grep}`,
       )
     }
+    const config =
+      mode === 'employee'
+        ? 'playwright.employee.config.ts'
+        : 'playwright.real.config.ts'
     const playwright = run(
       'pnpm',
       [
@@ -297,16 +314,16 @@ async function runLanguage(language) {
         'playwright',
         'test',
         '--config',
-        'playwright.real.config.ts',
+        config,
         ...(grep ? ['--grep', grep] : []),
       ],
       { cwd: webDir, env: testEnv },
     )
     if (playwright.status !== 0 || playwright.error !== undefined) {
-      fail(`playwright (${language}): код ${playwright.status}`)
+      fail(`playwright (${language}, ${mode}): код ${playwright.status}`)
       ok = false
     } else {
-      log(`playwright (${language}): зелёный`)
+      log(`playwright (${language}, ${mode}): зелёный`)
     }
   } finally {
     // Остановка ядра и проверка, что процессов не осталось (10.3.4)
@@ -406,8 +423,10 @@ if (process.env.SBX_E2E_SKIP_BUILD !== '1') {
 
 let allOk = true
 for (const language of languages) {
-  const languageOk = await runLanguage(language)
-  allOk = allOk && languageOk
+  for (const mode of ['full', 'employee']) {
+    const passOk = await runPass(language, mode)
+    allOk = allOk && passOk
+  }
 }
 
 log(allOk ? 'итог: все проходы зелёные' : 'итог: есть падения')

@@ -24,7 +24,7 @@ import contextlib
 import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
@@ -76,6 +76,27 @@ class StoreUseResult(CamelModel):
 
 
 @dataclass(frozen=True, slots=True)
+class PreparedRelease:
+    """Выпуск, подготовленный к запуску из каталога (T-3.14.6, FR-REG-15).
+
+    ``created`` — запись образа создана по паспорту этим вызовом; существующая
+    запись не перезаписывается. ``warnings`` — побочные записи после основной
+    (например, не удалось сохранить запись о запуске).
+    """
+
+    library: str
+    store: str
+    store_title: str | None
+    image: str
+    version: str
+    reference: str
+    digest: str | None
+    passport: ReleasePassport
+    created: bool = False
+    warnings: list[Issue] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
 class _ReleaseSource:
     """Прочитанный выпуск: ссылка, digest и паспорт."""
 
@@ -103,6 +124,11 @@ class StorePassportService:
         self._client_factory = client_factory
         self._launches = launches
         self._demo = demo
+
+    @property
+    def demo(self) -> bool:
+        """Демо-режим: меняющие действия хранилищ отвечают `system.demo`."""
+        return self._demo
 
     async def read_passport(self, store_id: str, image: str, version: str) -> StoreReleasePassport:
         """Паспорт выпуска из хранилища без скачивания тара."""
@@ -143,6 +169,44 @@ class StorePassportService:
             digest=source.digest,
             created=created,
             updated=not created,
+            warnings=warnings,
+        )
+
+    async def prepare_release(self, store_id: str, image: str, version: str) -> PreparedRelease:
+        """Подготовить выпуск к запуску из каталога (T-3.14.6, FR-REG-15).
+
+        Проверяет хранилище и выпуск (без скачивания тара), создаёт запись
+        образа по паспорту, только если её ещё нет (существующая не
+        перезаписывается), и запоминает реестровый выпуск в
+        ``LaunchRecordStore`` — даже при существующем образе, чтобы запуск из
+        реестра работал и после перезапуска (FR-REG-08). Демо-режим —
+        ``system.demo``; ошибки — те же, что у «использовать без загрузки».
+        """
+        self._ensure_not_demo("catalog.launch")
+        self._validate_release(image, version)
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        source = await self._load_release(bound, store_id, model, image, version)
+        created = False
+        try:
+            _image_id, created = await asyncio.to_thread(
+                save_image_from_passport, bound, source.passport, replace=False
+            )
+        except CodeError as error:
+            if error.body.code != "image.already_exists":
+                raise
+        warnings: list[Issue] = []
+        await self._remember_launch(bound, store_id, image, version, source, warnings)
+        return PreparedRelease(
+            library=bound.id,
+            store=store_id,
+            store_title=model.title,
+            image=image,
+            version=version,
+            reference=source.reference,
+            digest=source.digest,
+            passport=source.passport,
+            created=created,
             warnings=warnings,
         )
 
@@ -446,6 +510,7 @@ def _credential_failed(target: str, error: BaseException | None) -> CodeError:
 
 
 __all__ = [
+    "PreparedRelease",
     "StorePassportService",
     "StoreReleasePassport",
     "StoreUseResult",

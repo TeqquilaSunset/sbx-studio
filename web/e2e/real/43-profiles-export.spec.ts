@@ -10,7 +10,7 @@ skipWithoutCore(test)
 
 const TEXT = {
   ru: {
-    runs: 'Запуски',
+    runs: 'Профили запуска',
     create: 'Создать профиль',
     newTitle: 'Новый профиль запуска',
     id: 'Идентификатор',
@@ -40,7 +40,7 @@ const TEXT = {
     imageWarning: /Образ «no-such-image»/,
   },
   en: {
-    runs: 'Runs',
+    runs: 'Launch profiles',
     create: 'Create profile',
     newTitle: 'New launch profile',
     id: 'Identifier',

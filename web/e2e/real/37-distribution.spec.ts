@@ -13,7 +13,7 @@ const TEXT = {
   ru: {
     distribution: 'Шаблоны и тары',
     importSection: 'Импорт тара',
-    templates: 'Шаблоны sbx',
+    templates: 'Локальные шаблоны',
     importDemo: /Демо-режим: импорт таров недоступен/,
     importButton: 'Импортировать тар',
     templatesDemo: /Демо-режим: шаблоны не удаляются/,
@@ -23,7 +23,7 @@ const TEXT = {
   en: {
     distribution: 'Templates and tars',
     importSection: 'Tarball import',
-    templates: 'sbx templates',
+    templates: 'Local templates',
     importDemo: /Demo mode: importing tarballs is unavailable/,
     importButton: 'Import tarball',
     templatesDemo: /Demo mode: templates cannot be removed/,

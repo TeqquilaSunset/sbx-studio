@@ -43,11 +43,11 @@ test('доктор: проверки на месте, отчёт diagnose сов
     page.getByRole('heading', { name: t('diagnostics') }),
   ).toBeVisible()
 
-  // Строки проверок таблицы 6.6: 22 строки на странице (проблемы — в открытом
+  // Строки проверок таблицы 6.6: 23 строки на странице (проблемы — в открытом
   // списке, «не проверялось» и «в норме» — в свёрнутых блоках)
   const checks = page.getByTestId('health-checks')
   await expect(checks).toBeVisible()
-  await expect(page.locator('[data-check-id]')).toHaveCount(22)
+  await expect(page.locator('[data-check-id]')).toHaveCount(23)
   for (const testId of ['health-skipped', 'health-ok']) {
     const details = page.getByTestId(testId)
     if ((await details.count()) > 0) {
@@ -92,7 +92,7 @@ test('доктор: проверки на месте, отчёт diagnose сов
   expect(response.status()).toBe(200)
   const refreshed = (await response.json()) as { cached: boolean }
   expect(refreshed.cached).toBe(false)
-  await expect(page.locator('[data-check-id]')).toHaveCount(22)
+  await expect(page.locator('[data-check-id]')).toHaveCount(23)
 })
 
 test('уровень журнала демона: карточка в «Настройках sbx», на «Докторе» её нет', async ({

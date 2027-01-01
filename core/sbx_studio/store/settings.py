@@ -14,9 +14,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ConfigDict, Field, JsonValue
+from pydantic import ConfigDict, Field, JsonValue, model_validator
 
-from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.models import CamelModel, UtcDateTime
 from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
 
 _logger = logging.getLogger(__name__)
@@ -57,6 +57,67 @@ class ShellSettings(CamelModel):
     close_to_tray: bool = True
 
 
+class DefaultResources(CamelModel):
+    """Ресурсы песочниц по умолчанию (5.4, FR-REG-14).
+
+    Своя копия `ImageResources` (5.2.5): `store` не импортирует `library`
+    (обратная зависимость `library.service` → `store.settings`), а поля и
+    ограничения те же — `cpus` ≥ 1, `memory` строкой вида `2g`, пустой блок
+    не значил бы ничего и отклоняется.
+    """
+
+    cpus: int | None = Field(default=None, ge=1)
+    memory: str | None = None
+
+    @model_validator(mode="after")
+    def _needs_cpus_or_memory(self) -> DefaultResources:
+        if self.cpus is None and self.memory is None:
+            raise ValueError("default resources needs cpus or memory")
+        return self
+
+
+class AppliedSbxSettings(CamelModel):
+    """Применённые значения настроек `sbx` из профиля компании (5.4, 5.12).
+
+    `None` — поле в профиле не задано и не менялось; значения хранятся в
+    терминах профиля (`telemetry: true` — телеметрия включена, в `sbx` ей
+    соответствует `telemetry.disabled=false`), чтобы «Доктор» сверял их без
+    обратного пересчёта.
+    """
+
+    proxy: str | None = None
+    no_proxy: list[str] | None = None
+    telemetry: bool | None = None
+    policy_mode: str | None = None
+
+
+class AppliedAppSettings(CamelModel):
+    """Применённые настройки приложения из профиля компании (5.4, 5.12)."""
+
+    proxy_bypass: list[str] | None = None
+    default_resources: DefaultResources | None = None
+
+
+class CompanyApplied(CamelModel):
+    """Запись о применении профиля компании (5.4, 5.12, T-3.14.16).
+
+    Хранится вместо самого профиля: при следующем чтении хранилища профиль
+    сверяется с применёнными значениями (T-3.14.18). `digest` — digest
+    манифеста артефакта; `sbx`, `app`, `certificates`, `providers` — что
+    именно применено, для «Доктора».
+    """
+
+    store_id: str
+    title: str
+    version: str
+    digest: str
+    applied_at: UtcDateTime
+    sbx: AppliedSbxSettings = Field(default_factory=AppliedSbxSettings)
+    app: AppliedAppSettings = Field(default_factory=AppliedAppSettings)
+    certificates: list[str] = Field(default_factory=list)
+    providers: list[str] = Field(default_factory=list)
+
+
 class Settings(CamelModel):
     """Содержимое `settings.json`; поля этапа 2 добавляются по мере появления экранов."""
 
@@ -86,6 +147,17 @@ class Settings(CamelModel):
     approval_system_notifications: bool = False
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
+    # Внутренние адреса в обход системного прокси для запросов самого
+    # приложения (T-3.14.17, 5.4): точный хост, суффикс `*.domain`/`.domain`,
+    # IP или CIDR. Пусто — только правила обхода ОС; список заполняет профиль
+    # компании (`app.proxyBypass`) или настройки через API.
+    proxy_bypass: list[str] = Field(default_factory=list)
+    # Ресурсы песочниц по умолчанию из профиля компании (`app.defaultResources`,
+    # T-3.14.16); через PATCH настроек не меняется — только применением профиля.
+    default_resources: DefaultResources | None = None
+    # Запись о применении профиля компании (T-3.14.16, T-3.14.18): хранилище,
+    # профиль, версия, digest, дата и применённые значения для сверки «Доктора».
+    company_profile: CompanyApplied | None = None
     advanced_mode: bool = False
     # Упрощённый режим интерфейса (FR-APP-08, T-3.11.4): скрыть разделы сборки
     # образов и настройки окружения. Выключен — полный интерфейс; решение о
@@ -152,7 +224,9 @@ class SettingsStore:
 
     def _read(self) -> Settings:
         if not self._path.exists():
-            return Settings()
+            # Чистая установка: режим сотрудника включён (FR-APP-11, T-3.14.1).
+            # Существующая установка без ключа читается поумолчанию — false.
+            return Settings(simple_interface=True)
         try:
             document = json.loads(self._path.read_bytes())
             if not isinstance(document, dict):

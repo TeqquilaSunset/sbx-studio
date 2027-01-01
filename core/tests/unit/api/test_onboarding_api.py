@@ -40,7 +40,28 @@ def client(
         yield built
 
 
-def test_get_onboarding_default_contract(client: TestClient) -> None:
+def test_get_onboarding_clean_install_defaults_to_employee_mode(client: TestClient) -> None:
+    """Чистая установка включает режим сотрудника: пять шагов мастера (FR-APP-11)."""
+    response = client.get("/api/v1/onboarding")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["started"] is False
+    assert body["state"]["completed"] is False
+    assert body["nextStep"] == "sbx"
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    by_id = {step["id"]: step for step in body["steps"]}
+    assert by_id["store"]["status"] == "pending"
+    assert by_id["store"]["data"] == {"count": 0}
+
+
+def test_get_onboarding_full_mode_contract(client: TestClient) -> None:
+    _enable_full_mode(client)
     response = client.get("/api/v1/onboarding")
     assert response.status_code == 200
     body = response.json()
@@ -207,6 +228,7 @@ def test_onboarding_ssh_submits_setup_and_remove_operations(client: TestClient) 
 
 
 def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> None:
+    _enable_full_mode(client)
     for step_id in ("sbx", "install", "login"):
         done = client.post(
             f"/api/v1/onboarding/steps/{step_id}",
@@ -227,6 +249,7 @@ def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> 
 
 def test_onboarding_key_step_is_done_and_skipped_like_other_steps(client: TestClient) -> None:
     # Шаг `key` необязательный (FR-ONB-09): статус ставится общим маршрутом.
+    _enable_full_mode(client)
     for step_id in ("sbx", "install", "login", "ssh", "policy", "telemetry", "library", "image"):
         done = client.post(
             f"/api/v1/onboarding/steps/{step_id}",
@@ -285,3 +308,229 @@ def test_onboarding_state_persists_across_store_restart(
     assert restored.started is True
     assert restored.steps["sbx"].status == "done"
     assert next_step(restored) == "install"
+
+
+def _enable_employee_mode(client: TestClient) -> None:
+    response = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": True},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+
+
+def _enable_full_mode(client: TestClient) -> None:
+    response = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": False},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+
+
+def test_onboarding_employee_mode_returns_five_steps(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    response = client.get("/api/v1/onboarding")
+    assert response.status_code == 200
+    body = response.json()
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    assert body["nextStep"] == "sbx"
+    by_id = {step["id"]: step for step in body["steps"]}
+    assert by_id["store"]["status"] == "pending"
+    assert by_id["store"]["data"] == {"count": 0}
+    # Общий словарь состояния знает все шаги обоих режимов
+    assert "store" in body["state"]["steps"]
+    assert "ssh" in body["state"]["steps"]
+
+
+def test_onboarding_store_step_is_marked_done_and_advances(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    updated: dict[str, Any] = {}
+    for step_id in ("sbx", "install", "login"):
+        response = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert response.status_code == 200, step_id
+        updated = response.json()
+    assert updated["nextStep"] == "store"
+
+    marked = client.post(
+        "/api/v1/onboarding/steps/store",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+    assert marked.status_code == 200
+    body = marked.json()
+    assert body["state"]["steps"]["store"]["status"] == "done"
+    assert body["state"]["steps"]["store"]["at"] is not None
+    assert body["nextStep"] == "key"
+
+
+def test_onboarding_full_mode_skips_store_step_and_keeps_statuses(client: TestClient) -> None:
+    _enable_employee_mode(client)
+    for step_id in ("sbx", "install", "login", "store"):
+        response = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert response.status_code == 200, step_id
+
+    # Переключение в полный режим: состав прежний, шаг store не показывается,
+    # а сохранённый статус остаётся в общем словаре
+    disabled = client.patch(
+        "/api/v1/settings",
+        json={"simpleInterface": False},
+        headers=POST_HEADERS,
+    )
+    assert disabled.status_code == 200
+    full = client.get("/api/v1/onboarding")
+    assert full.status_code == 200
+    body = full.json()
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "ssh",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+        "key",
+        "profile",
+    ]
+    assert body["nextStep"] == "ssh"
+    assert body["state"]["steps"]["store"]["status"] == "done"
+
+    # Обратно в режим сотрудника: шаг store уже выполнен, следующий — key
+    _enable_employee_mode(client)
+    back = client.get("/api/v1/onboarding").json()
+    assert [step["id"] for step in back["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "store",
+        "key",
+    ]
+    assert back["nextStep"] == "key"
+
+
+def _authorize(client: TestClient) -> None:
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    session = client.post(
+        "/api/v1/auth/session",
+        json={"ticket": ticket},
+        headers=STATE_HEADERS,
+    )
+    assert session.status_code == 204
+
+
+def test_get_onboarding_employee_mode_creates_starter_library(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    state.settings.update(lambda data: setattr(data, "simple_interface", True))
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        response = client.get("/api/v1/onboarding")
+        assert response.status_code == 200
+        body = response.json()
+        assert [step["id"] for step in body["steps"]] == [
+            "sbx",
+            "install",
+            "login",
+            "store",
+            "key",
+        ]
+        by_id = {step["id"]: step for step in body["steps"]}
+        assert by_id["store"]["data"] == {"count": 0}
+
+    root = state.config.data_dir / "library"
+    assert (root / "library.yaml").is_file()
+    refs = state.settings.data.libraries
+    assert len(refs) == 1
+    assert refs[0].path == str(root)
+    assert state.settings.data.current_library == refs[0].id
+
+
+def test_get_onboarding_full_mode_does_not_create_starter_library(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    # Полный режим — существующая установка (чистая установка даёт режим сотрудника, T-3.14.1).
+    state.settings.update(lambda data: setattr(data, "simple_interface", False))
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        response = client.get("/api/v1/onboarding")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["steps"]) == 10
+        assert "store" not in {step["id"] for step in body["steps"]}
+
+    assert not (state.config.data_dir / "library").exists()
+    assert state.settings.data.libraries == []
+
+
+def test_employee_mode_failed_library_creation_keeps_onboarding_and_store_error(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    # Каталог данных недоступен для библиотеки: на месте папки — файл
+    (state.config.data_dir / "library").write_text("not a directory", encoding="utf-8")
+    state.settings.update(lambda data: setattr(data, "simple_interface", True))
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        onboarding = client.get("/api/v1/onboarding")
+        assert onboarding.status_code == 200
+        body = onboarding.json()
+        assert [step["id"] for step in body["steps"]] == [
+            "sbx",
+            "install",
+            "login",
+            "store",
+            "key",
+        ]
+        by_id = {step["id"]: step for step in body["steps"]}
+        assert by_id["store"]["data"] == {"count": 0}
+
+        saved = client.put(
+            "/api/v1/stores/corp-nexus",
+            json={
+                "document": {
+                    "schema": 1,
+                    "title": "Корпоративный Nexus",
+                    "kind": "oci",
+                    "endpoint": "nexus.corp.local:8443",
+                    "namespace": "sbx",
+                    "auth": {"method": "anonymous"},
+                }
+            },
+            headers=POST_HEADERS,
+        )
+        assert saved.status_code == 409
+        assert saved.json()["error"]["code"] == "library.no_current"
+
+    assert state.settings.data.libraries == []

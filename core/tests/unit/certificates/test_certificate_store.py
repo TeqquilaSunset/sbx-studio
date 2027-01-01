@@ -326,6 +326,7 @@ class _SandboxStub:
         self.infos: dict[str, SandboxInfo] = {}
         self.templates: list[TemplateImage] = []
         self.cert_files: list[str] = []
+        self.summaries: list[SandboxSummary] = []
         self.calls: list[str] = []
 
     def add(self, name: str, *, state: str = "running", image: str = "") -> None:
@@ -356,7 +357,7 @@ class _SandboxStub:
 
     def list_sandboxes(self, *, on_output: object = None) -> list[SandboxSummary]:
         del on_output
-        return []
+        return list(self.summaries)
 
     def list_ports(self, name: str, *, on_output: object = None) -> list[PortMapping]:
         del name, on_output
@@ -441,3 +442,55 @@ def test_sandbox_certificates_stopped_does_not_exec(tmp_path: Path) -> None:
     assert result.manual == []
     assert result.installed_count == len(result.builtin)
     assert stub.calls == ["inspect:demo"]
+
+
+def test_running_sandbox_certificate_states(tmp_path: Path) -> None:
+    """Работающие песочницы: нужные сертификаты образов и файлы хранилища доверия."""
+    library = LibraryService(SettingsStore(tmp_path / "settings.json"))
+    library.create_library(tmp_path / "lib", "Test library")
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path / "ops"),
+        OperationHistory(tmp_path / "ops"),
+        SecretScrubber(),
+    )
+    _write_yaml(
+        library,
+        "images/demo.yaml",
+        "schema: 1\ntitle: Demo\nversion: '1.0.0'\nagent:\n  kind: shell\n"
+        "certificates:\n  - corp-ca\n  - internal-ca\n",
+    )
+    _write_yaml(
+        library,
+        "images/plain.yaml",
+        "schema: 1\ntitle: Plain\nversion: '2.0.0'\nagent:\n  kind: shell\n",
+    )
+    stub = _SandboxStub()
+    stub.add("demo", state="running", image="docker.io/library/demo:1.0.0")
+    stub.add("plain", state="running", image="docker.io/library/plain:2.0.0")
+    stub.add("old", state="stopped", image="docker.io/library/demo:1.0.0")
+    stub.summaries = [
+        SandboxSummary(name="demo", status="running", agent="shell"),
+        SandboxSummary(name="plain", status="running", agent="shell"),
+        SandboxSummary(name="old", status="stopped", agent="shell"),
+    ]
+    stub.templates = [
+        TemplateImage(repository="docker.io/library/demo", tag="1.0.0", digest="sha256:demo"),
+        TemplateImage(repository="docker.io/library/plain", tag="2.0.0", digest="sha256:plain"),
+    ]
+    stub.cert_files = [
+        "corp-ca.crt",
+        "sbx-studio-internal-ca.crt",
+        "proxy-ca.pem",
+        "sbx-studio-.crt",
+    ]
+    service = CertificateService(engine=engine, library=library, client=cast(SbxApi, stub))
+
+    states = service.running_sandbox_certificate_states()
+
+    assert len(states) == 1
+    assert states[0].sandbox == "demo"
+    assert states[0].required == ("corp-ca", "internal-ca")
+    assert states[0].installed == ("corp-ca", "internal-ca")
+    # Остановленная песочница и песочница без требуемых сертификатов не читаются.
+    assert stub.calls == ["inspect:demo", "list_certificate_files:demo", "inspect:plain"]

@@ -2,8 +2,11 @@
 
 Состояние лежит в ``settings.onboarding`` (JSON, версия 1; 5.4):
 ``{ started, completed, completedAt, steps: { id: { status, at } } }``.
-Шаги идут в порядке ``ONBOARDING_STEPS``; отсутствующие поля читаются как
-значения по умолчанию (мастер не начат, все шаги ``pending``).
+Полный состав шагов — объединение режимов (``ONBOARDING_STEPS``); по нему
+читается и пишется состояние, поэтому переключение режима не теряет статусы.
+Порядок мастера задаёт режим (``steps_for_mode``): полный — прежние десять
+шагов (SC-23), сотрудника — пять шагов (FR-ONB-12). Отсутствующие поля
+читаются как значения по умолчанию (мастер не начат, все шаги ``pending``).
 """
 
 from __future__ import annotations
@@ -16,11 +19,14 @@ from pydantic import Field, JsonValue
 from sbx_studio.shared.models import CamelModel, format_utc, utcnow
 from sbx_studio.store.settings import Settings, SettingsStore
 
-#: Порядок шагов мастера (SC-23, FR-ONB-01..11; `key` — FR-ONB-09, после `image`).
+#: Полный состав шагов мастера — объединение полного режима и режима
+#: сотрудника (SC-23, FR-ONB-01..12). `store` (FR-ONB-12) стоит после `login`;
+#: по этому перечню читается и хранится состояние шагов в настройках.
 ONBOARDING_STEPS: tuple[str, ...] = (
     "sbx",
     "install",
     "login",
+    "store",
     "ssh",
     "policy",
     "telemetry",
@@ -29,6 +35,25 @@ ONBOARDING_STEPS: tuple[str, ...] = (
     "key",
     "profile",
 )
+
+#: Шаги режима сотрудника (FR-ONB-12): sbx и установка, вход в Docker,
+#: подключение хранилища и ключ модели; «готово» — экран завершения, не шаг.
+EMPLOYEE_ONBOARDING_STEPS: tuple[str, ...] = (
+    "sbx",
+    "install",
+    "login",
+    "store",
+    "key",
+)
+
+#: Шаги полного режима: прежние десять шагов (SC-23), без шага `store`.
+FULL_ONBOARDING_STEPS: tuple[str, ...] = tuple(step for step in ONBOARDING_STEPS if step != "store")
+
+
+def steps_for_mode(simple_interface: bool) -> tuple[str, ...]:
+    """Состав шагов мастера по режиму интерфейса (FR-ONB-12, FR-APP-11)."""
+    return EMPLOYEE_ONBOARDING_STEPS if simple_interface else FULL_ONBOARDING_STEPS
+
 
 StepStatus = Literal["pending", "done", "skipped"]
 STEP_STATUSES: frozenset[str] = frozenset({"pending", "done", "skipped"})
@@ -88,12 +113,13 @@ def state_to_settings(state: OnboardingState) -> dict[str, JsonValue]:
     return cast(dict[str, JsonValue], data)
 
 
-def next_step(state: OnboardingState) -> str | None:
-    """Первый шаг в статусе ``pending``; мастер завершён — ``None``."""
+def next_step(state: OnboardingState, steps: tuple[str, ...] = ONBOARDING_STEPS) -> str | None:
+    """Первый шаг в статусе ``pending`` по переданному составу; завершён — ``None``."""
     if state.completed:
         return None
-    for step in ONBOARDING_STEPS:
-        if state.steps[step].status == "pending":
+    for step in steps:
+        item = state.steps.get(step)
+        if item is None or item.status == "pending":
             return step
     return None
 
@@ -132,6 +158,8 @@ def mark_demo_completed(settings: SettingsStore, *, now: datetime | None = None)
 
 
 __all__ = [
+    "EMPLOYEE_ONBOARDING_STEPS",
+    "FULL_ONBOARDING_STEPS",
     "ONBOARDING_STEPS",
     "STEP_STATUSES",
     "OnboardingState",
@@ -143,4 +171,5 @@ __all__ = [
     "next_step",
     "parse_state",
     "state_to_settings",
+    "steps_for_mode",
 ]

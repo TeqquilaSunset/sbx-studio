@@ -141,6 +141,24 @@ class ImageServer(CamelModel):
     port: int = Field(default=4096, ge=1, le=65535)
 
 
+class ImageResources(CamelModel):
+    """Рекомендуемые автором ресурсы песочницы (5.2.5).
+
+    Поля и ограничения те же, что у `sandbox.resources` профиля (5.3):
+    `cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы
+    ничего, поэтому оба пустых поля — ошибка проверки.
+    """
+
+    cpus: int | None = Field(default=None, ge=1)
+    memory: str | None = None
+
+    @model_validator(mode="after")
+    def _needs_cpus_or_memory(self) -> ImageResources:
+        if self.cpus is None and self.memory is None:
+            raise ValueError("resources needs cpus or memory")
+        return self
+
+
 # Инструмент в образе — имя или запись `{имя: параметры}`; параметры проверяет каталог
 # инструментов (5.2.5, 5.2.8), здесь они не раскрываются.
 ToolEntry = str | dict[str, Any]
@@ -170,6 +188,7 @@ class Image(CamelModel):
     server: ImageServer = Field(default_factory=ImageServer)
     instructions: str | None = None
     volumes: list[ImageVolume] = Field(default_factory=list)
+    resources: ImageResources | None = None
 
     @model_validator(mode="after")
     def _release_only_for_opencode(self) -> Image:

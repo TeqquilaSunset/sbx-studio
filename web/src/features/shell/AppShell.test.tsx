@@ -78,7 +78,9 @@ describe('AppShell (каркас)', () => {
     const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
     expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
     // Группы по умолчанию свёрнуты: «Ключи» открываются кнопкой группы
-    fireEvent.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    fireEvent.click(
+      within(nav).getByRole('button', { name: 'Ключи и провайдеры' }),
+    )
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
 
     // Демо-режим из SystemStatus демо-заглушки: в верхней строке и на обзоре
@@ -94,7 +96,7 @@ describe('AppShell (каркас)', () => {
   it('первая Tab ведёт на ссылку «Пропустить навигацию»', async () => {
     const user = userEvent.setup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     await user.tab()
     expect(
       screen.getByRole('link', { name: 'Пропустить навигацию' }),
@@ -104,7 +106,7 @@ describe('AppShell (каркас)', () => {
   it('панель операций: открытие, отмена, «прерывается», Esc с возвратом фокуса', async () => {
     const user = userEvent.setup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     const toggle = screen.getByTestId('operations-toggle')
 
     await user.click(toggle)
@@ -132,7 +134,7 @@ describe('AppShell (каркас)', () => {
     const user = userEvent.setup()
     const router = renderShell('/')
 
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
       name: 'Открыть палитру команд',
@@ -152,17 +154,21 @@ describe('AppShell (каркас)', () => {
       name: 'Открыть палитру команд',
     })
     fireEvent.change(within(reopened).getByRole('combobox'), {
-      target: { value: 'Запуски' },
+      target: { value: 'Профили запуска' },
     })
     await user.keyboard('{Enter}')
-    await screen.findByRole('heading', { name: 'Запуски' }, { timeout: 10_000 })
+    await screen.findByRole(
+      'heading',
+      { name: 'Профили запуска' },
+      { timeout: 10_000 },
+    )
     expect(router.state.location.pathname).toBe('/runs')
   }, 20_000)
 
   it('палитра команд: команда темы включает тёмную тему без второго механизма', async () => {
     const user = userEvent.setup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
@@ -180,7 +186,7 @@ describe('AppShell (каркас)', () => {
   it('палитра команд: команда языка переключает язык и атрибут lang', async () => {
     const user = userEvent.setup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
@@ -200,7 +206,7 @@ describe('AppShell (каркас)', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'patchSettings').mockRejectedValue(new Error('network down'))
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
@@ -243,7 +249,7 @@ describe('AppShell (каркас)', () => {
       new Error('network down'),
     )
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     await screen.findByRole('button', { name: /Выполняется \d+ операция/ })
 
     await user.keyboard('{Control>}k')
@@ -269,7 +275,7 @@ describe('AppShell (каркас)', () => {
   it('палитра команд: «Журнал операций» ведёт на /operations', async () => {
     const user = userEvent.setup()
     const router = renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
@@ -290,7 +296,7 @@ describe('AppShell (каркас)', () => {
   it('палитра команд: «Создать образ» ведёт в мастер, «Собрать образ» — в список образов', async () => {
     const user = userEvent.setup()
     const router = renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const first = await screen.findByRole('dialog', {
@@ -332,7 +338,7 @@ describe('AppShell (каркас)', () => {
 
     cleanup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     const terminal = document.createElement('div')
     terminal.dataset.testid = 'sandbox-terminal'
     const textarea = document.createElement('textarea')
@@ -356,7 +362,7 @@ describe('AppShell (каркас)', () => {
   it('F5 в браузере не перехватывается, в окне приложения обновляет данные', async () => {
     const statusSpy = vi.spyOn(api, 'systemStatus')
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     await waitFor(() => expect(statusSpy).toHaveBeenCalled())
     const before = statusSpy.mock.calls.length
 
@@ -392,7 +398,7 @@ describe('AppShell (каркас)', () => {
   it('палитра возвращает фокус при закрытии кликом мимо', async () => {
     const user = userEvent.setup()
     renderShell('/')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
     const trigger = screen.getByTestId('palette-toggle')
 
     await user.click(trigger)
@@ -517,7 +523,7 @@ describe('AppShell (каркас)', () => {
         }),
     )
     renderShell('/images')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     // Ни сам раздел, ни пояснение — экран по скрытому адресу не монтируется
     expect(
@@ -539,7 +545,7 @@ describe('AppShell (каркас)', () => {
       simpleInterface: true,
     })
     renderShell('/runs')
-    await screen.findByRole('navigation')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
 
     await user.keyboard('{Control>}k')
     const palette = await screen.findByRole('dialog', {
@@ -577,7 +583,7 @@ describe('AppShell: несохранённые изменения формы (T-
     expect(
       within(banner).queryByText('есть несохранённые изменения'),
     ).toBeNull()
-    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+    expect(document.title).toBe('Ключи и провайдеры › Ключи — sbx-studio')
   })
 
   it('при несохранённой форме в шапке «●» и подпись, заголовок — с пометкой', async () => {
@@ -592,13 +598,13 @@ describe('AppShell: несохранённые изменения формы (T-
     expect(
       within(banner).getByText('есть несохранённые изменения'),
     ).toBeInTheDocument()
-    expect(document.title).toBe('● Окружение › Ключи — sbx-studio')
+    expect(document.title).toBe('● Ключи и провайдеры › Ключи — sbx-studio')
 
     act(() => {
       setFormState('provider', { dirty: false, saving: false })
     })
     expect(within(banner).queryByText('●')).toBeNull()
-    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+    expect(document.title).toBe('Ключи и провайдеры › Ключи — sbx-studio')
   })
 
   it('на обзоре без пути заголовок — раздел и имя приложения, с правками — с «●»', async () => {

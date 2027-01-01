@@ -1,5 +1,5 @@
 {
-  "title": "Runs",
+  "title": "Launch profiles",
   "subtitle": "Launch profiles: image, folders, mode, provider, sandbox state and server address.",
   "list": {
     "loading": "Reading launch profiles…",
@@ -88,7 +88,7 @@
     "warningsTitle": "Profile imported with warnings"
   },
   "overview": {
-    "title": "Runs",
+    "title": "Launch profiles",
     "openClient": "Open client",
     "launch": "Launch",
     "stop": "Stop",
@@ -397,6 +397,33 @@
     "launched": "Launched",
     "cancelFailed": "Could not cancel the launch",
     "sandboxLaunchedContinuing": "The sandbox is launched — the launch continues"
+  },
+  "keyNeeded": {
+    "title": "A key is needed for provider “{{provider}}” (variable {{env}})",
+    "hint": "The key is stored in the sbx secret store and is not kept by the app. The placeholder variable is included only at sandbox creation, so the key is needed before launch.",
+    "valueLabel": "Key value",
+    "valueRequired": "Enter the key value",
+    "submit": "Save key and launch",
+    "resubmit": "Save key and check",
+    "writing": "Saving the key…",
+    "launching": "Key saved. Launching the image…",
+    "checking": "Checking the key with a request from the sandbox…",
+    "writeFailed": "The key was not saved",
+    "launchFailed": "The launch failed",
+    "checkFailed": "The key check failed",
+    "providersLoading": "Reading the provider description…",
+    "providersFailed": "Could not read the providers",
+    "providerMissing": "Provider “{{provider}}” was not found in the library: the key domain is unknown.",
+    "verdictTitle": "Key check",
+    "verdict": {
+      "ok": "The key works: the server answered with code {{code}}.",
+      "invalid": "The key did not match: the server answered with code 401. Enter a new key and try again.",
+      "network": "The domain is blocked by the network: the sandbox network rule did not let the request through (code 403).",
+      "unresolved": "The server name does not resolve on the host (code 000): the sandbox could not resolve the address.",
+      "unknown": "The server answer is ambiguous (code {{code}}) — check the key and network manually."
+    },
+    "openNetwork": "Open sandbox network",
+    "openTls": "Open sandbox TLS check"
   },
   "launchStatus": {
     "windowTitle": "Launching sbx-studio",

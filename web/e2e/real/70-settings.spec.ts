@@ -129,21 +129,27 @@ test('библиотеки: создать, переименовать, сдел
 const SIMPLE = {
   ru: {
     toggle: 'Упрощённый режим',
-    stores: 'Хранилища',
+    readyImages: 'Готовые образы',
+    keysProviders: 'Ключи и провайдеры',
+    network: 'Сеть',
+    imagesGroup: 'Образы',
     images: 'Образы',
     notice: 'Раздел скрыт в упрощённом режиме',
     toFull: 'Перейти в полный интерфейс',
   },
   en: {
     toggle: 'Simplified mode',
-    stores: 'Stores',
+    readyImages: 'Ready images',
+    keysProviders: 'Keys and providers',
+    network: 'Network',
+    imagesGroup: 'Images',
     images: 'Images',
     notice: 'Section hidden in simplified mode',
     toFull: 'Switch to full interface',
   },
 } as const
 
-test('упрощённый режим сохраняется ядром и переживает перезагрузку', async ({
+test('режим сотрудника сохраняется ядром и переживает перезагрузку', async ({
   page,
 }) => {
   const s = SIMPLE[lang()]
@@ -151,11 +157,27 @@ test('упрощённый режим сохраняется ядром и пе�
   await page.goto('/settings')
   const toggle = page.getByRole('switch', { name: s.toggle })
   await expect(toggle).not.toBeChecked()
+  // Полный режим: группа «Образы» есть в меню
+  await expect(
+    nav.getByRole('button', { name: s.imagesGroup, exact: true }),
+  ).toBeVisible()
 
   await toggle.click()
   await expect(toggle).toBeChecked()
-  await expect(nav.getByRole('link', { name: s.images })).toHaveCount(0)
-  await expect(nav.getByRole('link', { name: s.stores })).toBeVisible()
+  // Режим сотрудника: «Образы» пропали, «Готовые образы», «Ключи и провайдеры»
+  // и «Сеть» видны
+  await expect(
+    nav.getByRole('button', { name: s.imagesGroup, exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    nav.getByRole('button', { name: s.readyImages, exact: true }),
+  ).toBeVisible()
+  await expect(
+    nav.getByRole('button', { name: s.keysProviders, exact: true }),
+  ).toBeVisible()
+  await expect(
+    nav.getByRole('link', { name: s.network, exact: true }),
+  ).toBeVisible()
 
   // Значение из настроек ядра: после перезагрузки режим тот же
   await page.reload()

@@ -27,6 +27,7 @@ import type {
   Operation,
   OperationStep,
   StoreCatalog,
+  StoreDocument,
   StoreReleasePassport,
   StoreSummary,
   SystemStatus,
@@ -47,6 +48,15 @@ const NEXUS: StoreSummary = {
   file: null,
   publicationCount: 3,
   credentialPresent: true,
+}
+
+const NEXUS_DOCUMENT: StoreDocument = {
+  schema: 1,
+  title: 'Корпоративный Nexus',
+  kind: 'oci',
+  endpoint: 'nexus.corp.local:8443',
+  namespace: 'sbx',
+  auth: { method: 'credentials', username: 'sbx-deploy' },
 }
 
 const BACKUP: StoreSummary = {
@@ -291,7 +301,7 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('nexus.corp.local:8443')).toBeInTheDocument()
     expect(screen.getByText('sbx')).toBeInTheDocument()
-    expect(screen.getByText('Выпусков: 3')).toBeInTheDocument()
+    expect(screen.getByText('Образов: 3')).toBeInTheDocument()
 
     for (const column of [
       'Образ',
@@ -318,25 +328,25 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(within(current).getByText('На машине')).toBeInTheDocument()
     expect(within(current).getByText('Опубликован')).toBeInTheDocument()
     expect(
-      within(current).getByRole('button', { name: 'Импортировать' }),
+      within(current).getByRole('button', { name: 'Скачать на машину' }),
     ).toHaveAttribute(
       'aria-description',
-      'Шаблон этого выпуска уже есть на этой машине',
+      'Образ этой версии уже есть на этой машине',
     )
     expect(
-      within(current).getByRole('button', { name: 'Импортировать' }),
+      within(current).getByRole('button', { name: 'Скачать на машину' }),
     ).toBeDisabled()
     expect(
       within(current).getByRole('button', {
-        name: 'Использовать без загрузки',
+        name: 'Запускать из хранилища',
       }),
     ).toHaveAttribute(
       'aria-description',
-      'Шаблон этого выпуска уже есть на этой машине',
+      'Образ этой версии уже есть на этой машине',
     )
     expect(
       within(current).getByRole('button', {
-        name: 'Использовать без загрузки',
+        name: 'Запускать из хранилища',
       }),
     ).toBeDisabled()
 
@@ -344,10 +354,13 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(within(old).getByText('Нет на машине')).toBeInTheDocument()
     expect(within(old).queryByText('Опубликован')).not.toBeInTheDocument()
     expect(
-      within(old).getByRole('button', { name: 'Импортировать' }),
-    ).toHaveAttribute('aria-description', 'Импортировать выпуск dotnet10 0.9.0')
+      within(old).getByRole('button', { name: 'Скачать на машину' }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Скачать образ dotnet10 0.9.0 на машину',
+    )
     expect(
-      within(old).getByRole('button', { name: 'Импортировать' }),
+      within(old).getByRole('button', { name: 'Скачать на машину' }),
     ).toBeEnabled()
   })
 
@@ -461,6 +474,70 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     expect(catalogSpy).toHaveBeenCalledTimes(2)
   })
 
+  it('401 при чтении каталога: «Обновить пароль» сохраняет пароль и перечитывает каталог', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    let unauthorized = true
+    const catalogSpy = vi.spyOn(api, 'catalog').mockImplementation(async () => {
+      if (unauthorized) {
+        throw new ApiError(502, errorBody('store.unauthorized'))
+      }
+      return catalog([ITEM_DOTNET])
+    })
+    vi.spyOn(api, 'getStore').mockResolvedValue({
+      document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+      hash: 'h-nexus',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const save = vi.spyOn(api, 'saveStore').mockImplementation(async () => {
+      unauthorized = false
+      return {
+        document: NEXUS_DOCUMENT as unknown as Record<string, unknown>,
+        hash: 'h-nexus-2',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      }
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Не удалось прочитать каталог хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Хранилище не приняло учётные данные: проверьте вход и права доступа',
+      ),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Обновить пароль' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Обновить пароль хранилища «Корпоративный Nexus»',
+    })
+    expect(await within(dialog).findByText('sbx-deploy')).toBeInTheDocument()
+    await user.type(
+      await within(dialog).findByLabelText(/^Новый пароль/),
+      'new-pass-MARKER',
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Сохранить пароль' }),
+    )
+
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith(
+        'corp-nexus',
+        NEXUS_DOCUMENT,
+        'h-nexus',
+        'new-pass-MARKER',
+      )
+    })
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
+    expect(catalogSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(
+      screen.queryByDisplayValue('new-pass-MARKER'),
+    ).not.toBeInTheDocument()
+  })
+
   it('в демо-режиме поясняет и скрывает действия импорта', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
@@ -472,14 +549,14 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Демо-режим: импорт выпусков недоступен без настоящего sbx.',
+        'Демо-режим: скачивание образов недоступно без настоящего sbx.',
       ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Импортировать' }),
+      screen.queryByRole('button', { name: 'Скачать на машину' }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Использовать без загрузки' }),
+      screen.queryByRole('button', { name: 'Запускать из хранилища' }),
     ).not.toBeInTheDocument()
   })
 })
@@ -498,22 +575,20 @@ describe('StoreCatalogPage — импорт', () => {
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
     expect(dialog).toHaveTextContent(
-      'Выпуск будет скачан из хранилища «Корпоративный Nexus» и загружен как шаблон на этой машине.',
+      'Образ будет скачан из хранилища «Корпоративный Nexus» и готов к запуску на этой машине.',
     )
     expect(dialog).toHaveTextContent('nexus.corp.local:8443/sbx/dotnet10:0.9.0')
-    expect(dialog).toHaveTextContent(/Шаблон — это готовая файловая система/)
+    expect(dialog).toHaveTextContent(/Образ — это готовая файловая система/)
     expect(fetchSpy).not.toHaveBeenCalled()
 
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Скачать' }))
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith('corp-nexus', {
         image: 'dotnet10',
@@ -521,10 +596,10 @@ describe('StoreCatalogPage — импорт', () => {
       })
     })
     expect(
-      await within(dialog).findByText('Не удалось запустить импорт'),
+      await within(dialog).findByText('Не удалось запустить скачивание'),
     ).toBeInTheDocument()
     expect(
-      within(dialog).getByText('Шаблон этого выпуска уже есть на этой машине'),
+      within(dialog).getByText('Образ этой версии уже есть на этой машине'),
     ).toBeInTheDocument()
   })
 
@@ -570,21 +645,19 @@ describe('StoreCatalogPage — импорт', () => {
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Скачать' }))
 
     const panel = await screen.findByTestId('catalog-operation-status')
     expect(
-      within(panel).getByText('Импортирую dotnet10:0.9.0'),
+      within(panel).getByText('Скачиваю dotnet10:0.9.0'),
     ).toBeInTheDocument()
-    expect(within(panel).getByText('Скачивание выпуска')).toBeInTheDocument()
+    expect(within(panel).getByText('Скачивание образа')).toBeInTheDocument()
     expect(
       within(panel).getByText('Проверка суммы и паспорта'),
     ).toBeInTheDocument()
@@ -607,7 +680,9 @@ describe('StoreCatalogPage — импорт', () => {
       },
       { timeout: 3000 },
     )
-    expect(await within(panel).findByText('Импорт прерван')).toBeInTheDocument()
+    expect(
+      await within(panel).findByText('Скачивание прервано'),
+    ).toBeInTheDocument()
     expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument()
     expect(
       within(panel).getByRole('button', { name: 'Закрыть' }),
@@ -637,20 +712,18 @@ describe('StoreCatalogPage — импорт', () => {
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Скачать' }))
 
     const panel = await screen.findByTestId('catalog-operation-status')
     expect(
       await within(panel).findByText(
-        'Выпуск dotnet10:0.9.0 импортирован',
+        'Образ dotnet10:0.9.0 скачан на машину',
         {},
         { timeout: 3000 },
       ),
@@ -683,15 +756,13 @@ describe('StoreCatalogPage — импорт', () => {
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Скачать' }))
 
     const panel = await screen.findByTestId('catalog-operation-status')
     const link = await within(panel).findByRole('link', {
@@ -718,14 +789,14 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
     expect(
-      await within(dialog).findByText('Паспорт выпуска'),
+      await within(dialog).findByText('Паспорт образа'),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('opencode 2.5.0')).toBeInTheDocument()
     expect(within(dialog).getByText('4096')).toBeInTheDocument()
@@ -743,7 +814,7 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
       '0.9.0',
     )
     expect(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
+      within(dialog).getByRole('button', { name: 'Скачать' }),
     ).toBeEnabled()
   })
 
@@ -760,15 +831,15 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
     expect(within(dialog).getByText('Читается паспорт…')).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
+      within(dialog).getByRole('button', { name: 'Скачать' }),
     ).toBeEnabled()
   })
 
@@ -793,19 +864,19 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Импортировать',
+        name: 'Скачать на машину',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Импортировать выпуск dotnet10 0.9.0?',
+      name: 'Скачать образ dotnet10 0.9.0 на машину?',
     })
     expect(
       await within(dialog).findByText(
-        'Паспорт выпуска будет прочитан после загрузки',
+        'Паспорт образа будет прочитан после загрузки',
       ),
     ).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('button', { name: 'Импортировать' }),
+      within(dialog).getByRole('button', { name: 'Скачать' }),
     ).toBeEnabled()
   })
 
@@ -837,22 +908,20 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
     await user.click(
       within(row('dotnet10:0.9.0')).getByRole('button', {
-        name: 'Использовать без загрузки',
+        name: 'Запускать из хранилища',
       }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Использовать выпуск dotnet10 0.9.0 без загрузки?',
+      name: 'Запускать образ dotnet10 0.9.0 из хранилища?',
     })
     expect(dialog).toHaveTextContent(
-      'Запись образа будет создана в библиотеке по паспорту выпуска из хранилища «Корпоративный Nexus».',
+      'Запись образа будет создана в библиотеке по паспорту из хранилища «Корпоративный Nexus».',
     )
     expect(
       await within(dialog).findByText('opencode 2.5.0'),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('sha256:41aa…')).toBeInTheDocument()
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Использовать' }),
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Запускать' }))
 
     await waitFor(() =>
       expect(useRelease).toHaveBeenCalledWith('corp-nexus', {
@@ -867,7 +936,7 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
       ),
     ).toBeInTheDocument()
     expect(
-      await screen.findByText('Образ dotnet10:0.9.0 создан по выпуску'),
+      await screen.findByText('Образ dotnet10 0.9.0 создан'),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Открыть образ' })).toHaveAttribute(
       'href',
@@ -891,10 +960,10 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     await screen.findByRole('heading', { name: 'Каталог: Резервные тары' })
     const old = row('dotnet10:0.9.0')
     expect(
-      within(old).getByRole('button', { name: 'Импортировать' }),
+      within(old).getByRole('button', { name: 'Скачать на машину' }),
     ).toBeEnabled()
     expect(
-      within(old).queryByRole('button', { name: 'Использовать без загрузки' }),
+      within(old).queryByRole('button', { name: 'Запускать из хранилища' }),
     ).toBeNull()
   })
 })

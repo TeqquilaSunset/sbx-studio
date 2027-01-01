@@ -515,6 +515,31 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
     assert len(factory.calls) == 1
 
 
+async def test_check_oci_with_credentials_passes_auth_step(tmp_path: Path) -> None:
+    """OCI с записанными логином и паролем: шаг авторизации проходит как «принята»."""
+    client = FakeOciStore()
+    client.check_result = _ok_oci_steps()
+    credentials = FakeCredentials()
+    credentials.data["registry:corp"] = "secret-pass"
+    factory = Factory(client)
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        anonymous=False,
+        credentials=credentials,
+        client_factory=factory,
+    )
+
+    operation = ops.submit_check("corp")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [step.status for step in final.steps] == [StepStatus.SUCCEEDED] * 4
+    auth = final.steps[2]
+    assert auth.detail == {"status": "ok", "code": "store.step.auth_ok"}
+    assert factory.calls[0][1] == "secret-pass"
+    assert factory.calls[0][0].auth.username == "deploy"
+
+
 async def test_check_file_client_steps_params_and_titles(tmp_path: Path) -> None:
     client = FakeFileStore()
     ops, engine, _library, _pubs, _root = _setup(
@@ -898,8 +923,10 @@ async def test_publish_oci_prepares_tar_passport_uploads_verifies_and_records(
     )
     local_passport = root / ".studio" / "dist" / "opencode-0.1.0.txt"
     assert local_passport.is_file()
+    assert json.loads(local_passport.read_text(encoding="utf-8"))["schema"] == 1
     assert not list((root / ".studio" / "dist").glob("*.tmp.*"))
     passport = cast(ReleasePassport, published["passport"])
+    assert passport.schema == 2
     assert passport.image == "opencode"
     assert passport.version == "0.1.0"
     assert passport.title == "OpenCode"

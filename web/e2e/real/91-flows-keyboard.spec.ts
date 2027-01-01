@@ -324,7 +324,7 @@ test('F-05 с клавиатуры: карточка песочницы и де�
   ).toBeVisible()
   const actor = new KeyboardActor(page)
 
-  await actor.palette(t('navSandboxes'))
+  await actor.palette(t('navSandboxesCreated'))
   await expect(page).toHaveURL(/\/sandboxes$/)
   await expect(
     page.getByRole('heading', { name: t('navSandboxes'), level: 1 }),

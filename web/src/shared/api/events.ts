@@ -439,6 +439,28 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
               void queryClient.invalidateQueries({ queryKey: ['stores'] })
               void queryClient.invalidateQueries({ queryKey: ['library'] })
             }
+            // --- пакет 3.14: профиль компании (T-3.14.16) ---
+            // Применение профиля меняет настройки sbx и приложения,
+            // предпросмотр, сертификаты и провайдеров: после завершения
+            // зависимые экраны и «Доктор» перечитываются, даже если операцию
+            // запустили с другого экрана
+            if (
+              operation.type === 'company.apply' &&
+              isTerminalOperationStatus(status)
+            ) {
+              void queryClient.invalidateQueries({ queryKey: ['company'] })
+              void queryClient.invalidateQueries({ queryKey: ['diagnostics'] })
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.settings,
+              })
+              void queryClient.invalidateQueries({ queryKey: ['stores'] })
+              void queryClient.invalidateQueries({ queryKey: ['library'] })
+              void queryClient.invalidateQueries({ queryKey: ['sbx-settings'] })
+              void queryClient.invalidateQueries({
+                queryKey: ['certificates'],
+              })
+              void queryClient.invalidateQueries({ queryKey: ['providers'] })
+            }
           }
           break
         }

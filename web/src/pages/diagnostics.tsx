@@ -39,6 +39,8 @@ import { checksBySeverity } from '@/features/diagnostics/health-order'
 import { DaemonCard } from '@/features/diagnostics/DaemonCard'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
+import { CompanyOperationView } from '@/features/company/CompanyOperationView'
+import { useApplyCompanyProfile } from '@/features/company/use-company-profile'
 import { RegistryPathCheck } from '@/features/sbx-settings/RegistryPathCheck'
 // --- пакет 3.6: обслуживание ---
 import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
@@ -120,10 +122,12 @@ function CheckRow({
   const target = action
     ? healthActionTarget(action.code, action.params, check.id)
     : null
-  // Пробу пути к реестру строка показывает сама — переход в настройки не нужен
+  // Пробу пути к реестру строка показывает сама — переход в настройки не нужен;
+  // действие профиля компании без storeId в параметрах не показывается
   const hideAction =
-    check.id === 'registry' &&
-    action?.code === 'health.action.open_sbx_settings'
+    (check.id === 'registry' &&
+      action?.code === 'health.action.open_sbx_settings') ||
+    (target?.kind === 'company' && target.storeId === '')
 
   return (
     <li
@@ -385,6 +389,13 @@ export function DiagnosticsPage() {
     action: DaemonAction
     id: string | null
   } | null>(null)
+  const companySubmit = useApplyCompanyProfile()
+  // «Применить заново» профиля компании (FR-REG-14): операция company.apply
+  // с ходом под списком; по завершении здоровье перечитывается
+  const [companyOp, setCompanyOp] = useState<{
+    storeId: string
+    id: string | null
+  } | null>(null)
 
   // Полная проверка, включая сетевые пробы; кеш запроса обновит мутация
   const recheck = () => {
@@ -410,6 +421,13 @@ export function DiagnosticsPage() {
       setDaemonRowOp({ action: target.action, id: null })
       daemonSubmit.mutate(target.action, {
         onSuccess: (op) => setDaemonRowOp({ action: target.action, id: op.id }),
+      })
+    } else if (target.kind === 'company') {
+      if (target.storeId === '') return
+      const storeId = target.storeId
+      setCompanyOp({ storeId, id: null })
+      companySubmit.mutate(storeId, {
+        onSuccess: (op) => setCompanyOp({ storeId, id: op.id }),
       })
     } else if (target.search || target.hash) {
       void navigate({
@@ -488,6 +506,14 @@ export function DiagnosticsPage() {
               operationId={daemonRowOp.id}
               action={daemonRowOp.action}
               submitError={daemonSubmit.error}
+            />
+          ) : null}
+          {companyOp ? (
+            <CompanyOperationView
+              operationId={companyOp.id}
+              storeId={companyOp.storeId}
+              pending={companySubmit.isPending}
+              submitError={companySubmit.error}
             />
           ) : null}
         </>

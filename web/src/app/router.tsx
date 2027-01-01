@@ -1,12 +1,16 @@
 import {
+  Navigate,
   createRootRoute,
   createRoute,
   createRouter,
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 
 import { AppRoot } from '@/app/root'
+import { CatalogRoute } from '@/pages/catalog'
+import { catalogSearchSchema } from '@/features/catalog/model'
 import { CertificatesPage } from '@/features/certificates/CertificatesPage'
 import {
   ProviderEditPage,
@@ -43,12 +47,27 @@ import { SkillsPage } from '@/pages/skills'
 import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
-import { PageNotFoundState, RenderErrorState } from '@/features/shell/states'
+import { useInterfaceMode } from '@/features/shell/interface-mode'
+import {
+  LoadingState,
+  PageNotFoundState,
+  RenderErrorState,
+} from '@/features/shell/states'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import {
   parseOperationStatusFilter,
   type OperationStatusFilter,
 } from '@/features/operations/list-query'
+
+/** Обзор: в режиме сотрудника `/` перенаправляет в каталог (FR-APP-11,
+ *  13.11.2); пока настройки читаются, обзор не мелькает. В полном — обзор */
+function OverviewRoute() {
+  const mode = useInterfaceMode()
+  const { t } = useTranslation('shell')
+  if (mode === 'simple') return <Navigate to="/catalog" replace />
+  if (mode === 'unknown') return <LoadingState label={t('states.loading')} />
+  return <OverviewPage />
+}
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -64,7 +83,15 @@ function buildRouteTree() {
   const overviewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: OverviewPage,
+    component: OverviewRoute,
+  })
+
+  // Каталог готовых образов (SC-34, T-3.14.5): поиск и сортировка в адресе
+  const catalogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/catalog',
+    validateSearch: catalogSearchSchema,
+    component: CatalogRoute,
   })
 
   const settingsRoute = createRoute({
@@ -402,6 +429,7 @@ function buildRouteTree() {
 
   const children = [
     overviewRoute,
+    catalogRoute,
     settingsRoute,
     sbxSettingsRoute,
     ...(import.meta.env.DEV ? [galleryRoute] : []),

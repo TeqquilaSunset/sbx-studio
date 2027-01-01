@@ -52,7 +52,7 @@
     }
   },
   "providers": {
-    "empty": "No providers. Add one in the Environment section.",
+    "empty": "No providers. Add one in the Keys and providers section.",
     "columns": {
       "provider": "Provider",
       "endpoint": "Endpoint",
@@ -66,7 +66,7 @@
     }
   },
   "certificates": {
-    "empty": "No certificates. Import one in the Environment section.",
+    "empty": "No certificates. Import one in the Keys and providers section.",
     "columns": {
       "name": "Certificate",
       "expires": "Valid until",
@@ -80,7 +80,7 @@
     }
   },
   "stores": {
-    "empty": "No stores. Connect one in the Distribution section.",
+    "empty": "No stores. Connect one in the Ready images → Stores section.",
     "columns": {
       "store": "Store",
       "kind": "Kind",

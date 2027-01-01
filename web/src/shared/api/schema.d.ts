@@ -2656,6 +2656,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Catalog
+         * @description Запустить выпуск каталога одной операцией (``profile.launch``).
+         */
+        post: operations["launch_catalog_api_v1_catalog_launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers": {
         parameters: {
             query?: never;
@@ -3246,6 +3266,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stores/{store_id}/company-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Profile Summary
+         * @description Сведения о профиле компании в хранилище: есть ли он и какой версии.
+         */
+        get: operations["company_profile_summary_api_v1_stores__store_id__company_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/company-profile/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Company Profile Preview
+         * @description Предпросмотр «что изменится» без применения профиля.
+         */
+        get: operations["company_profile_preview_api_v1_stores__store_id__company_profile_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/company-profile/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Company Profile Apply
+         * @description Подать операцию `company.apply`: применить настройки профиля компании.
+         */
+        post: operations["company_profile_apply_api_v1_stores__store_id__company_profile_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3322,6 +3402,34 @@ export interface components {
             unchecked: components["schemas"]["AlertKind"][];
             /** Checkedat */
             checkedAt: string;
+        };
+        /**
+         * AppliedAppSettings
+         * @description Применённые настройки приложения из профиля компании (5.4, 5.12).
+         */
+        AppliedAppSettings: {
+            /** Proxybypass */
+            proxyBypass?: string[] | null;
+            defaultResources?: components["schemas"]["DefaultResources"] | null;
+        };
+        /**
+         * AppliedSbxSettings
+         * @description Применённые значения настроек `sbx` из профиля компании (5.4, 5.12).
+         *
+         *     `None` — поле в профиле не задано и не менялось; значения хранятся в
+         *     терминах профиля (`telemetry: true` — телеметрия включена, в `sbx` ей
+         *     соответствует `telemetry.disabled=false`), чтобы «Доктор» сверял их без
+         *     обратного пересчёта.
+         */
+        AppliedSbxSettings: {
+            /** Proxy */
+            proxy?: string | null;
+            /** Noproxy */
+            noProxy?: string[] | null;
+            /** Telemetry */
+            telemetry?: boolean | null;
+            /** Policymode */
+            policyMode?: string | null;
         };
         /**
          * ApprovalDetailView
@@ -3434,6 +3542,16 @@ export interface components {
             destination: string;
             /** Entries */
             entries: components["schemas"]["ArchiveEntryId"][];
+        };
+        /**
+         * AuthSecret
+         * @description Ссылка на ключ провайдера: домен и имя переменной; значение не хранится (5.2.3).
+         */
+        AuthSecret: {
+            /** Host */
+            host?: string | null;
+            /** Env */
+            env?: string | null;
         };
         /**
          * BrowseEntry
@@ -3715,6 +3833,18 @@ export interface components {
             published: boolean;
         };
         /**
+         * CatalogLaunchRequest
+         * @description Тело POST /catalog/launch: хранилище, образ и версия выпуска (FR-REG-15).
+         */
+        CatalogLaunchRequest: {
+            /** Storeid */
+            storeId: string;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+        };
+        /**
          * CertInfo
          * @description Данные одного сертификата: субъект, издатель, сроки, отпечаток, вид.
          */
@@ -3874,6 +4004,102 @@ export interface components {
             /** Items */
             items: components["schemas"]["CleanupItem"][];
         };
+        /**
+         * CompanyApplied
+         * @description Запись о применении профиля компании (5.4, 5.12, T-3.14.16).
+         *
+         *     Хранится вместо самого профиля: при следующем чтении хранилища профиль
+         *     сверяется с применёнными значениями (T-3.14.18). `digest` — digest
+         *     манифеста артефакта; `sbx`, `app`, `certificates`, `providers` — что
+         *     именно применено, для «Доктора».
+         */
+        CompanyApplied: {
+            /** Storeid */
+            storeId: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: string;
+            /** Digest */
+            digest: string;
+            /** Appliedat */
+            appliedAt: string;
+            sbx?: components["schemas"]["AppliedSbxSettings"];
+            app?: components["schemas"]["AppliedAppSettings"];
+            /** Certificates */
+            certificates?: string[];
+            /** Providers */
+            providers?: string[];
+        };
+        /**
+         * CompanyApplyPreview
+         * @description Предпросмотр применения профиля компании (`GET .../preview`).
+         *
+         *     `applied` — уже применён ли именно этот профиль (совпадают `storeId`,
+         *     `version` и `digest` записи `Settings.companyProfile`). `stores[]` профиля
+         *     в `changes` не входят: подключение хранилищ не выполняется.
+         */
+        CompanyApplyPreview: {
+            /** Found */
+            found: boolean;
+            /** Storeid */
+            storeId: string;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+            /** Digest */
+            digest?: string | null;
+            /** Changes */
+            changes?: components["schemas"]["CompanyChange"][];
+            /**
+             * Applied
+             * @default false
+             */
+            applied: boolean;
+        };
+        /**
+         * CompanyChange
+         * @description Одно изменение предпросмотра профиля компании (SC-35).
+         *
+         *     `id` — стабильный код (`sbx.proxy`, `sbx.noProxy`, `sbx.telemetry`,
+         *     `sbx.policyMode`, `app.proxyBypass`, `app.defaultResources`,
+         *     `certificates`, `providers`); `current` и `target` — JSON-значения
+         *     (наборы — списки, сертификаты и провайдеры — имена и идентификаторы);
+         *     `changed` — изменится ли значение при применении.
+         */
+        CompanyChange: {
+            /** Id */
+            id: string;
+            current?: components["schemas"]["JsonValue"];
+            target?: components["schemas"]["JsonValue"];
+            /**
+             * Changed
+             * @default false
+             */
+            changed: boolean;
+        };
+        /**
+         * CompanyProfileSummary
+         * @description Сведения о профиле компании в хранилище (`GET .../company-profile`).
+         *
+         *     `found=False` — профиля в хранилище нет (`digest`, `title`, `version`,
+         *     `updatedAt` пусты), это не ошибка.
+         */
+        CompanyProfileSummary: {
+            /** Found */
+            found: boolean;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+            /** Digest */
+            digest?: string | null;
+        };
         /** @enum {string} */
         CredentialRef: "keyring" | "memory" | "file";
         /**
@@ -3966,6 +4192,21 @@ export interface components {
             firstLine: number;
             /** Truncated */
             truncated: boolean;
+        };
+        /**
+         * DefaultResources
+         * @description Ресурсы песочниц по умолчанию (5.4, FR-REG-14).
+         *
+         *     Своя копия `ImageResources` (5.2.5): `store` не импортирует `library`
+         *     (обратная зависимость `library.service` → `store.settings`), а поля и
+         *     ограничения те же — `cpus` ≥ 1, `memory` строкой вида `2g`, пустой блок
+         *     не значил бы ничего и отклоняется.
+         */
+        DefaultResources: {
+            /** Cpus */
+            cpus?: number | null;
+            /** Memory */
+            memory?: string | null;
         };
         /**
          * DiagnoseCheckOut
@@ -4469,6 +4710,20 @@ export interface components {
         ImageRenameBody: {
             /** Id */
             id: string;
+        };
+        /**
+         * ImageResources
+         * @description Рекомендуемые автором ресурсы песочницы (5.2.5).
+         *
+         *     Поля и ограничения те же, что у `sandbox.resources` профиля (5.3):
+         *     `cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы
+         *     ничего, поэтому оба пустых поля — ошибка проверки.
+         */
+        ImageResources: {
+            /** Cpus */
+            cpus?: number | null;
+            /** Memory */
+            memory?: string | null;
         };
         /**
          * ImageState
@@ -5038,6 +5293,16 @@ export interface components {
         /** @enum {string} */
         OpenClient: "browser" | "desktop_app" | "desktopApp" | "embedded" | "terminal" | "none";
         /**
+         * OpencodeAgentOptions
+         * @description Параметры провайдера для агента OpenCode (5.2.3).
+         */
+        OpencodeAgentOptions: {
+            /** Name */
+            name?: string | null;
+            /** Npm */
+            npm?: string | null;
+        };
+        /**
          * Operation
          * @description Объект операции: то, что интерфейс получает списком и по событиям.
          */
@@ -5112,6 +5377,44 @@ export interface components {
         };
         Params: {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * PassportCertificate
+         * @description Открытый сертификат удостоверяющего центра в паспорте схемы 2 (5.9.1).
+         */
+        PassportCertificate: {
+            /** Name */
+            name: string;
+            /** Pem */
+            pem: string;
+        };
+        /**
+         * PassportProvider
+         * @description Описание провайдера в паспорте схемы 2: документ 5.2.3 и имя файла `id`.
+         */
+        PassportProvider: {
+            /** @default 1 */
+            schema: components["schemas"]["SchemaVersion"];
+            /** Title */
+            title: string;
+            /** Endpoint */
+            endpoint: string;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            auth?: components["schemas"]["ProviderAuth"];
+            network?: components["schemas"]["ProviderNetwork"];
+            /** Certificates */
+            certificates?: string[];
+            /** Models */
+            models?: components["schemas"]["ProviderModel"][];
+            /** Defaultmodel */
+            defaultModel?: string | null;
+            agent?: components["schemas"]["ProviderAgent"] | null;
+            /** Id */
+            id: string;
         };
         /**
          * PasswordInfo
@@ -5712,6 +6015,36 @@ export interface components {
             rate?: number | null;
         };
         /**
+         * ProviderAgent
+         * @description Блок `agent` провайдера; пока известен только OpenCode (5.2.3).
+         */
+        ProviderAgent: {
+            opencode?: components["schemas"]["OpencodeAgentOptions"] | null;
+        };
+        /**
+         * ProviderAuth
+         * @description Блок `auth` провайдера (5.2.3).
+         */
+        ProviderAuth: {
+            secret?: components["schemas"]["AuthSecret"] | null;
+            /** Header */
+            header?: string | null;
+        };
+        /**
+         * ProviderModel
+         * @description Модель провайдера (5.2.3).
+         */
+        ProviderModel: {
+            /** Id */
+            id: string;
+            /** Title */
+            title?: string | null;
+            /** Context */
+            context?: number | null;
+            /** Output */
+            output?: number | null;
+        };
+        /**
          * ProviderModelView
          * @description Модель провайдера в списке: идентификатор, название и лимиты.
          */
@@ -5752,6 +6085,16 @@ export interface components {
             format: "openai" | "ollama" | "list";
             /** Endpoint */
             endpoint: string;
+        };
+        /**
+         * ProviderNetwork
+         * @description Сеть, нужная провайдеру: группы и службы на хосте (5.2.3).
+         */
+        ProviderNetwork: {
+            /** Groups */
+            groups?: string[];
+            /** Hostservices */
+            hostServices?: string[];
         };
         /**
          * ProviderPutRequest
@@ -5968,6 +6311,11 @@ export interface components {
             size?: number | null;
             /** Sha256 */
             sha256?: string | null;
+            /** Providers */
+            providers?: components["schemas"]["PassportProvider"][];
+            /** Certificatepems */
+            certificatePems?: components["schemas"]["PassportCertificate"][];
+            resources?: components["schemas"]["ImageResources"] | null;
         };
         /**
          * ReleaseStatus
@@ -6538,6 +6886,8 @@ export interface components {
             /** Limitations */
             limitations?: components["schemas"]["Localized"][];
         };
+        /** @constant */
+        SchemaVersion: 1;
         /**
          * SecretImportBody
          * @description Тело POST /secrets/import: файл и номера записей, которые пользователь подтвердил.
@@ -6817,6 +7167,10 @@ export interface components {
             approvalSystemNotifications: boolean;
             /** Hiddenhosts */
             hiddenHosts?: string[];
+            /** Proxybypass */
+            proxyBypass?: string[];
+            defaultResources?: components["schemas"]["DefaultResources"] | null;
+            companyProfile?: components["schemas"]["CompanyApplied"] | null;
             /**
              * Advancedmode
              * @default false
@@ -6870,6 +7224,8 @@ export interface components {
             approvalSystemNotifications?: boolean | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
+            /** Proxybypass */
+            proxyBypass?: string[] | null;
             /** Advancedmode */
             advancedMode?: boolean | null;
             /** Simpleinterface */
@@ -12552,6 +12908,39 @@ export interface operations {
             };
         };
     };
+    launch_catalog_api_v1_catalog_launch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogLaunchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_providers_api_v1_providers_get: {
         parameters: {
             query?: never;
@@ -13634,6 +14023,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PtySessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_profile_summary_api_v1_stores__store_id__company_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyProfileSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_profile_preview_api_v1_stores__store_id__company_profile_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyApplyPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    company_profile_apply_api_v1_stores__store_id__company_profile_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Validation Error */

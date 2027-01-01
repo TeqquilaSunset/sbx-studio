@@ -127,6 +127,9 @@ def default_registry() -> OperationTypeRegistry:
     add("policy.refresh", queue_class="policy", implemented=True)
     add("settings.apply", queue_class="settings", implemented=True)
     add("settings.unset", queue_class="settings", implemented=True)
+    # Профиль компании (T-3.14.16): настройки sbx, приложения, сертификаты и
+    # провайдеры — одним слотом с настройками и управлением демоном.
+    add("company.apply", queue_class="settings", implemented=True)
     # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
     # одному — в одном слоте `settings` с настройками и управлением демоном.
     # Место и очистка, уровень журнала демона, диагностический архив (T-3.6.2…4, T-3.6.7).

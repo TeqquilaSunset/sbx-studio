@@ -1,0 +1,617 @@
+{
+  "$defs": {
+    "AuthSecret": {
+      "additionalProperties": false,
+      "description": "Ссылка на ключ провайдера: домен и имя переменной; значение не хранится (5.2.3).",
+      "properties": {
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Env"
+        }
+      },
+      "title": "AuthSecret",
+      "type": "object"
+    },
+    "CompanyApp": {
+      "additionalProperties": false,
+      "description": "Настройки самого приложения из профиля: обход прокси и ресурсы по умолчанию.",
+      "properties": {
+        "proxyBypass": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Proxybypass",
+          "type": "array"
+        },
+        "defaultResources": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageResources"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "CompanyApp",
+      "type": "object"
+    },
+    "CompanyCertificate": {
+      "additionalProperties": false,
+      "description": "Открытый сертификат удостоверяющего центра: имя и PEM (5.12).",
+      "properties": {
+        "name": {
+          "pattern": "^[a-zA-Z0-9-]{2,41}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "pem": {
+          "minLength": 1,
+          "title": "Pem",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "pem"
+      ],
+      "title": "CompanyCertificate",
+      "type": "object"
+    },
+    "CompanySbx": {
+      "additionalProperties": false,
+      "description": "Настройки `sbx` из профиля: прокси, исключения, телеметрия, политика.",
+      "properties": {
+        "proxy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proxy"
+        },
+        "noProxy": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Noproxy",
+          "type": "array"
+        },
+        "telemetry": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Telemetry"
+        },
+        "policyMode": {
+          "anyOf": [
+            {
+              "enum": [
+                "deny-all",
+                "allow-all",
+                "balanced"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policymode"
+        }
+      },
+      "title": "CompanySbx",
+      "type": "object"
+    },
+    "CompanyStore": {
+      "additionalProperties": false,
+      "description": "Описание хранилища в профиле компании (5.12); пароля в нём нет.\n\nПоля те же, что у документа `stores/<id>.yaml` (5.9), кроме `schema`:\n`auth` — способ входа и имя пользователя, `file` — для `kind=file`.\nВ этой задаче блок информативный: автоматическое подключение хранилищ из\nпрофиля не делается (T-3.14.16).",
+      "properties": {
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "oci",
+            "file"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "endpoint": {
+          "minLength": 1,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "namespace": {
+          "minLength": 1,
+          "title": "Namespace",
+          "type": "string"
+        },
+        "pathPrefix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pathprefix"
+        },
+        "ca": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9-]{2,41}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ca"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoreFile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "auth": {
+          "$ref": "#/$defs/StoreAuth"
+        }
+      },
+      "required": [
+        "title",
+        "kind",
+        "endpoint",
+        "namespace",
+        "auth"
+      ],
+      "title": "CompanyStore",
+      "type": "object"
+    },
+    "ImageResources": {
+      "additionalProperties": false,
+      "description": "Рекомендуемые автором ресурсы песочницы (5.2.5).\n\nПоля и ограничения те же, что у `sandbox.resources` профиля (5.3):\n`cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы\nничего, поэтому оба пустых поля — ошибка проверки.",
+      "properties": {
+        "cpus": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpus"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory"
+        }
+      },
+      "title": "ImageResources",
+      "type": "object"
+    },
+    "OpencodeAgentOptions": {
+      "additionalProperties": false,
+      "description": "Параметры провайдера для агента OpenCode (5.2.3).",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "npm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Npm"
+        }
+      },
+      "title": "OpencodeAgentOptions",
+      "type": "object"
+    },
+    "PassportProvider": {
+      "additionalProperties": false,
+      "description": "Описание провайдера в паспорте схемы 2: документ 5.2.3 и имя файла `id`.",
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/SchemaVersion",
+          "default": 1
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "endpoint": {
+          "minLength": 1,
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "local": {
+          "default": false,
+          "title": "Local",
+          "type": "boolean"
+        },
+        "auth": {
+          "$ref": "#/$defs/ProviderAuth"
+        },
+        "network": {
+          "$ref": "#/$defs/ProviderNetwork"
+        },
+        "certificates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Certificates",
+          "type": "array"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ProviderModel"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "defaultModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Defaultmodel"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderAgent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "endpoint",
+        "id"
+      ],
+      "title": "PassportProvider",
+      "type": "object"
+    },
+    "ProviderAgent": {
+      "additionalProperties": false,
+      "description": "Блок `agent` провайдера; пока известен только OpenCode (5.2.3).",
+      "properties": {
+        "opencode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpencodeAgentOptions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ProviderAgent",
+      "type": "object"
+    },
+    "ProviderAuth": {
+      "additionalProperties": false,
+      "description": "Блок `auth` провайдера (5.2.3).",
+      "properties": {
+        "secret": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthSecret"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "header": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Header"
+        }
+      },
+      "title": "ProviderAuth",
+      "type": "object"
+    },
+    "ProviderModel": {
+      "additionalProperties": false,
+      "description": "Модель провайдера (5.2.3).",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ProviderModel",
+      "type": "object"
+    },
+    "ProviderNetwork": {
+      "additionalProperties": false,
+      "description": "Сеть, нужная провайдеру: группы и службы на хосте (5.2.3).",
+      "properties": {
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "hostServices": {
+          "items": {
+            "pattern": "^localhost:([1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])$",
+            "type": "string"
+          },
+          "title": "Hostservices",
+          "type": "array"
+        }
+      },
+      "title": "ProviderNetwork",
+      "type": "object"
+    },
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    },
+    "StoreAuth": {
+      "additionalProperties": false,
+      "description": "Способ входа в хранилище; значение ключа не хранится (5.9).",
+      "properties": {
+        "method": {
+          "enum": [
+            "credentials",
+            "anonymous"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "StoreAuth",
+      "type": "object"
+    },
+    "StoreFile": {
+      "additionalProperties": false,
+      "description": "Файловое хранилище (5.9).",
+      "properties": {
+        "type": {
+          "enum": [
+            "nexus-raw",
+            "s3",
+            "webdav",
+            "http",
+            "github-release"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "repository": {
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "repository"
+      ],
+      "title": "StoreFile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Профиль компании (5.12): YAML в хранилище, без паролей и значений ключей.",
+  "properties": {
+    "schema": {
+      "default": 1,
+      "title": "Schema",
+      "type": "integer"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "updatedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updatedat"
+    },
+    "sbx": {
+      "$ref": "#/$defs/CompanySbx"
+    },
+    "app": {
+      "$ref": "#/$defs/CompanyApp"
+    },
+    "stores": {
+      "items": {
+        "$ref": "#/$defs/CompanyStore"
+      },
+      "title": "Stores",
+      "type": "array"
+    },
+    "certificates": {
+      "items": {
+        "$ref": "#/$defs/CompanyCertificate"
+      },
+      "title": "Certificates",
+      "type": "array"
+    },
+    "providers": {
+      "items": {
+        "$ref": "#/$defs/PassportProvider"
+      },
+      "title": "Providers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "version"
+  ],
+  "title": "CompanyProfile",
+  "type": "object"
+}

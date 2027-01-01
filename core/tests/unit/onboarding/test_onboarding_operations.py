@@ -119,6 +119,8 @@ class _SetupStub:
 
 def _service(tmp_path: Path, client: _SetupStub) -> tuple[OnboardingService, OperationEngine]:
     settings = SettingsStore(tmp_path / "settings.json")
+    # Чистая установка включает режим сотрудника; проверки операций — про полный.
+    settings.update(lambda data: setattr(data, "simple_interface", False))
     library = LibraryService(settings)
     health = HealthService(
         HealthDeps(

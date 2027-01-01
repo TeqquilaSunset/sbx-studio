@@ -17,7 +17,9 @@ from sbx_studio.diagnostics.health import (
     CheckProvider,
     HealthCheck,
     HealthDeps,
+    ProfilePorts,
     RegistryOutcome,
+    SandboxCertificatesState,
     StoreHealth,
     _Compute,
     build_providers,
@@ -43,7 +45,11 @@ from sbx_studio.diagnostics.health import (
     check_telemetry,
     check_virtualization,
 )
-from sbx_studio.diagnostics.ports import BuilderStatus, BuilderStatusProvider
+from sbx_studio.diagnostics.ports import (
+    BuilderStatus,
+    BuilderStatusProvider,
+    ServerPasswordProvider,
+)
 from sbx_studio.library.service import LibraryService
 from sbx_studio.sbx.capabilities import Capabilities
 from sbx_studio.sbx.client import SbxApi
@@ -94,6 +100,11 @@ def _box(
     with_library: bool = True,
     sandboxes_busy: Callable[[], bool] | None = None,
     stores: Callable[[], list[StoreHealth]] | None = None,
+    profile_ports: Callable[[], list[ProfilePorts]] | None = None,
+    server_passwords: ServerPasswordProvider | None = None,
+    sandbox_certificates: Callable[[], list[SandboxCertificatesState]] | None = None,
+    port_checker: Callable[[int], bool] | None = None,
+    demo: bool = False,
 ) -> _Box:
     settings = SettingsStore(tmp_path / "settings.json")
     library = LibraryService(settings)
@@ -112,8 +123,13 @@ def _box(
         disk_usage=disk_usage or (lambda _path: (10, 1, 8)),
         which=which or (lambda _name: None),
         clock=clock,
+        demo=demo,
         sandboxes_busy=sandboxes_busy,
         stores=stores,
+        profile_ports=profile_ports,
+        server_passwords=server_passwords,
+        sandbox_certificates=sandbox_certificates,
+        port_checker=port_checker,
     )
     return _Box(deps=deps, library=library)
 
@@ -193,6 +209,32 @@ class _SandboxesStub:
 
     def list_sandboxes(self, *, on_output: object = None) -> list[SandboxSummary]:
         return self._sandboxes
+
+
+class _FailingSandboxes:
+    """Клиент, у которого список песочниц падает (демон недоступен)."""
+
+    def list_sandboxes(self, *, on_output: object = None) -> list[SandboxSummary]:
+        del on_output
+        raise OSError("daemon is down")
+
+
+class _PasswordStub:
+    """Подмена источника пароля сервера: по песочнице — есть ли значение."""
+
+    def __init__(
+        self,
+        stored: dict[str, bool | None] | None = None,
+        profiles: dict[str, str] | None = None,
+    ) -> None:
+        self._stored = stored or {}
+        self._profiles = profiles or {}
+
+    def stored(self, sandbox: str) -> bool | None:
+        return self._stored.get(sandbox, False)
+
+    def profile_for(self, sandbox: str) -> str | None:
+        return self._profiles.get(sandbox)
 
 
 class _Done:
@@ -664,6 +706,305 @@ def test_certificates_variants(tmp_path: Path) -> None:
     assert _status(result) == "unknown"
 
 
+def test_profile_ports_variants(tmp_path: Path) -> None:
+    """Порты профилей (T-3.14.19): свободны, заняты, своя песочница, нет sbx."""
+    skipped = _run(check_profile_ports, _box(tmp_path, client=None))
+    assert _status(skipped) == "skipped"
+    none = _run(check_profile_ports, _box(tmp_path, client=_fake(), profile_ports=lambda: []))
+    assert _status(none) == "ok"
+    assert _code(none.detail) == "health.detail.profile_ports_none"
+
+    def plans() -> list[ProfilePorts]:
+        return [ProfilePorts(profile="opencode", sandbox="oc", ports=(4096, 18080))]
+
+    no_sbx = _run(check_profile_ports, _box(tmp_path, client=None, profile_ports=plans))
+    assert _status(no_sbx) == "unknown"
+    assert _code(no_sbx.detail) == "health.check.no_sbx"
+
+    # Список песочниц не прочитан — состояние неизвестно, не «свободно».
+    failed = _run(
+        check_profile_ports,
+        _box(
+            tmp_path,
+            client=cast(SbxApi, _FailingSandboxes()),
+            profile_ports=plans,
+        ),
+    )
+    assert _status(failed) == "unknown"
+    assert _code(failed.detail) == "health.check.failed"
+
+    stopped = _box(
+        tmp_path,
+        client=cast(SbxApi, _SandboxesStub([SandboxSummary(name="dotnet10", status="stopped")])),
+        profile_ports=plans,
+        port_checker=lambda _port: False,
+    )
+    free = _run(check_profile_ports, stopped)
+    assert _status(free) == "ok"
+    assert free.detail.params == {"count": 1}
+    assert free.action is None
+
+    busy = _run(
+        check_profile_ports,
+        _box(
+            tmp_path,
+            client=cast(
+                SbxApi, _SandboxesStub([SandboxSummary(name="dotnet10", status="stopped")])
+            ),
+            profile_ports=plans,
+            port_checker=lambda port: port == 18080,
+        ),
+    )
+    assert _status(busy) == "warn"
+    assert _code(busy.problem) == "health.problem.profile_ports"
+    assert busy.problem is not None
+    assert busy.problem.params == {
+        "profile": "opencode",
+        "port": 18080,
+        "profiles": "opencode (18080)",
+        "count": 1,
+    }
+    assert busy.action is None
+
+    # Своя работающая песочница уже держит свои порты — не проблема.
+    running = _box(
+        tmp_path,
+        client=cast(
+            SbxApi, _SandboxesStub([SandboxSummary(name="oc", status="running", agent="opencode")])
+        ),
+        profile_ports=plans,
+        port_checker=lambda _port: True,
+    )
+    result = _run(check_profile_ports, running)
+    assert _status(result) == "ok"
+    assert _code(result.detail) == "health.detail.profile_ports_running"
+    assert result.detail.params == {"count": 1}
+
+    demo = _run(
+        check_profile_ports,
+        _box(tmp_path, client=_fake(), demo=True, profile_ports=lambda: []),
+    )
+    assert _status(demo) == "ok"
+    assert _code(demo.detail) == "health.detail.profile_ports_none"
+
+
+def test_server_password_variants(tmp_path: Path) -> None:
+    """Пароль сервера агента (T-3.14.19): есть, нет (внешний), неизвестно."""
+    skipped = _run(check_server_password, _box(tmp_path, client=None))
+    assert _status(skipped) == "skipped"
+    none = _run(
+        check_server_password,
+        _box(tmp_path, client=_fake(), server_passwords=_PasswordStub()),
+    )
+    assert _status(none) == "ok"
+    assert _code(none.detail) == "health.detail.server_password_none"
+
+    stub = _SandboxesStub([SandboxSummary(name="oc", status="running", agent="opencode")])
+    ok = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(SbxApi, stub),
+            server_passwords=_PasswordStub({"oc": True}, {"oc": "p1"}),
+        ),
+    )
+    assert _status(ok) == "ok"
+    assert ok.detail.params == {"count": 1}
+
+    # Внешний пароль приложением не сохранён — тот же случай stored=False.
+    missing = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(SbxApi, stub),
+            server_passwords=_PasswordStub({"oc": False}, {"oc": "p1"}),
+        ),
+    )
+    assert _status(missing) == "warn"
+    assert _code(missing.problem) == "health.problem.server_password"
+    assert missing.problem is not None
+    assert missing.problem.params == {"sandboxes": "oc", "count": 1}
+    assert _action_code(missing) == "health.action.set_server_password"
+    assert missing.action is not None and missing.action.params == {"profile": "p1"}
+
+    # Песочница без профиля: действие остаётся переходом к списку профилей.
+    no_profile = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(SbxApi, stub),
+            server_passwords=_PasswordStub({"oc": False}),
+        ),
+    )
+    assert _status(no_profile) == "warn"
+    assert no_profile.action is not None and no_profile.action.params == {}
+
+    stopped = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(
+                SbxApi,
+                _SandboxesStub([SandboxSummary(name="oc", status="stopped", agent="opencode")]),
+            ),
+            server_passwords=_PasswordStub({"oc": False}),
+        ),
+    )
+    assert _status(stopped) == "ok"
+    assert _code(stopped.detail) == "health.detail.server_password_none"
+
+    shell = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(
+                SbxApi,
+                _SandboxesStub([SandboxSummary(name="oc", status="running", agent="shell")]),
+            ),
+            server_passwords=_PasswordStub({"oc": False}),
+        ),
+    )
+    assert _status(shell) == "ok"
+    assert _code(shell.detail) == "health.detail.server_password_none"
+
+    unknown = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(SbxApi, stub),
+            server_passwords=_PasswordStub({"oc": None}),
+        ),
+    )
+    assert _status(unknown) == "unknown"
+    assert _code(unknown.detail) == "health.detail.server_password_unknown"
+    assert unknown.detail.params == {"sandboxes": "oc", "count": 1}
+
+    no_sbx = _run(
+        check_server_password,
+        _box(tmp_path, client=None, server_passwords=_PasswordStub({"oc": True})),
+    )
+    assert _status(no_sbx) == "unknown"
+    assert _code(no_sbx.detail) == "health.check.no_sbx"
+
+    multi = _run(
+        check_server_password,
+        _box(
+            tmp_path,
+            client=cast(
+                SbxApi,
+                _SandboxesStub(
+                    [
+                        SandboxSummary(name="oc", status="running", agent="opencode"),
+                        SandboxSummary(name="oc2", status="running", agent="opencode"),
+                    ]
+                ),
+            ),
+            server_passwords=_PasswordStub({"oc": False, "oc2": False}, {"oc": "p1"}),
+        ),
+    )
+    assert _status(multi) == "warn"
+    assert multi.problem is not None and multi.problem.params == {
+        "sandboxes": "oc, oc2",
+        "count": 2,
+    }
+    assert multi.action is not None and multi.action.params == {}
+
+    demo = _run(
+        check_server_password,
+        _box(tmp_path, client=_fake(), demo=True, server_passwords=_PasswordStub()),
+    )
+    assert _status(demo) == "ok"
+    assert _code(demo.detail) == "health.detail.server_password_none"
+
+
+def test_sandbox_certificates_variants(tmp_path: Path) -> None:
+    """Сертификаты в песочницах (T-3.14.19): установлены, не хватает, нет данных."""
+
+    def states(
+        *,
+        sandbox: str = "demo",
+        required: tuple[str, ...] = ("corp-ca",),
+        installed: tuple[str, ...] = ("corp-ca",),
+    ) -> list[SandboxCertificatesState]:
+        return [SandboxCertificatesState(sandbox=sandbox, required=required, installed=installed)]
+
+    no_library = _run(
+        check_sandbox_certificates,
+        _box(tmp_path, client=_fake(), with_library=False, sandbox_certificates=states),
+    )
+    assert _status(no_library) == "unknown"
+    assert _code(no_library.detail) == "health.detail.no_library"
+
+    skipped = _run(check_sandbox_certificates, _box(tmp_path, client=_fake()))
+    assert _status(skipped) == "skipped"
+
+    none = _run(
+        check_sandbox_certificates,
+        _box(tmp_path, client=_fake(), sandbox_certificates=lambda: []),
+    )
+    assert _status(none) == "ok"
+    assert _code(none.detail) == "health.detail.sandbox_certificates_none"
+
+    ok = _run(
+        check_sandbox_certificates,
+        _box(
+            tmp_path,
+            client=_fake(),
+            sandbox_certificates=lambda: states(
+                required=("a", "b"), installed=("a", "b", "manual")
+            ),
+        ),
+    )
+    assert _status(ok) == "ok"
+    assert ok.detail.params == {"count": 1}
+
+    missing = _run(
+        check_sandbox_certificates,
+        _box(
+            tmp_path,
+            client=_fake(),
+            sandbox_certificates=lambda: states(
+                sandbox="demo", required=("a", "b"), installed=("a",)
+            ),
+        ),
+    )
+    assert _status(missing) == "warn"
+    assert _code(missing.problem) == "health.problem.sandbox_certificates"
+    assert missing.problem is not None
+    assert missing.problem.params == {"sandboxes": "demo: b", "count": 1}
+    assert _action_code(missing) == "health.action.open_certificates"
+    assert missing.action is not None and missing.action.params == {"sandbox": "demo"}
+
+    two = _run(
+        check_sandbox_certificates,
+        _box(
+            tmp_path,
+            client=_fake(),
+            sandbox_certificates=lambda: (
+                states(sandbox="one", installed=()) + states(sandbox="two", installed=())
+            ),
+        ),
+    )
+    assert _status(two) == "warn"
+    assert two.problem is not None
+    assert two.problem.params == {"sandboxes": "one: corp-ca; two: corp-ca", "count": 2}
+    assert two.action is not None and two.action.params == {}
+
+    no_sbx = _run(
+        check_sandbox_certificates,
+        _box(tmp_path, client=None, sandbox_certificates=states),
+    )
+    assert _status(no_sbx) == "unknown"
+    assert _code(no_sbx.detail) == "health.check.no_sbx"
+
+    demo = _run(
+        check_sandbox_certificates,
+        _box(tmp_path, client=_fake(), demo=True, sandbox_certificates=lambda: []),
+    )
+    assert _status(demo) == "ok"
+    assert _code(demo.detail) == "health.detail.sandbox_certificates_none"
+
+
 def test_skipped_rows_reported(tmp_path: Path) -> None:
     box = _box(tmp_path, client=None)
     for provider in (
@@ -733,4 +1074,6 @@ def test_provider_list_matches_table_6_6() -> None:
         "stores",
         # Уровень журнала демона (T-3.6.4) добавлен в конец перечня.
         "log_level",
+        # Сверка с профилем компании (T-3.14.18) — в конец перечня.
+        "company-profile",
     ]

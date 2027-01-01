@@ -33,4 +33,18 @@ class BuilderStatusProvider(Protocol):
     def builder_status(self) -> BuilderStatus | None: ...
 
 
-__all__ = ["BuilderStatus", "BuilderStatusProvider"]
+class ServerPasswordProvider(Protocol):
+    """Источник проверки ``server-password`` «Доктора» (T-3.14.19).
+
+    ``stored`` — есть ли сохранённый приложением пароль сервера для песочницы;
+    ``None`` — хранилище учётных данных не ответило. ``profile_for`` —
+    идентификатор профиля запуска этой песочницы для перехода к форме пароля
+    (``None`` — профиля нет).
+    """
+
+    def stored(self, sandbox: str) -> bool | None: ...
+
+    def profile_for(self, sandbox: str) -> str | None: ...
+
+
+__all__ = ["BuilderStatus", "BuilderStatusProvider", "ServerPasswordProvider"]
