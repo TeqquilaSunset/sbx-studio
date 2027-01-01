@@ -25,6 +25,26 @@ export interface ProviderCard extends ProviderView {
   secretHost: string
 }
 
+/** Хост адреса API провайдера: запасной домен ключа, если привязка не задана. */
+export function hostFromEndpoint(endpoint: string): string {
+  try {
+    return new URL(endpoint).hostname
+  } catch {
+    return ''
+  }
+}
+
+/** Домен ключа провайдера: `auth.secret.host` из документа или хост адреса API. */
+export function providerSecretHost(card: {
+  secretHost?: string
+  endpoint: string
+}): string {
+  if (card.secretHost !== undefined && card.secretHost !== '') {
+    return card.secretHost
+  }
+  return hostFromEndpoint(card.endpoint)
+}
+
 function secretHostOf(document: Record<string, unknown>): string {
   const auth = document.auth
   if (auth === null || typeof auth !== 'object') return ''

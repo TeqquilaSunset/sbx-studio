@@ -20,6 +20,7 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.platform.opener import open_url
 from sbx_studio.profiles.service import ProfileService
+from sbx_studio.registry.passport import StorePassportService
 from sbx_studio.registry.resolution import RegistryReleaseResolver
 from sbx_studio.sbx.client import SbxApi
 
@@ -42,6 +43,7 @@ def build_launch_part(
     opener: Callable[[str], object] = open_url,
     transport: httpx.AsyncBaseTransport | None = None,
     registry_releases: RegistryReleaseResolver | None = None,
+    passports: StorePassportService | None = None,
 ) -> LaunchPart:
     """Собирает службу запуска и роутер; зависимости пришли из композиции."""
     del state  # состояние нужно корню композиции; службе запуска оно не требуется
@@ -53,6 +55,7 @@ def build_launch_part(
         opener=opener,
         transport=transport,
         registry_releases=registry_releases,
+        passports=passports,
     )
     return LaunchPart(service=service, router=build_launch_router(service))
 

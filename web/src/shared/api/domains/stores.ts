@@ -1036,6 +1036,15 @@ export interface MockStoresOptions {
   runOperation?: MockOperationRunner
   /** Свой набор хранилищ для тестов и сценариев */
   stores?: readonly StoreSummary[]
+  /**
+   * Сценарий «нужен ключ» (T-3.14.8, FR-PRF-16): выпуск требует ключ
+   * провайдера — вернуть провайдера и переменную из паспорта, пока ключа нет;
+   * null — ключ не нужен. Операция запуска падает provider.key_missing с
+   * подсказкой add_key до создания песочницы.
+   */
+  launchKeyMissing?: (
+    body: CatalogLaunchBody,
+  ) => { provider: string; env: string } | null
 }
 
 /** Домен хранилищ без ядра: демо-хранилища, изменения в демо недоступны */
@@ -1324,6 +1333,23 @@ export function createMockStoresApi(
         (entry) => entry.image === body.image && entry.version === body.version,
       )
       if (!item) throw storeReleaseNotFoundError(body.image, body.version)
+      const missingKey = options.launchKeyMissing?.(body) ?? null
+      if (missingKey !== null) {
+        return runOperation({
+          ...catalogLaunchSpec(record.summary, body.image, body.version),
+          failure: {
+            stepId: 'key',
+            error: {
+              code: 'provider.key_missing',
+              params: { provider: missingKey.provider, env: missingKey.env },
+              technical: `mock: provider ${missingKey.provider} requires key ${missingKey.env}`,
+              details: [],
+              hints: ['provider.hint.add_key'],
+              output: '',
+            },
+          },
+        })
+      }
       return runOperation(
         catalogLaunchSpec(record.summary, body.image, body.version),
       )

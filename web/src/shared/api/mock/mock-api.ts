@@ -956,10 +956,19 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
+  // Переменные ключей, записанные в редактируемой заглушке: сценарий «нужен
+  // ключ» (T-3.14.8) снимается после записи ключа провайдера demo-cloud
+  const storedSecretEnvs = new Set<string>()
   // Заглушка хранилищ создаётся до мастера: шаг «Хранилище» считает подключённые
   const storesMock = createMockStoresApi({
     interactive: editable,
     runOperation: runMockOperation,
+    launchKeyMissing: (body) =>
+      editable &&
+      body.image === 'corp-oc' &&
+      !storedSecretEnvs.has('DEMO_CLOUD_API_KEY')
+        ? { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' }
+        : null,
   })
 
   let mockProfileCount = editable ? 0 : 1
@@ -1394,6 +1403,24 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return all.slice(0, limit)
   }
 
+  const secretsMock = createMockSecretsApi({
+    noSbx,
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
+  // Запись ключа снимает сценарий «нужен ключ» у запуска из каталога
+  const secretsApi = {
+    ...secretsMock,
+    async setSecret(
+      request: Parameters<typeof secretsMock.setSecret>[0],
+      value?: string,
+    ) {
+      const operation = await secretsMock.setSecret(request, value)
+      if (operation.error === null) storedSecretEnvs.add(request.env)
+      return operation
+    },
+  }
+
   return {
     ...login,
     mode: 'mock',
@@ -1427,11 +1454,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     // Домен переменных окружения: демо-переменные образов и песочницы
     ...createMockEnvironmentApi({ noSbx }),
     // Домен ключей: запись secret-ls.json, действия в демо недоступны
-    ...createMockSecretsApi({
-      noSbx,
-      interactive: editable,
-      runOperation: runMockOperation,
-    }),
+    ...secretsApi,
     // Домен навыков агентов: запись skills-ls.json, действия меняют список в памяти
     ...createMockSkillsApi({
       noSbx,

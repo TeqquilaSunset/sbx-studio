@@ -8,18 +8,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import cast
 
 import httpx
 
 from sbx_studio.launch.operations import run_launch
+from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.platform.opener import open_url
 from sbx_studio.platform.terminal import TerminalWindow
+from sbx_studio.profiles.models import Profile, ProfileRequest
 from sbx_studio.profiles.service import ProfileService
+from sbx_studio.registry.passport import PreparedRelease, StorePassportService
 from sbx_studio.registry.resolution import RegistryReleaseResolver
 from sbx_studio.sandboxes.terminal import TerminalSession, client_prefix, open_sandbox_terminal
 from sbx_studio.sbx.client import SbxApi
@@ -41,6 +47,7 @@ class LaunchService:
         transport: httpx.AsyncBaseTransport | None = None,
         terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
         registry_releases: RegistryReleaseResolver | None = None,
+        passports: StorePassportService | None = None,
     ) -> None:
         self._profiles = profiles
         self._client = client
@@ -50,6 +57,7 @@ class LaunchService:
         self._transport = transport
         self._terminal_opener = terminal_opener
         self._registry_releases = registry_releases
+        self._passports = passports
 
     @property
     def profiles(self) -> ProfileService:
@@ -101,6 +109,101 @@ class LaunchService:
             return None
         return open_sandbox_terminal(prefix, name, session, cwd=cwd)
 
+    async def launch_catalog(self, store_id: str, image: str, version: str) -> Operation:
+        """Запуск выпуска из каталога одной операцией (T-3.14.6, FR-REG-15).
+
+        Демо-режим — ``system.demo``; без клиента ``sbx`` — ``system.no_sbx``,
+        причём обе проверки идут до любых записей в библиотеку и профили.
+        Выпуск читается по паспорту без скачивания тара (``prepare_release``):
+        недостающая запись образа создаётся по паспорту, существующая не
+        перезаписывается, запись о запуске в реестре пишется всегда. Профиль
+        ищется по образу и закреплённой версии, затем по образу без версии;
+        иначе создаётся профиль с настройками по умолчанию (без папок, клиент
+        — как у нового профиля, провайдер — из образа). Операция остаётся
+        ``profile.launch``: шаги, отмена и тексты — прежние.
+        """
+        passports = self._require_passports()
+        if passports.demo:
+            raise CodeError(
+                ErrorBody(
+                    code="system.demo",
+                    params={"action": "catalog.launch"},
+                    technical="catalog launch is unavailable in demo mode",
+                )
+            )
+        self.require_client()
+        prepared = await passports.prepare_release(store_id, image, version)
+        profile_id = await asyncio.to_thread(self._ensure_catalog_profile, prepared)
+        return self.submit(profile_id)
+
+    def _require_passports(self) -> StorePassportService:
+        if self._passports is None:
+            raise RuntimeError("catalog launch is not configured: passport service is missing")
+        return self._passports
+
+    def _ensure_catalog_profile(self, prepared: PreparedRelease) -> str:
+        """Профиль для выпуска: тот же образ и версия, иначе образ без версии, иначе новый."""
+        profiles = [view.profile for view in self._profiles.views().profiles]
+        same_library = [
+            profile
+            for profile in profiles
+            if not profile.library or profile.library == prepared.library
+        ]
+        for profile in same_library:
+            if profile.image == prepared.image and _profile_version(profile) == prepared.version:
+                return profile.id
+        for profile in same_library:
+            if profile.image == prepared.image and _profile_version(profile) == "":
+                return profile.id
+        provider = self._image_provider(prepared.image)
+        title = prepared.passport.title or prepared.image
+        return self._create_catalog_profile(profiles, prepared, provider, title)
+
+    def _image_provider(self, name: str) -> str | None:
+        """Провайдер образа библиотеки для нового профиля; нечитаемый образ — без провайдера."""
+        try:
+            document = self._library.current().read_document("image", name, check_changes=False)
+        except (CodeError, OSError):
+            return None
+        return cast(Image, document.model).provider
+
+    def _create_catalog_profile(
+        self,
+        profiles: Sequence[Profile],
+        prepared: PreparedRelease,
+        provider: str | None,
+        title: str,
+    ) -> str:
+        """Новый профиль запуска выпуска; id — из имени образа, при занятом — с суффиксом."""
+        taken = {profile.id for profile in profiles}
+        base = _profile_id_base(prepared.image)
+        for index in range(1, 1000):
+            candidate = _profile_id_with_suffix(base, index)
+            if candidate in taken:
+                continue
+            request = ProfileRequest(
+                id=candidate,
+                title=title,
+                image=prepared.image,
+                image_version=prepared.version,
+                provider=provider,
+            )
+            try:
+                self._profiles.create(request)
+            except CodeError as error:
+                if error.body.code == "profile.already_exists":
+                    taken.add(candidate)
+                    continue
+                raise
+            return candidate
+        raise CodeError(
+            ErrorBody(
+                code="profile.already_exists",
+                params={"id": base},
+                technical=f"cannot pick a free profile id for image {prepared.image}",
+            )
+        )
+
     def submit(self, profile_id: str) -> Operation:
         """Подать операцию ``profile.launch`` для профиля."""
         profile = self._profiles.require_profile(profile_id)
@@ -116,6 +219,32 @@ class LaunchService:
             object=name,
             params={"profile_id": profile.id},
         )
+
+
+def _profile_version(profile: Profile) -> str:
+    """Закреплённая версия образа профиля; пустая строка — версия не закреплена."""
+    return (profile.image_version or "").strip()
+
+
+def _profile_id_base(image: str) -> str:
+    """Идентификатор профиля из имени образа: нижний регистр, латиница, цифры, дефис."""
+    cleaned = re.sub(r"[^a-z0-9-]+", "-", image.lower())
+    cleaned = re.sub(r"-{2,}", "-", cleaned).strip("-")
+    if not cleaned:
+        cleaned = "image"
+    if not cleaned[0].isalnum():
+        cleaned = f"image-{cleaned}"
+    if len(cleaned) < 2:
+        cleaned = f"{cleaned}-image"
+    return cleaned[:63]
+
+
+def _profile_id_with_suffix(base: str, index: int) -> str:
+    """Идентификатор с суффиксом ``-2``, ``-3``… в пределах 63 символов."""
+    if index <= 1:
+        return base
+    suffix = f"-{index}"
+    return f"{base[: 63 - len(suffix)]}{suffix}"
 
 
 __all__ = ["LaunchService"]

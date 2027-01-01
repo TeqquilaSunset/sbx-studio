@@ -756,6 +756,7 @@ def compose(
         client=client,
         library=library,
         registry_releases=registry_releases,
+        passports=stores.passports,
     )
 
     # --- пакет 3.6: настройки sbx ---

@@ -16,6 +16,11 @@ export interface LaunchController {
   busyId: string | null
   /** Подать операцию запуска и открыть панель */
   launch: (profile: Profile) => Promise<void>
+  /**
+   * Подать запуск заново и обновить панель (панель «Нужен ключ» после записи
+   * ключа); отказ подачи — исключением, без общего уведомления.
+   */
+  relaunch: (profile: Profile) => Promise<Operation>
   /** Повторить запуск того же профиля */
   retry: () => Promise<void>
   /** Отменить текущую операцию */

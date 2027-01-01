@@ -276,4 +276,95 @@ describe('LaunchStatusPage (T-3.13.79)', () => {
       await screen.findByText('В адресе нет профиля или операции запуска'),
     ).toBeInTheDocument()
   })
+
+  it('нужен ключ: панель в окне, запись ключа, повторный запуск и проверка', async () => {
+    installBridge()
+    const user = userEvent.setup()
+    const keyError: ErrorBody = {
+      code: 'provider.key_missing',
+      params: { provider: 'corp', env: 'CORP_API_KEY' },
+      technical: 'no secret',
+      details: [],
+      hints: ['provider.hint.add_key'],
+      output: '',
+    }
+    const failed = operation({
+      status: 'failed',
+      cancellable: false,
+      finishedAt: '2026-12-16T10:00:01.000Z',
+      error: keyError,
+      steps: [
+        step('check', 'failed', { provider: 'corp', env: 'CORP_API_KEY' }),
+      ],
+    })
+    const relaunched = operation({
+      id: 'op-launch-2',
+      status: 'succeeded',
+      cancellable: false,
+      finishedAt: '2026-12-16T10:00:04.000Z',
+      steps: [
+        step('check', 'succeeded'),
+        step('sandbox', 'succeeded'),
+        step('done', 'succeeded', { sandbox: 'demo-opencode' }),
+      ],
+    })
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === 'op-launch-2' ? relaunched : failed,
+    )
+    vi.spyOn(api, 'readProfile').mockResolvedValue(VIEW)
+    const launch = vi.spyOn(api, 'launchProfile').mockResolvedValue(relaunched)
+    vi.spyOn(api, 'listProviders').mockResolvedValue([
+      {
+        name: 'corp',
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        local: false,
+        secretEnv: 'CORP_API_KEY',
+        keyPresent: false,
+        defaultModel: null,
+        models: [],
+        images: [],
+        certificates: [],
+      },
+    ])
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'Corp Provider',
+        endpoint: 'https://corp.example.test/v1',
+        auth: { secret: { host: 'corp.example.test', env: 'CORP_API_KEY' } },
+      },
+      hash: 'h-provider',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const setSecret = vi
+      .spyOn(api, 'setSecret')
+      .mockResolvedValue(operation({ id: 'op-secret', status: 'succeeded' }))
+    const checkKey = vi.spyOn(api, 'checkKey').mockResolvedValue(
+      operation({
+        id: 'op-check',
+        status: 'succeeded',
+        steps: [step('verdict', 'succeeded', { verdict: 'ok', httpCode: 200 })],
+      }),
+    )
+
+    renderPage()
+    expect(await screen.findByTestId('key-needed-panel')).toBeInTheDocument()
+    const input = await screen.findByLabelText('Значение ключа')
+    await user.type(input, 'key-marker')
+    await user.click(
+      screen.getByRole('button', { name: 'Записать и запустить' }),
+    )
+
+    await waitFor(() => expect(setSecret).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(launch).toHaveBeenCalledWith('demo'))
+    await waitFor(() =>
+      expect(checkKey).toHaveBeenCalledWith('demo-opencode', {
+        provider: 'corp',
+      }),
+    )
+    expect(await screen.findByTestId('key-needed-verdict')).toHaveTextContent(
+      'Ключ работает',
+    )
+  })
 })

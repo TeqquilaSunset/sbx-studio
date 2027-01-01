@@ -61,7 +61,7 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.operations })
   }, [current, queryClient])
 
-  const launch = useCallback(
+  const submit = useCallback(
     async (target: Profile) => {
       setNotice(null)
       setBusyId(target.id)
@@ -73,6 +73,18 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
           operation: next,
           startedAt: Date.now(),
         })
+        return next
+      } finally {
+        setBusyId(null)
+      }
+    },
+    [queryClient],
+  )
+
+  const launch = useCallback(
+    async (target: Profile) => {
+      try {
+        await submit(target)
       } catch (error) {
         const body = profileErrorBody(error)
         setNotice({
@@ -82,11 +94,9 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
               : t('launch.startFailed'),
           body,
         })
-      } finally {
-        setBusyId(null)
       }
     },
-    [queryClient, t],
+    [submit, t],
   )
 
   const retry = useCallback(async () => {
@@ -117,11 +127,22 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
       active,
       busyId,
       launch,
+      relaunch: submit,
       retry,
       cancel,
       close,
     }),
-    [active, busyId, cancel, close, current, launch, retry, session?.profile],
+    [
+      active,
+      busyId,
+      cancel,
+      close,
+      current,
+      launch,
+      retry,
+      session?.profile,
+      submit,
+    ],
   )
 
   const noticeDescription = notice
