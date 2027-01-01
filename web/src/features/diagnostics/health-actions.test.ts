@@ -47,6 +47,8 @@ const EXPECTED: Record<string, HealthActionTarget> = {
     to: '/environment/certificates',
   },
   'health.action.open_stores': { kind: 'navigate', to: '/distribution/stores' },
+  // «Применить заново» профиля компании (T-3.14.16): хранилище из params
+  'health.action.apply_company_profile': { kind: 'company', storeId: '' },
 }
 
 describe('healthActionTarget (SC-18, таблица 6.6)', () => {
@@ -79,5 +81,21 @@ describe('healthActionTarget (SC-18, таблица 6.6)', () => {
     expect(
       healthActionTarget('health.action.open_sbx_settings', {}, 'proxy'),
     ).toEqual({ kind: 'navigate', to: '/settings/sbx' })
+  })
+
+  it('«Применить заново» берёт хранилище из params.storeId; без него — пусто', () => {
+    expect(
+      healthActionTarget('health.action.apply_company_profile', {
+        storeId: 'corp-nexus',
+      }),
+    ).toEqual({ kind: 'company', storeId: 'corp-nexus' })
+    expect(
+      healthActionTarget('health.action.apply_company_profile', {}),
+    ).toEqual({ kind: 'company', storeId: '' })
+    expect(
+      healthActionTarget('health.action.apply_company_profile', {
+        storeId: 42,
+      }),
+    ).toEqual({ kind: 'company', storeId: '' })
   })
 })

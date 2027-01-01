@@ -83,3 +83,39 @@ test.describe('Хранилища и каталог', () => {
     ).toBeDisabled()
   })
 })
+
+test.describe('Профиль компании — заглушка (T-3.14.16, FR-REG-14)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      ;(
+        window as unknown as { sbxMockEnvironment?: string }
+      ).sbxMockEnvironment = 'editable'
+    })
+  })
+
+  test('предпросмотр изменений из карточки хранилища и применение одной операцией', async ({
+    page,
+  }) => {
+    await page.goto('/distribution/stores')
+    const nexus = page.locator('article[data-store-id="corp-nexus"]')
+    await expect(nexus).toBeVisible()
+    await nexus.getByRole('button', { name: 'Профиль компании…' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Профиль компании' })
+    await expect(dialog).toBeVisible()
+    await expect(
+      dialog.getByText('Профиль компании «Демо» · версия 2027.01'),
+    ).toBeVisible()
+    await expect(dialog.getByText('Что изменится')).toBeVisible()
+    await expect(dialog.locator('[data-change-id="sbx.proxy"]')).toContainText(
+      'http://proxy.corp.example:8080',
+    )
+    await expect(dialog.getByText('Без изменений: 5')).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Применить' }).click()
+    await expect(dialog.getByText('Профиль компании применён')).toBeVisible()
+    await expect(dialog.getByTestId('company-restart-warning')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Готово' }).click()
+    await expect(dialog).toHaveCount(0)
+  })
+})

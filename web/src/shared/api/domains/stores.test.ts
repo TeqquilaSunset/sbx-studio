@@ -600,6 +600,98 @@ describe('createMockStoresApi', () => {
     })
     expect(launched.status).toBe('succeeded')
   })
+
+  it('профиль компании: в обычной заглушке профиля нет, применение недоступно', async () => {
+    const stores = createMockStoresApi()
+
+    const summary = await stores.getCompanyProfile('corp-nexus')
+    expect(summary).toMatchObject({ found: false, title: null, digest: null })
+
+    const preview = await stores.getCompanyProfilePreview('corp-nexus')
+    expect(preview).toMatchObject({
+      found: false,
+      storeId: 'corp-nexus',
+      changes: [],
+      applied: false,
+    })
+
+    await expect(stores.applyCompanyProfile('corp-nexus')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'system.demo',
+    )
+  })
+
+  it('редактируемая заглушка: профиль у корпоративного Nexus, предпросмотр и применение', async () => {
+    const stores = createMockStoresApi({ interactive: true })
+
+    const summary = await stores.getCompanyProfile('corp-nexus')
+    expect(summary).toMatchObject({
+      found: true,
+      title: 'Профиль компании «Демо»',
+      version: '2027.01',
+      updatedAt: '2027-01-01T10:00:00Z',
+    })
+    expect(summary.digest).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect((await stores.getCompanyProfile('backup-tars')).found).toBe(false)
+
+    const preview = await stores.getCompanyProfilePreview('corp-nexus')
+    expect(preview).toMatchObject({
+      found: true,
+      storeId: 'corp-nexus',
+      title: 'Профиль компании «Демо»',
+      version: '2027.01',
+      applied: false,
+    })
+    const changed = (preview.changes ?? []).filter((item) => item.changed)
+    expect(changed.map((item) => item.id)).toEqual([
+      'sbx.proxy',
+      'sbx.noProxy',
+      'app.proxyBypass',
+    ])
+    expect(
+      preview.changes?.find((item) => item.id === 'sbx.telemetry'),
+    ).toMatchObject({ current: false, target: false, changed: false })
+
+    const operation = await stores.applyCompanyProfile('corp-nexus')
+    expect(operation.type).toBe('company.apply')
+    expect(operation.object).toBe('corp-nexus')
+    expect(operation.status).toBe('succeeded')
+    expect(operation.title).toEqual({
+      code: 'op.company.apply',
+      params: { store: 'Корпоративный Nexus' },
+    })
+    expect(operation.steps?.map((step) => step.id)).toEqual([
+      'profile',
+      'sbx',
+      'app',
+      'certificates',
+      'providers',
+      'applied',
+    ])
+    expect(operation.steps?.find((step) => step.id === 'sbx')?.detail).toEqual({
+      requiresRestart: true,
+    })
+    expect(
+      operation.steps?.find((step) => step.id === 'applied')?.detail,
+    ).toMatchObject({ requiresRestart: true, version: '2027.01' })
+    expect(operation.steps?.find((step) => step.id === 'app')?.detail).toEqual({
+      applied: ['app.proxyBypass'],
+      already: ['app.defaultResources'],
+    })
+
+    const applied = await stores.getCompanyProfilePreview('corp-nexus')
+    expect(applied.applied).toBe(true)
+    expect((applied.changes ?? []).every((item) => !item.changed)).toBe(true)
+
+    await expect(stores.applyCompanyProfile('backup-tars')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'company.profile_not_found',
+    )
+  })
 })
 
 interface CallResult {
@@ -667,7 +759,27 @@ describe('createHttpStoresApi', () => {
                   }
                 : path === '/api/v1/publications'
                   ? []
-                  : envelope
+                  : path === '/api/v1/stores/{store_id}/company-profile'
+                    ? {
+                        found: true,
+                        title: 'Профиль компании «Демо»',
+                        version: '2027.01',
+                        updatedAt: '2027-01-01T10:00:00Z',
+                        digest: 'sha256:demo',
+                      }
+                    : path ===
+                        '/api/v1/stores/{store_id}/company-profile/preview'
+                      ? {
+                          found: true,
+                          storeId: 'corp-nexus',
+                          title: 'Профиль компании «Демо»',
+                          version: '2027.01',
+                          updatedAt: '2027-01-01T10:00:00Z',
+                          digest: 'sha256:demo',
+                          changes: [],
+                          applied: false,
+                        }
+                      : envelope
         return { data, response: new Response() }
       },
       PUT: async (path: string, init?: Call['init']): Promise<CallResult> => {
@@ -878,5 +990,27 @@ describe('createHttpStoresApi', () => {
       version: '0.9.0',
     })
     expect(calls[0]?.init?.credentials).toBe('same-origin')
+  })
+
+  it('профиль компании — GET summary, GET preview и POST apply', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const stores = createHttpStoresApi({ client, unwrap })
+
+    const summary = await stores.getCompanyProfile('corp-nexus')
+    expect(summary.found).toBe(true)
+    const preview = await stores.getCompanyProfilePreview('corp-nexus')
+    expect(preview.found).toBe(true)
+    const operation = await stores.applyCompanyProfile('corp-nexus')
+    expect(operation.id).toBe('op_1')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /api/v1/stores/{store_id}/company-profile',
+      'GET /api/v1/stores/{store_id}/company-profile/preview',
+      'POST /api/v1/stores/{store_id}/company-profile/apply',
+    ])
+    for (const call of calls) {
+      expect(call.init?.params).toEqual({ path: { store_id: 'corp-nexus' } })
+      expect(call.init?.credentials).toBe('same-origin')
+    }
   })
 })

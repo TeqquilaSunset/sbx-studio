@@ -33,6 +33,7 @@ import type {
   StoreUseResult,
 } from '@/shared/api/contracts'
 import { useTrackedOperation } from '@/shared/api/queries'
+import { CompanyProfileDialog } from '@/features/company/CompanyProfileDialog'
 import { useHealth } from '@/features/diagnostics/use-health'
 import {
   useTemplates,
@@ -136,7 +137,13 @@ function formatDateSafe(iso: string | null, lang: string): string {
 }
 
 export function CatalogPage() {
-  const { t, i18n } = useTranslation(['catalog', 'stores', 'common', 'shell'])
+  const { t, i18n } = useTranslation([
+    'catalog',
+    'stores',
+    'company',
+    'common',
+    'shell',
+  ])
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const routeSearch = useSearch({ strict: false }) as Record<string, unknown>
@@ -233,6 +240,11 @@ export function CatalogPage() {
   }, [rows, query, sort, dir, lang])
 
   const [storeFormOpen, setStoreFormOpen] = useState(false)
+  const [profileTarget, setProfileTarget] = useState<{
+    id: string
+    title: string
+  } | null>(null)
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   const [trustTarget, setTrustTarget] = useState<{
     row: CatalogReleaseRow
     action: TrustedAction
@@ -347,6 +359,20 @@ export function CatalogPage() {
   ) => {
     const store = storeList.find((item) => item.id === storeId)
     if (store) setPasswordTarget({ store, resume })
+  }
+
+  // Профиль компании после подключения хранилища: чтение не блокирует
+  // сохранение; ошибка остаётся тихой строкой, профиля нет — ничего
+  const openCompanyProfile = async (storeId: string, title: string) => {
+    try {
+      const summary = await api.getCompanyProfile(storeId)
+      if (summary.found) {
+        setProfileNotice(null)
+        setProfileTarget({ id: storeId, title })
+      }
+    } catch {
+      setProfileNotice(t('company:actions.readFailed', { title }))
+    }
   }
 
   const openSettings = (row: CatalogReleaseRow) => {
@@ -1035,6 +1061,12 @@ export function CatalogPage() {
 
       <AlertsSection />
 
+      {profileNotice !== null ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+          {profileNotice}
+        </p>
+      ) : null}
+
       {loginExpired ? (
         <div data-testid="catalog-login-required">
           <LoginRequiredPanel onContinue={() => refresh()} />
@@ -1047,10 +1079,21 @@ export function CatalogPage() {
         <StoreFormDialog
           store={null}
           onClose={() => setStoreFormOpen(false)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setStoreFormOpen(false)
+            setProfileNotice(null)
             void queryClient.invalidateQueries({ queryKey: storeKeys.list })
+            void openCompanyProfile(saved.id, saved.title)
           }}
+        />
+      ) : null}
+
+      {profileTarget !== null ? (
+        <CompanyProfileDialog
+          key={profileTarget.id}
+          storeId={profileTarget.id}
+          storeTitle={profileTarget.title}
+          onClose={() => setProfileTarget(null)}
         />
       ) : null}
 

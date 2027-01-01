@@ -9,9 +9,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2 } from 'lucide-react'
 
+import { api } from '@/shared/api'
 import type { OnboardingStepView, StoreSummary } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
+import { CompanyProfileDialog } from '@/features/company/CompanyProfileDialog'
 import { StepErrorCard } from '@/features/onboarding/StepErrorCard'
 import { StoreCheckDialog } from '@/features/stores/StoreCheckDialog'
 import { StoreFormDialog } from '@/features/stores/StoreForm'
@@ -43,20 +45,40 @@ function storeAuthLabel(
 }
 
 export function StoreStep({ step, onDone }: StoreStepProps) {
-  const { t } = useTranslation('onboarding')
+  const { t } = useTranslation(['onboarding', 'company'])
   const queryClient = useQueryClient()
   const demo = useSystemStatus().data?.demo === true
   const data = readStoreData(step.data)
   const stores = useStores()
   const [creating, setCreating] = useState(false)
   const [checkTarget, setCheckTarget] = useState<StoreSummary | null>(null)
+  const [profileTarget, setProfileTarget] = useState<{
+    id: string
+    title: string
+  } | null>(null)
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   const [savedTitle, setSavedTitle] = useState<string | null>(null)
 
   const markDone = () => onDone('store')
 
+  // Профиль компании читается после успешной проверки соединения; ошибка
+  // чтения не отменяет подключение — остаётся тихая строка шага
+  const openCompanyProfile = async (storeId: string, title: string) => {
+    try {
+      const summary = await api.getCompanyProfile(storeId)
+      if (summary.found) {
+        setProfileNotice(null)
+        setProfileTarget({ id: storeId, title })
+      }
+    } catch {
+      setProfileNotice(t('company:actions.readFailed', { title }))
+    }
+  }
+
   const handleSaved = async (saved: { id: string; title: string }) => {
     setCreating(false)
     setSavedTitle(saved.title)
+    setProfileNotice(null)
     await queryClient.invalidateQueries({ queryKey: storeKeys.list })
     const rows = queryClient.getQueryData<StoreSummary[]>(storeKeys.list) ?? []
     const found = rows.find((store) => store.id === saved.id)
@@ -64,6 +86,7 @@ export function StoreStep({ step, onDone }: StoreStepProps) {
       setCheckTarget(found)
     } else {
       markDone()
+      void openCompanyProfile(saved.id, saved.title)
     }
   }
 
@@ -140,6 +163,12 @@ export function StoreStep({ step, onDone }: StoreStepProps) {
         </p>
       ) : null}
 
+      {profileNotice !== null ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
+          {profileNotice}
+        </p>
+      ) : null}
+
       {connected ? (
         <p
           className="m-0 flex items-center gap-2 text-md text-success"
@@ -176,13 +205,24 @@ export function StoreStep({ step, onDone }: StoreStepProps) {
           store={checkTarget}
           onFinished={(ok) => {
             if (!ok) return
+            const target = checkTarget
             setCheckTarget(null)
             markDone()
+            void openCompanyProfile(target.id, target.title || target.id)
           }}
           onClose={() => {
             setCheckTarget(null)
             markDone()
           }}
+        />
+      ) : null}
+
+      {profileTarget !== null ? (
+        <CompanyProfileDialog
+          key={profileTarget.id}
+          storeId={profileTarget.id}
+          storeTitle={profileTarget.title}
+          onClose={() => setProfileTarget(null)}
         />
       ) : null}
     </div>

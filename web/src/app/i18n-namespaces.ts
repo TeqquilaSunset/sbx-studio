@@ -7,6 +7,7 @@ import { i18n } from './i18n'
 import enBuild from '@/locales/en/build.json'
 import enCatalog from '@/locales/en/catalog.json'
 import enCertificates from '@/locales/en/certificates.json'
+import enCompany from '@/locales/en/company.json'
 import enDiagnostics from '@/locales/en/diagnostics.json'
 import enDistribution from '@/locales/en/distribution.json'
 import enEnvironment from '@/locales/en/environment.json'
@@ -23,6 +24,7 @@ import enVolumes from '@/locales/en/volumes.json'
 import ruBuild from '@/locales/ru/build.json'
 import ruCatalog from '@/locales/ru/catalog.json'
 import ruCertificates from '@/locales/ru/certificates.json'
+import ruCompany from '@/locales/ru/company.json'
 import ruDiagnostics from '@/locales/ru/diagnostics.json'
 import ruDistribution from '@/locales/ru/distribution.json'
 import ruEnvironment from '@/locales/ru/environment.json'
@@ -48,6 +50,7 @@ void i18n.addResourceBundle('ru', 'sandboxes', ruSandboxes, true, true)
 void i18n.addResourceBundle('ru', 'runs', ruRuns, true, true)
 void i18n.addResourceBundle('ru', 'environment', ruEnvironment, true, true)
 void i18n.addResourceBundle('ru', 'certificates', ruCertificates, true, true)
+void i18n.addResourceBundle('ru', 'company', ruCompany, true, true)
 void i18n.addResourceBundle('ru', 'providers', ruProviders, true, true)
 void i18n.addResourceBundle('ru', 'skills', ruSkills, true, true)
 void i18n.addResourceBundle('ru', 'mcp', ruMcp, true, true)
@@ -64,6 +67,7 @@ void i18n.addResourceBundle('en', 'sandboxes', enSandboxes, true, true)
 void i18n.addResourceBundle('en', 'runs', enRuns, true, true)
 void i18n.addResourceBundle('en', 'environment', enEnvironment, true, true)
 void i18n.addResourceBundle('en', 'certificates', enCertificates, true, true)
+void i18n.addResourceBundle('en', 'company', enCompany, true, true)
 void i18n.addResourceBundle('en', 'providers', enProviders, true, true)
 void i18n.addResourceBundle('en', 'skills', enSkills, true, true)
 void i18n.addResourceBundle('en', 'mcp', enMcp, true, true)

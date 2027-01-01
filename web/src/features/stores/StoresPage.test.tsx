@@ -561,3 +561,164 @@ describe('StoresPage — нечитаемые файлы библиотеки', 
     ).not.toBeInTheDocument()
   })
 })
+
+const COMPANY_PREVIEW = {
+  found: true,
+  storeId: 'corp-nexus',
+  title: 'Профиль компании «Демо»',
+  version: '2027.01',
+  updatedAt: '2027-01-01T10:00:00Z',
+  digest: 'sha256:demo',
+  changes: [
+    {
+      id: 'sbx.proxy',
+      current: '',
+      target: 'http://proxy.corp.example:8080',
+      changed: true,
+    },
+  ],
+  applied: false,
+}
+
+function mockNewStoreCreation() {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+  let stores: StoreSummary[] = []
+  vi.spyOn(api, 'listStores').mockImplementation(async () => stores)
+  vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+  const createdDocument: StoreDocument = {
+    schema: 1,
+    title: 'Новое хранилище',
+    kind: 'oci',
+    endpoint: 'nexus.corp.local',
+    namespace: 'sbx',
+    auth: { method: 'credentials', username: 'sbx-deploy' },
+  }
+  vi.spyOn(api, 'saveStore').mockImplementation(async (id, document) => {
+    const saved: StoreDocument = document as StoreDocument
+    stores = [
+      {
+        id,
+        title: saved.title,
+        kind: saved.kind,
+        endpoint: saved.endpoint,
+        namespace: saved.namespace,
+        pathPrefix: saved.pathPrefix ?? null,
+        ca: saved.ca ?? null,
+        file: saved.file ?? null,
+        auth: saved.auth,
+        publicationCount: 0,
+        credentialPresent: true,
+        baseHash: 'h-new',
+      },
+    ]
+    return envelope(saved, 'h-new')
+  })
+  vi.spyOn(api, 'checkStore').mockResolvedValue(
+    checkOperation('op-check-new', 'novoe-khranilishche'),
+  )
+  vi.spyOn(api, 'getStore').mockResolvedValue(
+    envelope(createdDocument, 'h-new'),
+  )
+}
+
+async function createStoreInPage(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<void> {
+  await screen.findByText('Хранилищ пока нет')
+  await user.click(screen.getByRole('button', { name: /Добавить хранилище/ }))
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Новое хранилище',
+  })
+  await user.type(within(dialog).getByLabelText(/^Название/), 'Новое хранилище')
+  await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+  await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+  await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
+  await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+}
+
+describe('StoresPage — профиль компании (T-3.14.16)', () => {
+  it('действие «Профиль компании…» на карточке открывает предпросмотр', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    const preview = vi
+      .spyOn(api, 'getCompanyProfilePreview')
+      .mockResolvedValue(COMPANY_PREVIEW)
+    renderPage()
+
+    const nexus = await screen.findByRole('article', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    await user.click(
+      within(nexus).getByRole('button', { name: 'Профиль компании…' }),
+    )
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Профиль компании' }),
+    ).toBeInTheDocument()
+    expect(preview).toHaveBeenCalledWith('corp-nexus')
+    expect(await screen.findByText('Что изменится')).toBeInTheDocument()
+    expect(screen.getByText('Прокси')).toBeInTheDocument()
+  })
+
+  it('после сохранения хранилища с профилем открывается предпросмотр', async () => {
+    const user = userEvent.setup()
+    mockNewStoreCreation()
+    const profile = vi.spyOn(api, 'getCompanyProfile').mockResolvedValue({
+      found: true,
+      title: 'Профиль компании «Демо»',
+      version: '2027.01',
+      updatedAt: '2027-01-01T10:00:00Z',
+      digest: 'sha256:demo',
+    })
+    const preview = vi
+      .spyOn(api, 'getCompanyProfilePreview')
+      .mockResolvedValue({
+        ...COMPANY_PREVIEW,
+        storeId: 'novoe-khranilishche',
+      })
+    renderPage()
+
+    await createStoreInPage(user)
+    // Проверка соединения прошла — поверх страницы открывается предпросмотр
+    expect(
+      await screen.findByRole('dialog', { name: 'Профиль компании' }),
+    ).toBeInTheDocument()
+    expect(profile).toHaveBeenCalledWith('novoe-khranilishche')
+    expect(preview).toHaveBeenCalledWith('novoe-khranilishche')
+    expect(await screen.findByText('Что изменится')).toBeInTheDocument()
+  })
+
+  it('профиля нет — после сохранения остаётся только проверка соединения', async () => {
+    const user = userEvent.setup()
+    mockNewStoreCreation()
+    const profile = vi.spyOn(api, 'getCompanyProfile').mockResolvedValue({
+      found: false,
+      title: null,
+      version: null,
+      updatedAt: null,
+      digest: null,
+    })
+    const preview = vi.spyOn(api, 'getCompanyProfilePreview')
+    renderPage()
+
+    await createStoreInPage(user)
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Проверка соединения: Новое хранилище',
+      }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(profile).toHaveBeenCalledWith('novoe-khranilishche'),
+    )
+    expect(preview).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('dialog', { name: 'Профиль компании' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', {
+        name: 'Проверка соединения: Новое хранилище',
+      }),
+    ).toBeInTheDocument()
+  })
+})

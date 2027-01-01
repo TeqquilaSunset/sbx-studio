@@ -54,7 +54,8 @@
     "certificates": "сертификаты",
     "sandbox-certificates": "сертификаты в песочницах",
     "stores": "хранилища образов",
-    "log_level": "уровень журнала демона"
+    "log_level": "уровень журнала демона",
+    "company-profile": "профиль компании"
   },
   "daemon": {
     "title": "Демон sbx",
