@@ -98,6 +98,9 @@
     "source": "Source: {{reference}}",
     "confirm": "Trust and continue"
   },
+  "loginRequired": {
+    "disabledHint": "Docker sign-in has expired — click “Sign in and continue”"
+  },
   "operation": {
     "launch": "Launching image {{image}} {{version}}",
     "download": "Downloading image {{image}} {{version}}",

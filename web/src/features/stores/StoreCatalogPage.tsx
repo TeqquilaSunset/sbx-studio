@@ -59,6 +59,7 @@ import {
 import { shortDigest } from './digest'
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 import { StoreOperationProgress } from './StoreOperationProgress'
+import { StorePasswordDialog } from './StorePasswordDialog'
 import {
   storeKeys,
   useStoreCatalog,
@@ -110,6 +111,7 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
   const [useSubmitting, setUseSubmitting] = useState(false)
   const [useError, setUseError] = useState<ErrorBody | null>(null)
   const [useResult, setUseResult] = useState<StoreUseResult | null>(null)
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const bridge = useContext(BridgeContext)
   const [progress, setProgress] = useState<StoreCatalogProgressData | null>(
     null,
@@ -311,6 +313,7 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
     }
     if (catalog.isError) {
       if (catalog.error instanceof ApiError) {
+        const unauthorized = catalog.error.body.code === 'store.unauthorized'
         return (
           <div className="flex flex-col items-start gap-2">
             <ApiErrorCard
@@ -318,13 +321,24 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
               error={catalog.error.body}
               namespaces={ISSUE_NAMESPACES}
             />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void catalog.refetch()}
-            >
-              {t('common:actions.retry')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {unauthorized ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setPasswordOpen(true)}
+                >
+                  {t('password.action')}
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void catalog.refetch()}
+              >
+                {t('common:actions.retry')}
+              </Button>
+            </div>
           </div>
         )
       }
@@ -748,6 +762,19 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
         submitting={useSubmitting}
         error={useError}
       />
+
+      {passwordOpen ? (
+        <StorePasswordDialog
+          store={store}
+          onClose={() => setPasswordOpen(false)}
+          onSaved={() => {
+            setPasswordOpen(false)
+            void catalog.refetch()
+            void stores.refetch()
+            void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+          }}
+        />
+      ) : null}
     </section>
   )
 }

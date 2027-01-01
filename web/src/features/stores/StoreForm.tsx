@@ -37,6 +37,7 @@ import {
   STORE_FILE_TYPES,
   buildStoreDocument,
   emptyStoreForm,
+  isPlainHttpAddress,
   isValidStoreId,
   parseNexusAddress,
   slugFromTitle,
@@ -159,6 +160,7 @@ function StoreEditLoader({
       titleFallback={store.title || store.id}
       initial={storeFormFromDocument(store.id, envelope.document)}
       initialHash={envelope.hash}
+      hasSavedPassword={store.credentialPresent === true}
       onClose={onClose}
       onSaved={onSaved}
     />
@@ -171,6 +173,8 @@ interface StoreFormContentProps {
   titleFallback?: string
   initial: StoreFormState
   initialHash?: string
+  /** У хранилища уже есть сохранённый пароль: при правке поле можно не заполнять */
+  hasSavedPassword?: boolean
   onClose: () => void
   onSaved: (saved: { id: string; title: string }) => void
 }
@@ -181,6 +185,7 @@ function StoreFormContent({
   titleFallback = '',
   initial,
   initialHash,
+  hasSavedPassword = false,
   onClose,
   onSaved,
 }: StoreFormContentProps) {
@@ -352,6 +357,16 @@ function StoreFormContent({
     form.kind === 'file' && form.repository.trim() === ''
       ? t('editor.repositoryRequired')
       : undefined
+  // OCI-хранилище подключается по личной учётной записи (FR-REG-16):
+  // логин обязателен всегда, пароль — при создании и если сохранённого нет.
+  const isOci = form.kind === 'oci'
+  const passwordSaved = !isNew && hasSavedPassword
+  const loginClientError =
+    isOci && form.username.trim() === '' ? t('editor.loginRequired') : undefined
+  const passwordClientError =
+    isOci && form.secret === '' && (isNew || !passwordSaved)
+      ? t('editor.passwordRequired')
+      : undefined
 
   const idError = idClientError ?? (isNew ? fieldError('id') : undefined)
   const titleError = titleClientError ?? fieldError('title')
@@ -362,6 +377,10 @@ function StoreFormContent({
   const endpointError = endpointClientError ?? fieldError('endpoint')
   const namespaceError = namespaceClientError ?? fieldError('namespace')
   const repositoryError = repositoryClientError ?? fieldError('file.repository')
+  const loginError =
+    loginClientError ?? (isOci ? fieldError('auth.username') : undefined)
+  const passwordError =
+    passwordClientError ?? (isOci ? fieldError('secret') : undefined)
 
   const hasClientErrors = Boolean(
     idClientError ??
@@ -369,7 +388,9 @@ function StoreFormContent({
     addressClientError ??
     endpointClientError ??
     namespaceClientError ??
-    repositoryClientError,
+    repositoryClientError ??
+    loginClientError ??
+    passwordClientError,
   )
   const canSubmit = !saving && !reloading && !hasClientErrors
 
@@ -416,13 +437,22 @@ function StoreFormContent({
     if (saving || hasClientErrors) return
     const finalId = isNew ? idTrimmed : storeId
     const document = buildStoreDocument(form)
-    const secretValue = form.authMethod === 'credentials' ? form.secret : ''
+    const secretValue =
+      form.kind === 'oci' || form.authMethod === 'credentials'
+        ? form.secret
+        : ''
     setSaving(true)
     setSaveError(null)
     setFieldIssues(new Map())
     setFileChanged(false)
     setIdTaken(false)
     setReloadError(null)
+    if (secretValue !== '') {
+      // Значение отправлено — в состоянии формы его больше не держим
+      setForm((previous) =>
+        previous.secret === '' ? previous : { ...previous, secret: '' },
+      )
+    }
     try {
       if (isNew) {
         const existing = await api.listStores().catch(() => null)
@@ -537,7 +567,11 @@ function StoreFormContent({
         value={form.kind}
         disabled={saving || (isNew && form.preset === 'nexus')}
         onChange={(event) => {
-          patch({ kind: event.target.value as StoreKind })
+          const kind = event.target.value as StoreKind
+          patch({
+            kind,
+            ...(kind === 'oci' ? { authMethod: 'credentials' as const } : {}),
+          })
           markManual(['kind'])
         }}
       >
@@ -555,6 +589,11 @@ function StoreFormContent({
         form.kind === 'file'
           ? t('editor.endpointHintFile')
           : t('editor.endpointHintOci')
+      }
+      warning={
+        form.kind === 'oci' && isPlainHttpAddress(form.endpoint)
+          ? t('editor.plainHttpWarning')
+          : undefined
       }
       error={endpointError}
     >
@@ -596,6 +635,12 @@ function StoreFormContent({
         label={t('editor.endpointLabel')}
         required
         hint={t('editor.addressHint')}
+        warning={
+          isPlainHttpAddress(form.address) &&
+          (parsedAddress === null || parsedAddress.kind === 'oci')
+            ? t('editor.plainHttpWarning')
+            : undefined
+        }
         error={addressError}
       >
         <Input
@@ -748,7 +793,43 @@ function StoreFormContent({
     </Field>
   )
 
-  const authFields = (
+  const authFields = isOci ? (
+    <>
+      <Field
+        label={t('editor.loginLabel')}
+        required
+        hint={t('editor.loginHint')}
+        error={loginError}
+      >
+        <Input
+          mono
+          autoComplete="off"
+          spellCheck={false}
+          value={form.username}
+          disabled={saving}
+          aria-invalid={loginError ? true : undefined}
+          onChange={(event) => patch({ username: event.target.value })}
+        />
+      </Field>
+      <Field
+        label={t('editor.passwordLabel')}
+        required={isNew || !passwordSaved}
+        hint={isNew ? t('editor.passwordHint') : t('editor.passwordEditHint')}
+        error={passwordError}
+      >
+        <Input
+          type="password"
+          mono
+          autoComplete="new-password"
+          spellCheck={false}
+          value={form.secret}
+          disabled={saving}
+          aria-invalid={passwordError ? true : undefined}
+          onChange={(event) => patch({ secret: event.target.value })}
+        />
+      </Field>
+    </>
+  ) : (
     <>
       <Field
         label={t('editor.authMethodLabel')}

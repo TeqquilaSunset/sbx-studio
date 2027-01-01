@@ -16,6 +16,7 @@ import { messageText } from '@/features/shell/message-text'
 import { useNowLive } from '@/features/operations/use-operations'
 import { LogViewer } from '@/features/operations/LogViewer'
 import { ErrorCard } from '@/features/shell/states'
+import { LoginRequiredPanel } from '@/features/login/LoginRequiredPanel'
 import { KeyNeededPanel } from './KeyNeededPanel'
 import { keyNeededOf } from './key-needed'
 import { trapTabKey } from '@/shared/lib/focus-trap'
@@ -160,6 +161,9 @@ export function LaunchPanel({
         }
       : rawFailureBody
   const keyNeeded = keyNeededOf(failureBody)
+  // Истёкший вход в Docker (FR-GEN-15): вместо общей карточки ошибки —
+  // карточка «Войти и продолжить», повторяющая запуск после входа.
+  const loginRequired = failureBody?.code === 'login.required'
   // Панель «Нужен ключ» держит контекст, пока идёт запись и повторный запуск:
   // контекст запоминается при нажатии «Записать и запустить», когда новая
   // операция приходит уже без ошибки, и панель не исчезает.
@@ -395,7 +399,9 @@ export function LaunchPanel({
           })}
         </ol>
 
-        {operation.status === 'failed' && activeKeyContext === null ? (
+        {operation.status === 'failed' &&
+        activeKeyContext === null &&
+        !loginRequired ? (
           <div className="flex flex-col gap-3">
             <p className="m-0 font-medium text-danger">
               {t('launch.failedTitle')}
@@ -413,6 +419,14 @@ export function LaunchPanel({
                 setKeyContext({ profileId: profile.id, ...keyNeeded })
               }
               return controller.relaunch(profile)
+            }}
+          />
+        ) : null}
+
+        {loginRequired ? (
+          <LoginRequiredPanel
+            onContinue={async () => {
+              await controller.relaunch(profile)
             }}
           />
         ) : null}
@@ -570,7 +584,9 @@ export function LaunchPanel({
 
         {terminal && !inWindow ? (
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
-            {operation.status !== 'succeeded' && activeKeyContext === null ? (
+            {operation.status !== 'succeeded' &&
+            activeKeyContext === null &&
+            !loginRequired ? (
               <Button
                 variant="secondary"
                 size="sm"

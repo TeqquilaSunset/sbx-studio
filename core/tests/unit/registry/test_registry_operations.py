@@ -515,6 +515,31 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
     assert len(factory.calls) == 1
 
 
+async def test_check_oci_with_credentials_passes_auth_step(tmp_path: Path) -> None:
+    """OCI с записанными логином и паролем: шаг авторизации проходит как «принята»."""
+    client = FakeOciStore()
+    client.check_result = _ok_oci_steps()
+    credentials = FakeCredentials()
+    credentials.data["registry:corp"] = "secret-pass"
+    factory = Factory(client)
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        anonymous=False,
+        credentials=credentials,
+        client_factory=factory,
+    )
+
+    operation = ops.submit_check("corp")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [step.status for step in final.steps] == [StepStatus.SUCCEEDED] * 4
+    auth = final.steps[2]
+    assert auth.detail == {"status": "ok", "code": "store.step.auth_ok"}
+    assert factory.calls[0][1] == "secret-pass"
+    assert factory.calls[0][0].auth.username == "deploy"
+
+
 async def test_check_file_client_steps_params_and_titles(tmp_path: Path) -> None:
     client = FakeFileStore()
     ops, engine, _library, _pubs, _root = _setup(

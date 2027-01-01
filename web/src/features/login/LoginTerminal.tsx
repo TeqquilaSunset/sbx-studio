@@ -31,14 +31,18 @@ const TERMINAL_ROWS_FALLBACK = 24
 const CHAR_WIDTH = 8
 const LINE_HEIGHT = 18
 
-export interface LoginTerminalProps {
+export interface LoginTerminalViewProps {
+  login: LoginSessionController
   /** Смена статуса сессии: вход выполнен или сессия завершилась иначе */
   onStatusChange?: (status: LoginStatus | null) => void
 }
 
-export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
+/** Виджет терминала с переданным контроллером сессии (для оверлея входа) */
+export function LoginTerminalView({
+  login,
+  onStatusChange,
+}: LoginTerminalViewProps) {
   const { t, i18n } = useTranslation('login')
-  const login: LoginSessionController = useLoginSession()
   const [draft, setDraft] = useState('')
 
   const inputRef = useRef<HTMLInputElement>(null)
@@ -260,4 +264,15 @@ export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
       ) : null}
     </section>
   )
+}
+
+export interface LoginTerminalProps {
+  /** Смена статуса сессии: вход выполнен или сессия завершилась иначе */
+  onStatusChange?: (status: LoginStatus | null) => void
+}
+
+/** Виджет входа со своей сессией: страница «Вход» и шаг мастера */
+export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
+  const login = useLoginSession()
+  return <LoginTerminalView login={login} onStatusChange={onStatusChange} />
 }

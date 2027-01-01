@@ -401,7 +401,7 @@ describe('StoresPage — проверка после сохранения', () =
       kind: 'oci',
       endpoint: 'nexus.corp.local',
       namespace: 'sbx',
-      auth: { method: 'credentials' },
+      auth: { method: 'credentials', username: 'sbx-deploy' },
     }
     const save = vi
       .spyOn(api, 'saveStore')
@@ -443,12 +443,19 @@ describe('StoresPage — проверка после сохранения', () =
       'Новое хранилище',
     )
     await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.type(within(dialog).getByLabelText(/^Логин/), 'sbx-deploy')
+    await user.type(within(dialog).getByLabelText(/^Пароль/), 's3cr3t-MARKER')
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
 
     const checkDialog = await screen.findByRole('dialog', {
       name: 'Проверка соединения: Новое хранилище',
     })
-    expect(save).toHaveBeenCalledWith('novoe-khranilishche', createdDocument)
+    expect(save).toHaveBeenCalledWith(
+      'novoe-khranilishche',
+      createdDocument,
+      undefined,
+      's3cr3t-MARKER',
+    )
     expect(check).toHaveBeenCalledWith('novoe-khranilishche')
     expect(
       screen.getByText('Хранилище «Новое хранилище» сохранено'),

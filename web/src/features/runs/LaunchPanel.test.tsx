@@ -2,7 +2,7 @@
 // успех с адресом и буфером, сбой с причиной и действием, отмена, журнал,
 // предупреждение о защите и пояснение про терминал.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -807,5 +807,125 @@ describe('LaunchPanel', () => {
     expect(
       await within(dialog).findByTestId('launch-success'),
     ).toBeInTheDocument()
+  })
+
+  it('login.required: карточка «Войти и продолжить» вместо ошибки, после входа запуск повторяется', async () => {
+    const user = userEvent.setup()
+    const loginError: ErrorBody = {
+      code: 'login.required',
+      params: { args: ['template', 'ls'], exitCode: 1 },
+      technical: 'template ls: sbx exited with code 1',
+      details: [{ code: 'cli.docker_login_expired.cause', params: {} }],
+      hints: ['cli.docker_login_expired.action'],
+      output: 'error: not signed in to Docker',
+    }
+    const failed = operation({
+      status: 'failed',
+      finishedAt: '2026-12-16T10:00:01.000Z',
+      cancellable: false,
+      error: loginError,
+      steps: [
+        step('check', 'failed'),
+        ...STEP_IDS.slice(1).map((id) => step(id, 'pending')),
+      ],
+    })
+    const relaunched = operation({
+      id: 'op-launch-2',
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:04.000Z',
+      cancellable: false,
+      steps: STEP_IDS.map((id) =>
+        step(
+          id,
+          'succeeded',
+          id === 'done'
+            ? {
+                address: 'http://127.0.0.1:4096',
+                sandbox: 'demo-opencode',
+                protected: true,
+              }
+            : undefined,
+        ),
+      ),
+    })
+    const launch = vi
+      .spyOn(api, 'launchProfile')
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(relaunched)
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === 'op-launch-2' ? relaunched : failed,
+    )
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    vi.spyOn(api, 'getLoginSession').mockResolvedValue(null)
+    const startLogin = vi.spyOn(api, 'startLogin').mockResolvedValue({
+      id: 'login-1',
+      status: 'pending',
+      authUrl: null,
+      startedAt: '2026-12-16T10:00:00.000Z',
+      expiresAt: '2026-12-16T10:05:00.000Z',
+      finishedAt: null,
+      error: null,
+      tail: [],
+    })
+    vi.spyOn(api, 'sendLoginInput').mockResolvedValue(undefined)
+    vi.spyOn(api, 'resizeLogin').mockResolvedValue(undefined)
+    vi.spyOn(api, 'cancelLogin').mockResolvedValue({
+      id: 'login-1',
+      status: 'cancelled',
+      authUrl: null,
+      startedAt: '2026-12-16T10:00:00.000Z',
+      expiresAt: '2026-12-16T10:05:00.000Z',
+      finishedAt: null,
+      error: null,
+      tail: [],
+    })
+    vi.spyOn(api, 'refreshHealth').mockResolvedValue({
+      checkedAt: '2026-12-16T10:00:00.000Z',
+      cached: false,
+      sbx: null,
+      checks: [],
+      summary: { ok: 0, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+    })
+    const { bridge } = renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      await within(dialog).findByTestId('login-required-panel'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText('Запуск не выполнен'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: 'Повторить' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Войти и продолжить' }),
+    )
+    await screen.findByRole('dialog', { name: 'Вход в Docker' })
+    expect(startLogin).toHaveBeenCalledTimes(1)
+    act(() => {
+      bridge.loginBus.publish({
+        session: {
+          id: 'login-1',
+          status: 'authenticated',
+          authUrl: null,
+          startedAt: '2026-12-16T10:00:00.000Z',
+          expiresAt: '2026-12-16T10:05:00.000Z',
+          finishedAt: '2026-12-16T10:00:05.000Z',
+          error: null,
+          tail: [],
+        },
+      })
+    })
+
+    await waitFor(() => expect(launch).toHaveBeenCalledTimes(2))
+    expect(await screen.findByTestId('launch-success')).toBeInTheDocument()
   })
 })

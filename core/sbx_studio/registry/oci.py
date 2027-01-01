@@ -52,7 +52,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 from pydantic import Field
 
-from sbx_studio.platform.http import DEFAULT_TIMEOUT, create_client
+from sbx_studio.platform.http import DEFAULT_TIMEOUT, create_client, is_loopback
 from sbx_studio.registry.oci_layout import (
     MANIFEST_ACCEPT,
     OCI_MANIFEST_MEDIA_TYPE,
@@ -845,9 +845,23 @@ class OciRegistryClient:
             steps.extend(self._skipped_steps(("auth", "catalog")))
             return steps
         if self._scheme == "http":
-            steps.append(
-                StepResult(name="tls", status=StepStatus.OK, code="store.step.tls_plain_http"),
-            )
+            if is_loopback(self._host):
+                steps.append(
+                    StepResult(name="tls", status=StepStatus.OK, code="store.step.tls_plain_http"),
+                )
+            else:
+                # По HTTP без TLS демон sbx не отправляет учётные данные
+                # реестра (FR-REG-16): проверка объясняет это и требует HTTPS.
+                steps.append(
+                    StepResult(
+                        name="tls",
+                        status=StepStatus.FAILED,
+                        code="store.step.tls_plain_http_insecure",
+                        hint="store.hint.use_https",
+                    )
+                )
+                steps.extend(self._skipped_steps(("auth", "catalog")))
+                return steps
         else:
             steps.append(StepResult(name="tls", status=StepStatus.OK, code="store.step.tls_ok"))
         raw_status = probe.status_code
