@@ -99,7 +99,7 @@ export function StoreStep({ step, onDone }: StoreStepProps) {
           <StepErrorCard
             title={t('store.loadFailed')}
             error={loadError}
-            namespaces={['stores', 'onboarding', 'common']}
+            namespaces={['stores', 'onboarding', 'settings', 'common']}
             onRetry={() => void stores.refetch()}
           />
         ) : rows.length === 0 ? (

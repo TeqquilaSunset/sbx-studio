@@ -923,4 +923,33 @@ describe('StoreForm — правка', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('library.no_current без подключённой библиотеки показывается понятной ошибкой', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    vi.spyOn(api, 'saveStore').mockRejectedValue(
+      new ApiError(409, errorBody('library.no_current')),
+    )
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный Nexus',
+    )
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    expect(
+      await within(dialog).findByText('Не удалось сохранить хранилище'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Текущая библиотека не выбрана'),
+    ).toBeInTheDocument()
+  })
 })

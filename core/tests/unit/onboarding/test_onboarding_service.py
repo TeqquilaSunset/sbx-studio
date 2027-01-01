@@ -479,3 +479,145 @@ async def test_employee_mode_store_step_marked_done_advances_to_key(tmp_path: Pa
     assert state.steps["store"].at is not None
     view = await service.view()
     assert view.next_step == "key"
+
+
+def _employee_service(
+    tmp_path: Path, *, simple: bool
+) -> tuple[SettingsStore, LibraryService, OnboardingService]:
+    settings = SettingsStore(tmp_path / "settings.json")
+    settings.update(lambda data: setattr(data, "simple_interface", simple))
+    library = LibraryService(settings)
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=None,
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+    return settings, library, service
+
+
+async def test_employee_mode_view_creates_starter_library_once(tmp_path: Path) -> None:
+    settings, library, service = _employee_service(tmp_path, simple=True)
+
+    view = await service.view()
+
+    root = tmp_path / "library"
+    assert (root / "library.yaml").is_file()
+    assert (root / "images" / "opencode.yaml").is_file()
+    refs = settings.data.libraries
+    assert len(refs) == 1
+    assert refs[0].path == str(root)
+    assert settings.data.current_library == refs[0].id
+    assert library.current().id == refs[0].id
+    assert [step.id for step in view.steps] == ["sbx", "install", "login", "store", "key"]
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["store"].data == {"count": 0}
+
+    # Повторное чтение мастера вторую библиотеку не создаёт
+    await service.view()
+    assert len(settings.data.libraries) == 1
+
+
+async def test_employee_mode_view_creates_library_when_wizard_completed(tmp_path: Path) -> None:
+    settings, library, service = _employee_service(tmp_path, simple=True)
+    settings.update(
+        lambda data: setattr(
+            data,
+            "onboarding",
+            {
+                "started": True,
+                "completed": True,
+                "completedAt": "2027-01-01T10:00:00.000Z",
+                "steps": {},
+            },
+        )
+    )
+
+    view = await service.view()
+
+    assert (tmp_path / "library" / "library.yaml").is_file()
+    assert len(settings.data.libraries) == 1
+    assert view.next_step is None
+    assert library.current().root == tmp_path / "library"
+
+
+async def test_employee_mode_keeps_existing_library(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    existing = library.create_library(tmp_path / "custom", "Своя")
+    settings.update(lambda data: setattr(data, "simple_interface", True))
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=None,
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+
+    await service.view()
+
+    assert not (tmp_path / "library").exists()
+    assert [ref.id for ref in settings.data.libraries] == [existing.id]
+    assert settings.data.current_library == existing.id
+
+
+async def test_full_mode_view_does_not_create_starter_library(tmp_path: Path) -> None:
+    settings, _, service = _employee_service(tmp_path, simple=False)
+
+    view = await service.view()
+
+    assert not (tmp_path / "library").exists()
+    assert settings.data.libraries == []
+    assert [step.id for step in view.steps] == [
+        "sbx",
+        "install",
+        "login",
+        "ssh",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+        "key",
+        "profile",
+    ]
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["library"].data == {"connected": False, "id": None, "name": None}
+
+
+async def test_employee_mode_failed_creation_does_not_break_view_and_set_step(
+    tmp_path: Path,
+) -> None:
+    settings, _, service = _employee_service(tmp_path, simple=True)
+    # Каталог данных недоступен для библиотеки: на месте папки — файл
+    (tmp_path / "library").write_text("not a directory", encoding="utf-8")
+
+    view = await service.view()
+
+    assert [step.id for step in view.steps] == ["sbx", "install", "login", "store", "key"]
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["store"].data == {"count": 0}
+    assert settings.data.libraries == []
+    assert settings.data.current_library is None
+
+    # Отметка шага тоже не падает на ошибке создания библиотеки
+    state = service.set_step("sbx", "done")
+    assert state.steps["sbx"].status == "done"

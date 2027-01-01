@@ -47,7 +47,9 @@ import {
 } from './model'
 import { storeKeys } from './use-stores'
 
-const ISSUE_NAMESPACES = ['stores', 'network', 'common']
+// settings — коды библиотеки (library.no_current и другие), которые
+// возвращает сохранение хранилища без подключённой библиотеки
+const ISSUE_NAMESPACES = ['stores', 'network', 'settings', 'common']
 
 export interface StoreFormDialogProps {
   /** Редактируемое хранилище; null — создание нового */

@@ -389,3 +389,114 @@ def test_onboarding_full_mode_skips_store_step_and_keeps_statuses(client: TestCl
         "key",
     ]
     assert back["nextStep"] == "key"
+
+
+def _authorize(client: TestClient) -> None:
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    session = client.post(
+        "/api/v1/auth/session",
+        json={"ticket": ticket},
+        headers=STATE_HEADERS,
+    )
+    assert session.status_code == 204
+
+
+def test_get_onboarding_employee_mode_creates_starter_library(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    state.settings.update(lambda data: setattr(data, "simple_interface", True))
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        response = client.get("/api/v1/onboarding")
+        assert response.status_code == 200
+        body = response.json()
+        assert [step["id"] for step in body["steps"]] == [
+            "sbx",
+            "install",
+            "login",
+            "store",
+            "key",
+        ]
+        by_id = {step["id"]: step for step in body["steps"]}
+        assert by_id["store"]["data"] == {"count": 0}
+
+    root = state.config.data_dir / "library"
+    assert (root / "library.yaml").is_file()
+    refs = state.settings.data.libraries
+    assert len(refs) == 1
+    assert refs[0].path == str(root)
+    assert state.settings.data.current_library == refs[0].id
+
+
+def test_get_onboarding_full_mode_does_not_create_starter_library(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        response = client.get("/api/v1/onboarding")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body["steps"]) == 10
+        assert "store" not in {step["id"] for step in body["steps"]}
+
+    assert not (state.config.data_dir / "library").exists()
+    assert state.settings.data.libraries == []
+
+
+def test_employee_mode_failed_library_creation_keeps_onboarding_and_store_error(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    # Каталог данных недоступен для библиотеки: на месте папки — файл
+    (state.config.data_dir / "library").write_text("not a directory", encoding="utf-8")
+    state.settings.update(lambda data: setattr(data, "simple_interface", True))
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    with make_client(state, extra_routers=composition.routers) as client:
+        _authorize(client)
+        onboarding = client.get("/api/v1/onboarding")
+        assert onboarding.status_code == 200
+        body = onboarding.json()
+        assert [step["id"] for step in body["steps"]] == [
+            "sbx",
+            "install",
+            "login",
+            "store",
+            "key",
+        ]
+        by_id = {step["id"]: step for step in body["steps"]}
+        assert by_id["store"]["data"] == {"count": 0}
+
+        saved = client.put(
+            "/api/v1/stores/corp-nexus",
+            json={
+                "document": {
+                    "schema": 1,
+                    "title": "Корпоративный Nexus",
+                    "kind": "oci",
+                    "endpoint": "nexus.corp.local:8443",
+                    "namespace": "sbx",
+                    "auth": {"method": "anonymous"},
+                }
+            },
+            headers=POST_HEADERS,
+        )
+        assert saved.status_code == 409
+        assert saved.json()["error"]["code"] == "library.no_current"
+
+    assert state.settings.data.libraries == []
