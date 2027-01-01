@@ -45,6 +45,12 @@ export interface ImageVolumeDocument {
   tmpfs: boolean
 }
 
+/** Рекомендуемые автором ресурсы песочницы (5.2.5): CPU и память как у профиля */
+export interface ImageResourcesDocument {
+  cpus: number | null
+  memory: string | null
+}
+
 export interface ImageDocument {
   schema: number
   title: string
@@ -58,6 +64,8 @@ export interface ImageDocument {
   server: ImageServerDocument
   instructions?: string | null
   volumes: ImageVolumeDocument[]
+  /** Рекомендация автора выпуска (T-3.14.13); нет в старых документах */
+  resources?: ImageResourcesDocument | null
 }
 
 /** Новый документ образа для формы создания (стартовый вид — как 5.2.7) */
@@ -75,7 +83,25 @@ export function emptyImageDocument(title: string): ImageDocument {
     server: { autostart: true, port: 4096 },
     instructions: null,
     volumes: [],
+    resources: null,
   }
+}
+
+/** Ресурсы образа из сырого документа; пустой блок и не числа — null */
+function parseImageResources(value: unknown): ImageResourcesDocument | null {
+  if (value === null || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  const cpus =
+    typeof source.cpus === 'number' &&
+    Number.isInteger(source.cpus) &&
+    source.cpus >= 1
+      ? source.cpus
+      : null
+  const memory =
+    typeof source.memory === 'string' && source.memory.trim() !== ''
+      ? source.memory.trim()
+      : null
+  return cpus === null && memory === null ? null : { cpus, memory }
 }
 
 /** Приводит прочитанный документ к типу, заполняя пропуски значениями по умолчанию */
@@ -134,6 +160,7 @@ export function normalizeImageDocument(
     instructions:
       typeof raw.instructions === 'string' ? raw.instructions : null,
     volumes,
+    resources: parseImageResources(raw.resources),
   }
 }
 
@@ -147,6 +174,7 @@ export function normalizeImageDocumentForSave(
   const port = Number.isInteger(document.server.port)
     ? document.server.port
     : 4096
+  const resources = parseImageResources(document.resources)
   const volumes = (document.volumes ?? []).map((volume) => {
     const size = volume.size?.trim() ?? ''
     const mode = volume.mode?.trim() ?? ''
@@ -182,6 +210,7 @@ export function normalizeImageDocumentForSave(
     server: { autostart: document.server.autostart, port },
     ...(instructions ? { instructions } : { instructions: null }),
     volumes,
+    ...(resources !== null ? { resources } : {}),
   }
 }
 

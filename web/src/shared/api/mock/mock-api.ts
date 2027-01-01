@@ -29,6 +29,7 @@ import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
+import { createMockSystemApi } from '../domains/system'
 import { createMockSkillsApi } from '../domains/skills'
 // --- пакет 3.7: MCP-серверы ---
 import { createMockMcpApi } from '../domains/mcp'
@@ -1451,6 +1452,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...profilesMock,
     // Домен провайдеров: провайдеры в памяти; в редактируемой заглушке правки и операции
     ...providersMock,
+    // Домен ресурсов машины (T-3.14.13): 8 CPU / 16 ГиБ; занятость — только в редактируемой
+    ...createMockSystemApi({ editable }),
     // Домен сертификатов: демо-сертификат, изменения в демо недоступны
     ...certificatesMock,
     // Домен переменных окружения: демо-переменные образов и песочницы

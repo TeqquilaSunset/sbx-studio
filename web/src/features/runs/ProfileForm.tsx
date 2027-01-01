@@ -8,8 +8,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { AlertTriangle } from 'lucide-react'
 
 import { api, queryKeys } from '@/shared/api'
 import type {
@@ -21,14 +22,21 @@ import type {
 } from '@/shared/api/contracts'
 import { useLibraries, useSettings } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
+import { KeyEntryDialog } from '@/features/onboarding/KeyEntryDialog'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
+import {
+  providerListKey,
+  useProviderCards,
+} from '@/features/providers/use-providers'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
+import { formatNumber, formatSize } from '@/shared/lib/format'
 import { slugFromTitle, uniqueSlug } from '@/shared/lib/slug'
 import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import {
   folderWarnings,
+  memoryDisplay,
   parseCpus,
   parsePort,
   validateSandboxName,
@@ -42,6 +50,7 @@ import { Field } from '@/shared/ui/field'
 import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
+import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 import {
   Table,
   TableBody,
@@ -66,6 +75,8 @@ import {
   validateProfileId,
   type ProfileFormState,
 } from './model'
+import { NetworkAllowEditor } from './NetworkAllowEditor'
+import { summarizeResources, type ResourceWarning } from './resources'
 import {
   useCreateProfile,
   useProviders,
@@ -131,13 +142,17 @@ export function ProfileForm({
   launchAfterSave = false,
   savedNotice = false,
 }: ProfileFormProps) {
-  const { t } = useTranslation('runs')
+  const { t, i18n } = useTranslation('runs')
+  const lang = i18n.language
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const launchController = useLaunch()
   const simple = useSimpleInterface()
   const editing = profileId !== undefined && initial !== undefined
   const libraries = useLibraries()
   const providers = useProviders()
+  const providerCards = useProviderCards()
+  const settings = useSettings()
   const images = useQuery({
     queryKey: ['library', 'images', 'list'],
     queryFn: () => api.listImages(),
@@ -148,7 +163,14 @@ export function ProfileForm({
     queryKey: queryKeys.profiles,
     queryFn: () => api.listProfiles(),
   })
-  const catalogReady = !libraries.isPending && !images.isPending
+  const systemResources = useQuery({
+    queryKey: ['system', 'resources'],
+    queryFn: () => api.systemResources(),
+    staleTime: 10_000,
+  })
+  // Настройки читаются до формы: режим интерфейса решает, какие поля показать
+  const catalogReady =
+    !libraries.isPending && !images.isPending && !settings.isPending
   // Значения по умолчанию: текущая библиотека; образ — только предвыбранный
   const defaultLibrary =
     libraries.data?.find((library) => library.isCurrent)?.id ??
@@ -156,6 +178,23 @@ export function ProfileForm({
     ''
   const presetImage =
     initialImage !== undefined && initialImage !== '' ? initialImage : ''
+  const takenIds = useMemo(
+    () => (profiles.data?.profiles ?? []).map((view) => view.profile.id),
+    [profiles.data],
+  )
+  // В режиме сотрудника профиль создаётся по готовому образу: название и
+  // идентификатор берутся из образа, поля скрыты от сотрудника
+  const initialForm = useMemo(() => {
+    const base = emptyProfileForm(defaultLibrary, presetImage)
+    if (simple && !editing && presetImage !== '') {
+      const title =
+        images.data?.find((image) => image.id === presetImage)?.title ||
+        presetImage
+      base.title = title
+      base.id = uniqueSlug(slugFromTitle(presetImage), takenIds)
+    }
+    return base
+  }, [defaultLibrary, presetImage, simple, editing, images.data, takenIds])
   const savedForm = useMemo(() => {
     if (!editing || !initial) return null
     const saved = profileToForm(initial)
@@ -165,7 +204,7 @@ export function ProfileForm({
     formKey: 'profile',
     draftKey: editing && initial ? initial.id : 'new',
     saved: savedForm,
-    initial: emptyProfileForm(defaultLibrary, presetImage),
+    initial: initialForm,
     ready: catalogReady,
   })
   const setDraft = draft.set
@@ -174,6 +213,7 @@ export function ProfileForm({
   const [envImportFileName, setEnvImportFileName] = useState('')
   const [envImportText, setEnvImportText] = useState('')
   const [envImportError, setEnvImportError] = useState<string | null>(null)
+  const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [submittingMode, setSubmittingMode] = useState<
     'save' | 'launch' | null
   >(null)
@@ -196,8 +236,8 @@ export function ProfileForm({
   const portHostRefs = useRef(new Map<number, HTMLInputElement>())
   const serverPortRef = useRef<HTMLInputElement>(null)
   const extraDetailsRef = useRef<HTMLDetailsElement>(null)
+  const autoTitleRef = useRef<string | null>(null)
   const sandboxes = useSandboxes()
-  const settings = useSettings()
   const portOwners = usePublishedPortOwners()
   const nextRowId = useRef(100)
   const createRowId = () => {
@@ -244,20 +284,42 @@ export function ProfileForm({
     setDraft((previous) => updater(previous) ?? previous)
   }
 
-  const takenIds = useMemo(
-    () => (profiles.data?.profiles ?? []).map((view) => view.profile.id),
-    [profiles.data],
-  )
-  // Автозаполнение идентификатора при создании: пока его не правили вручную
+  // Автозаполнение идентификатора при создании: пока его не правили вручную.
+  // В режиме сотрудника идентификатор складывается из образа, в полном — из названия.
   useEffect(() => {
     if (editing || idTouched) return
-    const trimmed = form.title.trim()
+    const source = simple ? form.image.trim() : form.title.trim()
     const nextId =
-      trimmed === '' ? '' : uniqueSlug(slugFromTitle(trimmed), takenIds)
+      source === '' ? '' : uniqueSlug(slugFromTitle(source), takenIds)
     if (form.id !== nextId) {
       setDraft({ id: nextId })
     }
-  }, [editing, form.id, form.title, idTouched, setDraft, takenIds])
+  }, [
+    editing,
+    idTouched,
+    simple,
+    form.id,
+    form.title,
+    form.image,
+    setDraft,
+    takenIds,
+  ])
+
+  // В режиме сотрудника название скрыто и берётся из образа; пока название
+  // не заполнено (или было подставлено автоматически) — следует за образом
+  useEffect(() => {
+    if (!simple || editing) return
+    const image = form.image.trim()
+    if (image === '') return
+    const nextTitle =
+      images.data?.find((item) => item.id === image)?.title || image
+    if (form.title.trim() !== '' && form.title !== autoTitleRef.current) {
+      return
+    }
+    if (form.title === nextTitle) return
+    autoTitleRef.current = nextTitle
+    setDraft({ title: nextTitle })
+  }, [simple, editing, form.image, form.title, images.data, setDraft])
 
   // Черновик без образа не спорит с образом из ссылки: он применяется сразу
   useEffect(() => {
@@ -352,12 +414,16 @@ export function ProfileForm({
     }
   }
   addFolderWarnings({ kind: 'primary' }, 'primary', form.primaryPath)
-  for (const row of form.additional) {
-    addFolderWarnings(
-      { kind: 'additional', id: row.id },
-      `additional:${row.id}`,
-      row.path,
-    )
+  // Дополнительные папки в режиме сотрудника скрыты: их предупреждения не
+  // показываются и не блокируют сохранение (значения сохраняются как есть)
+  if (!simple) {
+    for (const row of form.additional) {
+      addFolderWarnings(
+        { kind: 'additional', id: row.id },
+        `additional:${row.id}`,
+        row.path,
+      )
+    }
   }
 
   const changeImage = (next: string) => {
@@ -431,6 +497,136 @@ export function ProfileForm({
     ? memoryErrorText
     : undefined
 
+  // —— Ресурсы: цепочка значений по умолчанию, плейсхолдеры, предупреждение ——
+  const resourceSummary = summarizeResources({
+    cpus: form.cpus,
+    memory: form.memory,
+    image: imageDocument.data?.resources ?? null,
+    company: settings.data?.defaultResources ?? null,
+    system: systemResources.data,
+  })
+  const cpuValueText = (value: number) =>
+    t('form.resources.cpuPart', { cpus: formatNumber(value, { lang }) })
+  const resourceParts = (cpus: number | null, memory: string | null) => {
+    const parts: string[] = []
+    if (cpus !== null) parts.push(cpuValueText(cpus))
+    if (memory !== null && memory !== '') {
+      parts.push(memoryDisplay(memory, lang))
+    }
+    return parts.join(', ')
+  }
+  const imageResourceText = resourceParts(
+    imageDocument.data?.resources?.cpus ?? null,
+    imageDocument.data?.resources?.memory ?? null,
+  )
+  const companyResources = settings.data?.defaultResources ?? null
+  const companyResourceText = resourceParts(
+    companyResources?.cpus ?? null,
+    companyResources?.memory ?? null,
+  )
+  const systemData = systemResources.data
+  const machineText = (() => {
+    if (systemData === undefined) return null
+    const cpus = cpuValueText(systemData.machine.cpus)
+    const memoryBytes = systemData.machine.memoryBytes ?? null
+    const machine =
+      memoryBytes === null
+        ? t('form.resources.machineCpus', { cpus })
+        : t('form.resources.machineWithMemory', {
+            cpus,
+            memory: formatSize(memoryBytes, { lang }),
+          })
+    const used = systemData.used ?? null
+    const usedText =
+      used === null
+        ? t('form.resources.usedUnknown')
+        : t('form.resources.used', {
+            values: [
+              cpuValueText(used.cpus),
+              formatSize(used.memoryBytes, { lang }),
+              t('form.resources.sandboxesPart', {
+                count: formatNumber(used.sandboxes, { lang }),
+              }),
+            ].join(', '),
+          })
+    return `${machine}${usedText}`
+  })()
+  const resourceWarningText = (warning: ResourceWarning): string => {
+    switch (warning.kind) {
+      case 'cpusOverMachine':
+        return t('form.resources.warning.cpusOverMachine', {
+          requested: formatNumber(warning.requested, { lang }),
+          machine: formatNumber(warning.machine, { lang }),
+        })
+      case 'memoryOverMachine':
+        return t('form.resources.warning.memoryOverMachine', {
+          requested: formatSize(warning.requestedBytes, { lang }),
+          machine: formatSize(warning.machineBytes, { lang }),
+        })
+      case 'cpusWithUsed':
+        return t('form.resources.warning.cpusWithUsed', {
+          requested: formatNumber(warning.requested, { lang }),
+          used: formatNumber(warning.used, { lang }),
+          total: formatNumber(warning.total, { lang }),
+          machine: formatNumber(warning.machine, { lang }),
+        })
+      case 'memoryWithUsed':
+        return t('form.resources.warning.memoryWithUsed', {
+          requested: formatSize(warning.requestedBytes, { lang }),
+          used: formatSize(warning.usedBytes, { lang }),
+          total: formatSize(warning.totalBytes, { lang }),
+          machine: formatSize(warning.machineBytes, { lang }),
+        })
+    }
+  }
+
+  // —— Провайдер и ключ (режим сотрудника) ——
+  const effectiveProvider =
+    form.provider.trim() || imageDocument.data?.provider || ''
+  const providerCard =
+    effectiveProvider === ''
+      ? null
+      : ((providerCards.data ?? []).find(
+          (card) => card.name === effectiveProvider,
+        ) ?? null)
+  const providerNeedsKey =
+    providerCard !== null &&
+    providerCard.secretEnv !== null &&
+    providerCard.secretEnv !== ''
+  let keyTone: StatusTone = 'neutral'
+  let keyText: string
+  let keyAction: 'enter' | 'add' | null = null
+  if (effectiveProvider === '') {
+    keyText = t('form.key.noProvider')
+  } else if (providerCards.isPending) {
+    keyText = t('form.key.checking')
+  } else if (providerCard === null) {
+    keyText = t('form.key.unknown')
+  } else if (!providerNeedsKey) {
+    keyText = t('form.key.notNeeded')
+  } else if (providerCard.keyPresent === true) {
+    keyTone = 'success'
+    keyText = t('form.key.present')
+    keyAction = 'enter'
+  } else if (providerCard.keyPresent === false) {
+    keyTone = 'warning'
+    keyText = t('form.key.absent')
+    keyAction = 'add'
+  } else {
+    keyText = t('form.key.unknown')
+    keyAction = 'enter'
+  }
+
+  const employeeImage = form.image.trim()
+  const employeeImageTitle =
+    imageOptions.find((image) => image.id === employeeImage)?.title?.trim() ??
+    ''
+  const employeeImageLabel =
+    employeeImageTitle !== '' && employeeImageTitle !== employeeImage
+      ? `${employeeImageTitle} (${employeeImage})`
+      : employeeImage
+  const showImageChoice = simple && !editing && presetImage === ''
+
   const envComputed = collectEnvRows(form.envRows)
   const portsComputed = collectPortRows(form.portRows)
 
@@ -483,15 +679,16 @@ export function ProfileForm({
   const serverPortBusyHint =
     serverPortValue === null ? undefined : busyPortHint(serverPortValue)
 
-  // Видимые ошибки в порядке полей формы: счётчик полосы и переход к первой
+  // Видимые ошибки в порядке полей формы: счётчик полосы и переход к первой.
+  // Скрытые в режиме сотрудника поля в счётчик не попадают.
   const errorTargets: ErrorTarget[] = []
-  if (visibleIdError !== undefined) {
+  if (visibleIdError !== undefined && !simple) {
     errorTargets.push({ key: 'id', inExtra: false, kind: 'id' })
   }
   if (visibleImageError !== undefined) {
     errorTargets.push({ key: 'image', inExtra: false, kind: 'image' })
   }
-  if (visibleSandboxNameError !== undefined) {
+  if (visibleSandboxNameError !== undefined && !simple) {
     errorTargets.push({
       key: 'sandboxName',
       inExtra: false,
@@ -537,7 +734,7 @@ export function ProfileForm({
       })
     }
   })
-  if (visibleServerPortError !== undefined) {
+  if (visibleServerPortError !== undefined && !simple) {
     errorTargets.push({ key: 'serverPort', inExtra: true, kind: 'serverPort' })
   }
   const errorCount = errorTargets.length
@@ -692,6 +889,795 @@ export function ProfileForm({
   // Место хранения пароля сервера — настройка приложения, общая для всех профилей
   const passwordStore = settings.data?.serverPasswordStore ?? 'keyring'
 
+  const imageField = (
+    <Field
+      label={t('form.image.label')}
+      required
+      hint={imageHint}
+      error={visibleImageError}
+      className="md:col-span-2"
+    >
+      <Select
+        ref={imageSelectRef}
+        value={form.image}
+        disabled={submitting || images.isPending || imageOptions.length === 0}
+        onChange={(event) => changeImage(event.target.value)}
+      >
+        <option value="" disabled>
+          {t('form.image.placeholder')}
+        </option>
+        {imageOptions.map((image) => (
+          <option key={image.id} value={image.id}>
+            {t('form.image.option', { title: image.title, id: image.id })}
+          </option>
+        ))}
+        {imageMissing ? <option value={form.image}>{form.image}</option> : null}
+      </Select>
+    </Field>
+  )
+
+  const providerField = (
+    <Field
+      label={t('form.provider.label')}
+      optional
+      hint={
+        providerOptions.length === 0
+          ? t('form.provider.none')
+          : t('form.provider.hint')
+      }
+    >
+      <Select
+        value={form.provider}
+        disabled={
+          submitting || providers.isPending || providerOptions.length === 0
+        }
+        onChange={(event) => patch({ provider: event.target.value })}
+      >
+        <option value="">{t('form.provider.default')}</option>
+        {providerOptions.map((provider) => (
+          <option key={provider} value={provider}>
+            {provider}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
+
+  const primaryFolderField = (
+    <Field
+      label={t(
+        simple ? 'form.folders.projectLabel' : 'form.folders.primaryLabel',
+      )}
+      optional
+      hint={t(simple ? 'form.folders.projectHint' : 'form.folders.primaryHint')}
+      className="max-w-2xl"
+    >
+      <div className="flex items-center gap-2">
+        <Input
+          ref={primaryPathRef}
+          mono
+          autoComplete="off"
+          placeholder={t('form.folders.pathPlaceholder')}
+          value={form.primaryPath}
+          disabled={submitting}
+          onChange={(event) => patch({ primaryPath: event.target.value })}
+        />
+        <Button
+          variant="secondary"
+          disabled={submitting}
+          onClick={() => setPicker({ kind: 'primary' })}
+        >
+          {t('form.folders.choose')}
+        </Button>
+      </div>
+    </Field>
+  )
+
+  const warningsBlock = pendingWarnings.map((warning) => (
+    <div
+      key={warning.id}
+      role="alert"
+      className="sbx-banner flex max-w-3xl flex-col items-start gap-1"
+      data-tone="warning"
+    >
+      <p className="m-0 font-medium">
+        {warning.kind === 'network'
+          ? t('form.folders.warningNetworkTitle')
+          : t('form.folders.warningCloudTitle')}
+      </p>
+      <p className="sbx-muted m-0 text-sm">
+        {warning.kind === 'network'
+          ? t('form.folders.warningNetworkText', { path: warning.path })
+          : t('form.folders.warningCloudText', { path: warning.path })}
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => acknowledgeWarning(warning.id)}
+      >
+        {t('form.folders.warningContinue')}
+      </Button>
+    </div>
+  ))
+
+  const resourcesSection = (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0 text-lg font-medium">{t('form.section.resources')}</h2>
+      <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        <Field
+          label={t('form.resources.cpusLabel')}
+          optional
+          hint={t('form.resources.cpusHint')}
+          error={visibleCpusError}
+        >
+          <Input
+            ref={cpusRef}
+            mono
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={
+              resourceSummary.placeholderCpus === null
+                ? undefined
+                : String(resourceSummary.placeholderCpus)
+            }
+            value={form.cpus}
+            disabled={submitting}
+            onChange={(event) => {
+              fields.touch('cpus')
+              patch({ cpus: event.target.value })
+            }}
+          />
+        </Field>
+        <Field
+          label={t('form.resources.memoryLabel')}
+          optional
+          hint={t('form.resources.memoryHint')}
+          error={visibleMemoryError}
+        >
+          <Input
+            ref={memoryRef}
+            mono
+            autoComplete="off"
+            placeholder={resourceSummary.placeholderMemory ?? undefined}
+            value={form.memory}
+            disabled={submitting}
+            onChange={(event) => {
+              fields.touch('memory')
+              patch({ memory: event.target.value })
+            }}
+          />
+        </Field>
+      </div>
+      {imageResourceText !== '' ? (
+        <p
+          className="sbx-muted m-0 max-w-[70ch] text-sm"
+          data-testid="resources-image-hint"
+        >
+          {t('form.resources.imageHint', { values: imageResourceText })}
+        </p>
+      ) : null}
+      {companyResourceText !== '' ? (
+        <p
+          className="sbx-muted m-0 max-w-[70ch] text-sm"
+          data-testid="resources-company-hint"
+        >
+          {t('form.resources.companyHint', { values: companyResourceText })}
+        </p>
+      ) : null}
+      <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+        {t('form.resources.defaultHint')}
+      </p>
+      {machineText !== null ? (
+        <p
+          className="sbx-muted m-0 max-w-[70ch] text-sm"
+          data-testid="resources-machine"
+        >
+          {machineText}
+        </p>
+      ) : null}
+      {resourceSummary.warnings.length > 0 ? (
+        <div
+          role="status"
+          data-testid="profile-resources-warning"
+          className="flex max-w-3xl flex-col gap-1 rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"
+        >
+          <p className="m-0 flex items-center gap-2 font-medium">
+            <AlertTriangle size={16} aria-hidden />
+            {t('form.resources.warningTitle')}
+          </p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+            {resourceSummary.warnings.map((warning, index) => (
+              <li key={index}>{resourceWarningText(warning)}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  )
+
+  const networkSection = (
+    <NetworkAllowEditor
+      hosts={form.extraAllow}
+      disabled={submitting}
+      onChange={(hosts) => patch({ extraAllow: hosts })}
+    />
+  )
+
+  const employeeImageSection = showImageChoice ? (
+    <section className="flex flex-col gap-3">{imageField}</section>
+  ) : null
+
+  const employeeImageLine =
+    simple && employeeImage !== '' && !showImageChoice ? (
+      <p className="sbx-muted m-0 text-sm" data-testid="profile-employee-image">
+        {t('form.employee.image', { image: employeeImageLabel })}
+      </p>
+    ) : null
+
+  const employeeFolderSection = (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0 text-lg font-medium">
+        {t('form.section.workspaces')}
+      </h2>
+      {primaryFolderField}
+      {warningsBlock}
+    </section>
+  )
+
+  const employeeProviderSection = (
+    <section className="flex flex-col gap-3">
+      <h2 className="m-0 text-lg font-medium">
+        {t('form.section.providerKey')}
+      </h2>
+      <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        {providerField}
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-medium">{t('form.key.label')}</span>
+          <div
+            className="flex min-h-9 flex-wrap items-center gap-2"
+            role="status"
+            data-testid="profile-key-state"
+          >
+            <StatusBadge tone={keyTone} variant="pill">
+              {keyText}
+            </StatusBadge>
+            {keyAction !== null ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => setKeyDialogOpen(true)}
+              >
+                {keyAction === 'add' ? t('form.key.add') : t('form.key.enter')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+
+  const extraDetails = (
+    <details
+      ref={extraDetailsRef}
+      data-testid="profile-extra"
+      open={simple ? true : extraHasValues}
+    >
+      {!simple ? (
+        <summary className="cursor-pointer text-lg font-medium">
+          {t('form.extraTitle')}
+        </summary>
+      ) : null}
+      <div className="mt-4 flex flex-col gap-6">
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('form.section.env')}</h2>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.env.hint')}
+          </p>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.env.applyHint')}
+          </p>
+          {form.envRows.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">{t('form.env.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('form.section.env')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('form.env.columnKey')}</TableHead>
+                    <TableHead scope="col">
+                      {t('form.env.columnValue')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.env.columnActions')}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {form.envRows.map((row, index) => {
+                    const number = index + 1
+                    const issue = envComputed.issues.get(row.id)
+                    const errorText =
+                      issue === undefined
+                        ? undefined
+                        : issue.kind === 'required'
+                          ? t('form.env.keyRequired')
+                          : t('form.env.duplicate', { key: issue.key })
+                    const shownError = fields.showError(`env.${index}`)
+                      ? errorText
+                      : undefined
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell>
+                          <Input
+                            ref={(element) => {
+                              if (element) {
+                                envKeyRefs.current.set(row.id, element)
+                              } else {
+                                envKeyRefs.current.delete(row.id)
+                              }
+                            }}
+                            mono
+                            autoComplete="off"
+                            aria-label={t('form.env.keyLabel', { number })}
+                            placeholder={t('form.env.keyPlaceholder')}
+                            value={row.key}
+                            disabled={submitting}
+                            aria-invalid={shownError ? true : undefined}
+                            onChange={(event) => {
+                              fields.touch(`env.${index}`)
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              key: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }}
+                          />
+                          {shownError ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {shownError}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            mono
+                            autoComplete="off"
+                            aria-label={t('form.env.valueLabel', {
+                              number,
+                            })}
+                            placeholder={t('form.env.valuePlaceholder')}
+                            value={row.value}
+                            disabled={submitting}
+                            onChange={(event) => {
+                              fields.touch(`env.${index}`)
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              value: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={submitting}
+                            aria-label={t('form.env.remove', { number })}
+                            onClick={() =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.filter(
+                                        (item) => item.id !== row.id,
+                                      ),
+                                    },
+                              )
+                            }
+                          >
+                            {t('form.env.remove', { number })}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={submitting}
+              aria-label={t('form.env.add')}
+              onClick={() =>
+                setForm((previous) =>
+                  previous === null
+                    ? previous
+                    : {
+                        ...previous,
+                        envRows: [
+                          ...previous.envRows,
+                          { id: createRowId(), key: '', value: '' },
+                        ],
+                      },
+                )
+              }
+            >
+              {t('form.env.add')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={submitting}
+              aria-label={t('form.env.import')}
+              onClick={() => {
+                setEnvImportOpen(true)
+              }}
+            >
+              {t('form.env.import')}
+            </Button>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('form.section.ports')}</h2>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.ports.hint')}
+          </p>
+          {form.portRows.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">{t('form.ports.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('form.section.ports')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">
+                      {t('form.ports.columnSandbox')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.ports.columnHost')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.ports.columnActions')}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {form.portRows.map((row, index) => {
+                    const number = index + 1
+                    const issue = portsComputed.issues.get(row.id)
+                    const sandboxError = issue?.sandbox
+                      ? issue.sandbox === 'required'
+                        ? t('form.ports.sandboxRequired')
+                        : t('form.ports.portInvalid')
+                      : undefined
+                    const hostError = issue?.host
+                      ? t('form.ports.portInvalid')
+                      : undefined
+                    const visible = fields.showError(`ports.${index}`)
+                    const shownSandboxError = visible ? sandboxError : undefined
+                    const shownHostError = visible ? hostError : undefined
+                    // Пустой порт хоста публикуется на порт песочницы
+                    const effectiveHost =
+                      parsePort(row.hostPort.trim()) ??
+                      parsePort(row.sandboxPort.trim())
+                    const hostBusyHint =
+                      hostError === undefined && effectiveHost !== null
+                        ? busyPortHint(effectiveHost)
+                        : undefined
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell>
+                          <Input
+                            ref={(element) => {
+                              if (element) {
+                                portSandboxRefs.current.set(row.id, element)
+                              } else {
+                                portSandboxRefs.current.delete(row.id)
+                              }
+                            }}
+                            mono
+                            inputMode="numeric"
+                            autoComplete="off"
+                            aria-label={t('form.ports.sandboxLabel', {
+                              number,
+                            })}
+                            value={row.sandboxPort}
+                            disabled={submitting}
+                            aria-invalid={shownSandboxError ? true : undefined}
+                            onChange={(event) => {
+                              fields.touch(`ports.${index}`)
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              sandboxPort: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }}
+                          />
+                          {shownSandboxError ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {shownSandboxError}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            ref={(element) => {
+                              if (element) {
+                                portHostRefs.current.set(row.id, element)
+                              } else {
+                                portHostRefs.current.delete(row.id)
+                              }
+                            }}
+                            mono
+                            inputMode="numeric"
+                            autoComplete="off"
+                            placeholder={t('form.ports.hostPlaceholder')}
+                            aria-label={t('form.ports.hostLabel', {
+                              number,
+                            })}
+                            value={row.hostPort}
+                            disabled={submitting}
+                            aria-invalid={shownHostError ? true : undefined}
+                            onChange={(event) => {
+                              fields.touch(`ports.${index}`)
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              hostPort: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }}
+                          />
+                          {shownHostError ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {shownHostError}
+                            </p>
+                          ) : null}
+                          {hostBusyHint ? (
+                            <p
+                              role="status"
+                              className="mt-1 mb-0 text-sm text-warning"
+                            >
+                              {hostBusyHint}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={submitting}
+                            aria-label={t('form.ports.remove', { number })}
+                            onClick={() =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.filter(
+                                        (item) => item.id !== row.id,
+                                      ),
+                                    },
+                              )
+                            }
+                          >
+                            {t('form.ports.remove', { number })}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={submitting}
+              aria-label={t('form.ports.add')}
+              onClick={() =>
+                setForm((previous) =>
+                  previous === null
+                    ? previous
+                    : {
+                        ...previous,
+                        portRows: [
+                          ...previous.portRows,
+                          {
+                            id: createRowId(),
+                            sandboxPort: '',
+                            hostPort: '',
+                          },
+                        ],
+                      },
+                )
+              }
+            >
+              {t('form.ports.add')}
+            </Button>
+          </div>
+        </section>
+
+        {!simple ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="m-0 text-lg font-medium">
+              {t('form.section.launch')}
+            </h2>
+            <Field
+              label={t('form.launch.openClientLabel')}
+              optional
+              hint={
+                openClient === 'terminal'
+                  ? t('form.launch.terminalHint')
+                  : t('form.launch.openClientHint')
+              }
+              className="max-w-xl"
+            >
+              <Select
+                value={openClient}
+                disabled={submitting}
+                onChange={(event) =>
+                  patch({ openClient: event.target.value as OpenClient })
+                }
+              >
+                <option value="browser">{t('form.launch.browser')}</option>
+                <option value="terminal">{t('form.launch.terminal')}</option>
+                <option value="none">{t('form.launch.none')}</option>
+              </Select>
+            </Field>
+            <div className="flex flex-col gap-1">
+              <Checkbox
+                label={t('form.launch.buildIfMissing')}
+                inputProps={{
+                  checked: form.buildIfMissing,
+                  disabled: submitting,
+                  onChange: (event) =>
+                    patch({ buildIfMissing: event.target.checked }),
+                }}
+              />
+              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                {t('form.launch.buildIfMissingHint')}
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Checkbox
+                label={t('form.launch.workspaceLink')}
+                inputProps={{
+                  checked: form.workspaceLink,
+                  disabled: submitting,
+                  onChange: (event) =>
+                    patch({ workspaceLink: event.target.checked }),
+                }}
+              />
+              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                {t('form.launch.workspaceLinkHint')}
+              </p>
+            </div>
+          </section>
+        ) : null}
+
+        {!simple ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="m-0 text-lg font-medium">
+              {t('form.section.server')}
+            </h2>
+            <Field
+              label={t('form.server.portLabel')}
+              optional
+              hint={serverPortHint}
+              error={visibleServerPortError}
+              className="max-w-[14rem]"
+            >
+              <Input
+                ref={serverPortRef}
+                mono
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={
+                  imageDocument.data?.server.port != null
+                    ? String(imageDocument.data.server.port)
+                    : t('form.server.portPlaceholder')
+                }
+                value={form.serverPort}
+                disabled={submitting}
+                onChange={(event) => {
+                  fields.touch('serverPort')
+                  patch({ serverPort: event.target.value })
+                }}
+              />
+            </Field>
+            {serverPortBusyHint ? (
+              <p
+                role="status"
+                className="m-0 max-w-[70ch] text-sm text-warning"
+              >
+                {serverPortBusyHint}
+              </p>
+            ) : null}
+            <div className="flex max-w-[70ch] flex-col gap-2">
+              <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
+                {t('form.server.passwordHint', {
+                  store: t(`form.server.store.${passwordStore}`),
+                })}{' '}
+                <Link
+                  to="/settings"
+                  aria-label={t('form.server.passwordSettings')}
+                  className="underline underline-offset-2"
+                >
+                  {t('form.server.passwordSettings')}
+                </Link>
+              </p>
+            </div>
+            {passwordStore === 'file' ? (
+              <p
+                role="alert"
+                className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"
+              >
+                {t('form.server.fileWarning')}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
+    </details>
+  )
+
   return (
     <section
       aria-label={
@@ -710,8 +1696,13 @@ export function ProfileForm({
             : t('form.newTitle')}
         </h1>
         <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {editing ? t('form.editSubtitle') : t('form.newSubtitle')}
+          {simple
+            ? t('form.employeeSubtitle')
+            : editing
+              ? t('form.editSubtitle')
+              : t('form.newSubtitle')}
         </p>
+        {employeeImageLine}
       </div>
 
       {existingSandbox ? (
@@ -773,1024 +1764,378 @@ export function ProfileForm({
           submit()
         }}
       >
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">{t('form.section.main')}</h2>
-          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-            <Field
-              label={t('form.title.label')}
-              optional
-              hint={t('form.title.hint')}
-            >
-              <Input
-                autoComplete="off"
-                value={form.title}
-                disabled={submitting}
-                onChange={(event) => changeTitle(event.target.value)}
-              />
-            </Field>
-            <Field
-              label={t('form.id.label')}
-              optional
-              hint={editing ? t('form.id.hint') : t('form.id.hintAuto')}
-              error={visibleIdError}
-            >
-              <Input
-                ref={idInputRef}
-                mono
-                autoComplete="off"
-                spellCheck={false}
-                pattern={editing ? undefined : PROFILE_ID_PATTERN.source}
-                value={form.id}
-                disabled={editing || submitting}
-                onChange={(event) => changeId(event.target.value)}
-              />
-            </Field>
-            <Field
-              label={t('form.image.label')}
-              required
-              hint={imageHint}
-              error={visibleImageError}
-              className="md:col-span-2"
-            >
-              <Select
-                ref={imageSelectRef}
-                value={form.image}
-                disabled={
-                  submitting || images.isPending || imageOptions.length === 0
-                }
-                onChange={(event) => changeImage(event.target.value)}
-              >
-                <option value="" disabled>
-                  {t('form.image.placeholder')}
-                </option>
-                {imageOptions.map((image) => (
-                  <option key={image.id} value={image.id}>
-                    {t('form.image.option', {
-                      title: image.title,
-                      id: image.id,
-                    })}
-                  </option>
-                ))}
-                {imageMissing ? (
-                  <option value={form.image}>{form.image}</option>
-                ) : null}
-              </Select>
-            </Field>
-            <Field
-              label={t('form.imageVersion.label')}
-              optional
-              hint={imageVersionHint}
-            >
-              <Input
-                mono
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={
-                  imageDocument.data?.version ??
-                  t('form.imageVersion.placeholder')
-                }
-                value={form.imageVersion}
-                disabled={submitting}
-                onChange={(event) =>
-                  patch({ imageVersion: event.target.value })
-                }
-              />
-            </Field>
-            <Field
-              label={t('form.library.label')}
-              optional
-              hint={
-                libraryOptions.length === 0
-                  ? t('form.library.none')
-                  : t('form.library.hint')
-              }
-            >
-              <Select
-                value={form.library}
-                disabled={
-                  submitting ||
-                  libraries.isPending ||
-                  libraryOptions.length === 0
-                }
-                onChange={(event) => patch({ library: event.target.value })}
-              >
-                {form.library === '' ? (
-                  <option value="">{t('form.library.none')}</option>
-                ) : null}
-                {libraryOptions.map((library) => (
-                  <option key={library.id} value={library.id}>
-                    {library.name}
-                  </option>
-                ))}
-                {libraryMissing ? (
-                  <option value={form.library}>{form.library}</option>
-                ) : null}
-              </Select>
-            </Field>
-            <Field
-              label={t('form.provider.label')}
-              optional
-              hint={
-                providerOptions.length === 0
-                  ? t('form.provider.none')
-                  : t('form.provider.hint')
-              }
-            >
-              <Select
-                value={form.provider}
-                disabled={
-                  submitting ||
-                  providers.isPending ||
-                  providerOptions.length === 0
-                }
-                onChange={(event) => patch({ provider: event.target.value })}
-              >
-                <option value="">{t('form.provider.default')}</option>
-                {providerOptions.map((provider) => (
-                  <option key={provider} value={provider}>
-                    {provider}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('form.section.sandbox')}
-          </h2>
-          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-            <div className="flex flex-col gap-1">
-              <Field
-                label={t('form.sandboxName.label')}
-                optional
-                hint={t('form.sandboxName.hint')}
-                error={visibleSandboxNameError}
-              >
-                <Input
-                  ref={sandboxNameRef}
-                  mono
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={form.sandboxName}
-                  disabled={submitting}
-                  aria-invalid={
-                    visibleSandboxNameError === undefined ? undefined : true
-                  }
-                  onChange={(event) => {
-                    fields.touch('sandboxName')
-                    patch({ sandboxName: event.target.value })
-                  }}
-                />
-              </Field>
-              {sandboxNameTaken && sandboxNameProblem === null ? (
-                <p role="status" className="m-0 text-sm text-warning">
-                  {t('form.sandboxName.taken', { name: sandboxNameTrimmed })}
-                </p>
-              ) : null}
-            </div>
-            <Field
-              label={t('form.mode.label')}
-              optional
-              hint={t('form.mode.hint')}
-            >
-              <Select
-                value={form.mode}
-                disabled={submitting}
-                onChange={(event) =>
-                  patch({ mode: event.target.value as SandboxMode })
-                }
-              >
-                <option value="server">{t('modes.server')}</option>
-                <option value="terminal">{t('modes.terminal')}</option>
-                <option value="none">{t('modes.none')}</option>
-              </Select>
-            </Field>
-            <Field
-              label={t('form.skills.label')}
-              optional
-              hint={t('form.skills.hint')}
-            >
-              <Select
-                value={form.skills ?? ''}
-                disabled={submitting}
-                onChange={(event) =>
-                  patch({
-                    skills:
-                      event.target.value === ''
-                        ? null
-                        : (event.target.value as SkillsMode),
-                  })
-                }
-              >
-                <option value="">{t('form.skills.default')}</option>
-                <option value="off">{t('form.skills.off')}</option>
-                <option value="readonly">{t('form.skills.readonly')}</option>
-                <option value="readwrite">{t('form.skills.readwrite')}</option>
-              </Select>
-            </Field>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('form.section.workspaces')}
-          </h2>
-          <Field
-            label={t('form.folders.primaryLabel')}
-            optional
-            hint={t('form.folders.primaryHint')}
-            className="max-w-2xl"
-          >
-            <div className="flex items-center gap-2">
-              <Input
-                ref={primaryPathRef}
-                mono
-                autoComplete="off"
-                placeholder={t('form.folders.pathPlaceholder')}
-                value={form.primaryPath}
-                disabled={submitting}
-                onChange={(event) => patch({ primaryPath: event.target.value })}
-              />
-              <Button
-                variant="secondary"
-                disabled={submitting}
-                onClick={() => setPicker({ kind: 'primary' })}
-              >
-                {t('form.folders.choose')}
-              </Button>
-            </div>
-          </Field>
-
-          <div className="flex flex-col gap-2">
-            <p className="m-0 font-medium">
-              {t('form.folders.additionalTitle')}
-            </p>
-            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {t('form.folders.additionalHint')}
-            </p>
-            {form.additional.map((row, index) => {
-              const number = index + 1
-              return (
-                <div
-                  key={row.id}
-                  className="flex flex-wrap items-start gap-3 rounded-sm border border-border p-2"
+        {simple ? (
+          <>
+            {employeeImageSection}
+            {employeeFolderSection}
+            {employeeProviderSection}
+            {extraDetails}
+            {resourcesSection}
+            {networkSection}
+          </>
+        ) : (
+          <>
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('form.section.main')}
+              </h2>
+              <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+                <Field
+                  label={t('form.title.label')}
+                  optional
+                  hint={t('form.title.hint')}
                 >
-                  <Field
-                    label={t('form.folders.pathLabel', { number })}
-                    optional
-                    className="min-w-[16rem] flex-1"
+                  <Input
+                    autoComplete="off"
+                    value={form.title}
+                    disabled={submitting}
+                    onChange={(event) => changeTitle(event.target.value)}
+                  />
+                </Field>
+                <Field
+                  label={t('form.id.label')}
+                  optional
+                  hint={editing ? t('form.id.hint') : t('form.id.hintAuto')}
+                  error={visibleIdError}
+                >
+                  <Input
+                    ref={idInputRef}
+                    mono
+                    autoComplete="off"
+                    spellCheck={false}
+                    pattern={editing ? undefined : PROFILE_ID_PATTERN.source}
+                    value={form.id}
+                    disabled={editing || submitting}
+                    onChange={(event) => changeId(event.target.value)}
+                  />
+                </Field>
+                {imageField}
+                <Field
+                  label={t('form.imageVersion.label')}
+                  optional
+                  hint={imageVersionHint}
+                >
+                  <Input
+                    mono
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={
+                      imageDocument.data?.version ??
+                      t('form.imageVersion.placeholder')
+                    }
+                    value={form.imageVersion}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      patch({ imageVersion: event.target.value })
+                    }
+                  />
+                </Field>
+                <Field
+                  label={t('form.library.label')}
+                  optional
+                  hint={
+                    libraryOptions.length === 0
+                      ? t('form.library.none')
+                      : t('form.library.hint')
+                  }
+                >
+                  <Select
+                    value={form.library}
+                    disabled={
+                      submitting ||
+                      libraries.isPending ||
+                      libraryOptions.length === 0
+                    }
+                    onChange={(event) => patch({ library: event.target.value })}
                   >
-                    <div className="flex items-center gap-2">
-                      <Input
-                        ref={(element) => {
-                          if (element) {
-                            additionalPathRefs.current.set(row.id, element)
-                          } else {
-                            additionalPathRefs.current.delete(row.id)
-                          }
-                        }}
-                        mono
-                        autoComplete="off"
-                        placeholder={t('form.folders.pathPlaceholder')}
-                        value={row.path}
-                        disabled={submitting}
-                        onChange={(event) =>
-                          setForm((previous) =>
-                            previous === null
-                              ? previous
-                              : {
-                                  ...previous,
-                                  additional: previous.additional.map((item) =>
-                                    item.id === row.id
-                                      ? { ...item, path: event.target.value }
-                                      : item,
-                                  ),
-                                },
-                          )
-                        }
-                      />
-                      <Button
-                        variant="secondary"
-                        disabled={submitting}
-                        onClick={() =>
-                          setPicker({ kind: 'additional', id: row.id })
-                        }
-                      >
-                        {t('form.folders.choose')}
-                      </Button>
-                    </div>
-                  </Field>
+                    {form.library === '' ? (
+                      <option value="">{t('form.library.none')}</option>
+                    ) : null}
+                    {libraryOptions.map((library) => (
+                      <option key={library.id} value={library.id}>
+                        {library.name}
+                      </option>
+                    ))}
+                    {libraryMissing ? (
+                      <option value={form.library}>{form.library}</option>
+                    ) : null}
+                  </Select>
+                </Field>
+                {providerField}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('form.section.sandbox')}
+              </h2>
+              <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+                <div className="flex flex-col gap-1">
                   <Field
-                    label={t('form.folders.targetLabel', { number })}
+                    label={t('form.sandboxName.label')}
                     optional
-                    hint={t('form.folders.targetHint')}
-                    className="min-w-[14rem] flex-1"
+                    hint={t('form.sandboxName.hint')}
+                    error={visibleSandboxNameError}
                   >
                     <Input
+                      ref={sandboxNameRef}
                       mono
                       autoComplete="off"
-                      placeholder={t('form.folders.targetPlaceholder')}
-                      value={row.target}
+                      spellCheck={false}
+                      value={form.sandboxName}
                       disabled={submitting}
-                      onChange={(event) =>
-                        setForm((previous) =>
-                          previous === null
-                            ? previous
-                            : {
-                                ...previous,
-                                additional: previous.additional.map((item) =>
-                                  item.id === row.id
-                                    ? { ...item, target: event.target.value }
-                                    : item,
-                                ),
-                              },
-                        )
+                      aria-invalid={
+                        visibleSandboxNameError === undefined ? undefined : true
                       }
-                    />
-                  </Field>
-                  <div className="flex items-center gap-2 pt-5">
-                    <Checkbox
-                      label={t('form.folders.readOnly')}
-                      inputProps={{
-                        checked: row.readOnly,
-                        disabled: submitting,
-                        onChange: (event) =>
-                          setForm((previous) =>
-                            previous === null
-                              ? previous
-                              : {
-                                  ...previous,
-                                  additional: previous.additional.map((item) =>
-                                    item.id === row.id
-                                      ? {
-                                          ...item,
-                                          readOnly: event.target.checked,
-                                        }
-                                      : item,
-                                  ),
-                                },
-                          ),
+                      onChange={(event) => {
+                        fields.touch('sandboxName')
+                        patch({ sandboxName: event.target.value })
                       }}
                     />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() =>
-                        setForm((previous) =>
-                          previous === null
-                            ? previous
-                            : {
-                                ...previous,
-                                additional: previous.additional.filter(
-                                  (item) => item.id !== row.id,
-                                ),
-                              },
-                        )
-                      }
-                    >
-                      {t('form.folders.remove', { number })}
-                    </Button>
-                  </div>
-                </div>
-              )
-            })}
-            <div>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={submitting}
-                onClick={() =>
-                  setForm((previous) =>
-                    previous === null
-                      ? previous
-                      : {
-                          ...previous,
-                          additional: [
-                            ...previous.additional,
-                            {
-                              id: createRowId(),
-                              path: '',
-                              target: '',
-                              readOnly: false,
-                            },
-                          ],
-                        },
-                  )
-                }
-              >
-                {t('form.folders.add')}
-              </Button>
-            </div>
-          </div>
-
-          {pendingWarnings.map((warning) => (
-            <div
-              key={warning.id}
-              role="alert"
-              className="sbx-banner flex max-w-3xl flex-col items-start gap-1"
-              data-tone="warning"
-            >
-              <p className="m-0 font-medium">
-                {warning.kind === 'network'
-                  ? t('form.folders.warningNetworkTitle')
-                  : t('form.folders.warningCloudTitle')}
-              </p>
-              <p className="sbx-muted m-0 text-sm">
-                {warning.kind === 'network'
-                  ? t('form.folders.warningNetworkText', {
-                      path: warning.path,
-                    })
-                  : t('form.folders.warningCloudText', {
-                      path: warning.path,
-                    })}
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => acknowledgeWarning(warning.id)}
-              >
-                {t('form.folders.warningContinue')}
-              </Button>
-            </div>
-          ))}
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('form.section.resources')}
-          </h2>
-          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
-            <Field
-              label={t('form.resources.cpusLabel')}
-              optional
-              hint={t('form.resources.cpusHint')}
-              error={visibleCpusError}
-            >
-              <Input
-                ref={cpusRef}
-                mono
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.cpus}
-                disabled={submitting}
-                onChange={(event) => {
-                  fields.touch('cpus')
-                  patch({ cpus: event.target.value })
-                }}
-              />
-            </Field>
-            <Field
-              label={t('form.resources.memoryLabel')}
-              optional
-              hint={t('form.resources.memoryHint')}
-              error={visibleMemoryError}
-            >
-              <Input
-                ref={memoryRef}
-                mono
-                autoComplete="off"
-                value={form.memory}
-                disabled={submitting}
-                onChange={(event) => {
-                  fields.touch('memory')
-                  patch({ memory: event.target.value })
-                }}
-              />
-            </Field>
-          </div>
-        </section>
-
-        <details
-          ref={extraDetailsRef}
-          data-testid="profile-extra"
-          open={extraHasValues}
-        >
-          <summary className="cursor-pointer text-lg font-medium">
-            {t('form.extraTitle')}
-          </summary>
-          <div className="mt-4 flex flex-col gap-6">
-            <section className="flex flex-col gap-3">
-              <h2 className="m-0 text-lg font-medium">
-                {t('form.section.env')}
-              </h2>
-              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                {t('form.env.hint')}
-              </p>
-              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                {t('form.env.applyHint')}
-              </p>
-              {form.envRows.length === 0 ? (
-                <p className="sbx-muted m-0 text-sm">{t('form.env.empty')}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table aria-label={t('form.section.env')}>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead scope="col">
-                          {t('form.env.columnKey')}
-                        </TableHead>
-                        <TableHead scope="col">
-                          {t('form.env.columnValue')}
-                        </TableHead>
-                        <TableHead scope="col">
-                          {t('form.env.columnActions')}
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {form.envRows.map((row, index) => {
-                        const number = index + 1
-                        const issue = envComputed.issues.get(row.id)
-                        const errorText =
-                          issue === undefined
-                            ? undefined
-                            : issue.kind === 'required'
-                              ? t('form.env.keyRequired')
-                              : t('form.env.duplicate', { key: issue.key })
-                        const shownError = fields.showError(`env.${index}`)
-                          ? errorText
-                          : undefined
-                        return (
-                          <TableRow key={row.id}>
-                            <TableCell>
-                              <Input
-                                ref={(element) => {
-                                  if (element) {
-                                    envKeyRefs.current.set(row.id, element)
-                                  } else {
-                                    envKeyRefs.current.delete(row.id)
-                                  }
-                                }}
-                                mono
-                                autoComplete="off"
-                                aria-label={t('form.env.keyLabel', { number })}
-                                placeholder={t('form.env.keyPlaceholder')}
-                                value={row.key}
-                                disabled={submitting}
-                                aria-invalid={shownError ? true : undefined}
-                                onChange={(event) => {
-                                  fields.touch(`env.${index}`)
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          envRows: previous.envRows.map(
-                                            (item) =>
-                                              item.id === row.id
-                                                ? {
-                                                    ...item,
-                                                    key: event.target.value,
-                                                  }
-                                                : item,
-                                          ),
-                                        },
-                                  )
-                                }}
-                              />
-                              {shownError ? (
-                                <p
-                                  role="alert"
-                                  className="mt-1 mb-0 text-sm text-danger"
-                                >
-                                  {shownError}
-                                </p>
-                              ) : null}
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                mono
-                                autoComplete="off"
-                                aria-label={t('form.env.valueLabel', {
-                                  number,
-                                })}
-                                placeholder={t('form.env.valuePlaceholder')}
-                                value={row.value}
-                                disabled={submitting}
-                                onChange={(event) => {
-                                  fields.touch(`env.${index}`)
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          envRows: previous.envRows.map(
-                                            (item) =>
-                                              item.id === row.id
-                                                ? {
-                                                    ...item,
-                                                    value: event.target.value,
-                                                  }
-                                                : item,
-                                          ),
-                                        },
-                                  )
-                                }}
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={submitting}
-                                aria-label={t('form.env.remove', { number })}
-                                onClick={() =>
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          envRows: previous.envRows.filter(
-                                            (item) => item.id !== row.id,
-                                          ),
-                                        },
-                                  )
-                                }
-                              >
-                                {t('form.env.remove', { number })}
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        )
+                  </Field>
+                  {sandboxNameTaken && sandboxNameProblem === null ? (
+                    <p role="status" className="m-0 text-sm text-warning">
+                      {t('form.sandboxName.taken', {
+                        name: sandboxNameTrimmed,
                       })}
-                    </TableBody>
-                  </Table>
+                    </p>
+                  ) : null}
                 </div>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  aria-label={t('form.env.add')}
-                  onClick={() =>
-                    setForm((previous) =>
-                      previous === null
-                        ? previous
-                        : {
-                            ...previous,
-                            envRows: [
-                              ...previous.envRows,
-                              { id: createRowId(), key: '', value: '' },
-                            ],
-                          },
-                    )
-                  }
+                <Field
+                  label={t('form.mode.label')}
+                  optional
+                  hint={t('form.mode.hint')}
                 >
-                  {t('form.env.add')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  aria-label={t('form.env.import')}
-                  onClick={() => {
-                    setEnvImportOpen(true)
-                  }}
-                >
-                  {t('form.env.import')}
-                </Button>
-              </div>
-            </section>
-
-            <section className="flex flex-col gap-3">
-              <h2 className="m-0 text-lg font-medium">
-                {t('form.section.ports')}
-              </h2>
-              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                {t('form.ports.hint')}
-              </p>
-              {form.portRows.length === 0 ? (
-                <p className="sbx-muted m-0 text-sm">{t('form.ports.empty')}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table aria-label={t('form.section.ports')}>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead scope="col">
-                          {t('form.ports.columnSandbox')}
-                        </TableHead>
-                        <TableHead scope="col">
-                          {t('form.ports.columnHost')}
-                        </TableHead>
-                        <TableHead scope="col">
-                          {t('form.ports.columnActions')}
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {form.portRows.map((row, index) => {
-                        const number = index + 1
-                        const issue = portsComputed.issues.get(row.id)
-                        const sandboxError = issue?.sandbox
-                          ? issue.sandbox === 'required'
-                            ? t('form.ports.sandboxRequired')
-                            : t('form.ports.portInvalid')
-                          : undefined
-                        const hostError = issue?.host
-                          ? t('form.ports.portInvalid')
-                          : undefined
-                        const visible = fields.showError(`ports.${index}`)
-                        const shownSandboxError = visible
-                          ? sandboxError
-                          : undefined
-                        const shownHostError = visible ? hostError : undefined
-                        // Пустой порт хоста публикуется на порт песочницы
-                        const effectiveHost =
-                          parsePort(row.hostPort.trim()) ??
-                          parsePort(row.sandboxPort.trim())
-                        const hostBusyHint =
-                          hostError === undefined && effectiveHost !== null
-                            ? busyPortHint(effectiveHost)
-                            : undefined
-                        return (
-                          <TableRow key={row.id}>
-                            <TableCell>
-                              <Input
-                                ref={(element) => {
-                                  if (element) {
-                                    portSandboxRefs.current.set(row.id, element)
-                                  } else {
-                                    portSandboxRefs.current.delete(row.id)
-                                  }
-                                }}
-                                mono
-                                inputMode="numeric"
-                                autoComplete="off"
-                                aria-label={t('form.ports.sandboxLabel', {
-                                  number,
-                                })}
-                                value={row.sandboxPort}
-                                disabled={submitting}
-                                aria-invalid={
-                                  shownSandboxError ? true : undefined
-                                }
-                                onChange={(event) => {
-                                  fields.touch(`ports.${index}`)
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          portRows: previous.portRows.map(
-                                            (item) =>
-                                              item.id === row.id
-                                                ? {
-                                                    ...item,
-                                                    sandboxPort:
-                                                      event.target.value,
-                                                  }
-                                                : item,
-                                          ),
-                                        },
-                                  )
-                                }}
-                              />
-                              {shownSandboxError ? (
-                                <p
-                                  role="alert"
-                                  className="mt-1 mb-0 text-sm text-danger"
-                                >
-                                  {shownSandboxError}
-                                </p>
-                              ) : null}
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                ref={(element) => {
-                                  if (element) {
-                                    portHostRefs.current.set(row.id, element)
-                                  } else {
-                                    portHostRefs.current.delete(row.id)
-                                  }
-                                }}
-                                mono
-                                inputMode="numeric"
-                                autoComplete="off"
-                                placeholder={t('form.ports.hostPlaceholder')}
-                                aria-label={t('form.ports.hostLabel', {
-                                  number,
-                                })}
-                                value={row.hostPort}
-                                disabled={submitting}
-                                aria-invalid={shownHostError ? true : undefined}
-                                onChange={(event) => {
-                                  fields.touch(`ports.${index}`)
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          portRows: previous.portRows.map(
-                                            (item) =>
-                                              item.id === row.id
-                                                ? {
-                                                    ...item,
-                                                    hostPort:
-                                                      event.target.value,
-                                                  }
-                                                : item,
-                                          ),
-                                        },
-                                  )
-                                }}
-                              />
-                              {shownHostError ? (
-                                <p
-                                  role="alert"
-                                  className="mt-1 mb-0 text-sm text-danger"
-                                >
-                                  {shownHostError}
-                                </p>
-                              ) : null}
-                              {hostBusyHint ? (
-                                <p
-                                  role="status"
-                                  className="mt-1 mb-0 text-sm text-warning"
-                                >
-                                  {hostBusyHint}
-                                </p>
-                              ) : null}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={submitting}
-                                aria-label={t('form.ports.remove', { number })}
-                                onClick={() =>
-                                  setForm((previous) =>
-                                    previous === null
-                                      ? previous
-                                      : {
-                                          ...previous,
-                                          portRows: previous.portRows.filter(
-                                            (item) => item.id !== row.id,
-                                          ),
-                                        },
-                                  )
-                                }
-                              >
-                                {t('form.ports.remove', { number })}
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-              <div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={submitting}
-                  aria-label={t('form.ports.add')}
-                  onClick={() =>
-                    setForm((previous) =>
-                      previous === null
-                        ? previous
-                        : {
-                            ...previous,
-                            portRows: [
-                              ...previous.portRows,
-                              {
-                                id: createRowId(),
-                                sandboxPort: '',
-                                hostPort: '',
-                              },
-                            ],
-                          },
-                    )
-                  }
-                >
-                  {t('form.ports.add')}
-                </Button>
-              </div>
-            </section>
-
-            <section className="flex flex-col gap-3">
-              <h2 className="m-0 text-lg font-medium">
-                {t('form.section.launch')}
-              </h2>
-              <Field
-                label={t('form.launch.openClientLabel')}
-                optional
-                hint={
-                  openClient === 'terminal'
-                    ? t('form.launch.terminalHint')
-                    : t('form.launch.openClientHint')
-                }
-                className="max-w-xl"
-              >
-                <Select
-                  value={openClient}
-                  disabled={submitting}
-                  onChange={(event) =>
-                    patch({ openClient: event.target.value as OpenClient })
-                  }
-                >
-                  <option value="browser">{t('form.launch.browser')}</option>
-                  <option value="terminal">{t('form.launch.terminal')}</option>
-                  <option value="none">{t('form.launch.none')}</option>
-                </Select>
-              </Field>
-              <div className="flex flex-col gap-1">
-                <Checkbox
-                  label={t('form.launch.buildIfMissing')}
-                  inputProps={{
-                    checked: form.buildIfMissing,
-                    disabled: submitting,
-                    onChange: (event) =>
-                      patch({ buildIfMissing: event.target.checked }),
-                  }}
-                />
-                <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                  {t('form.launch.buildIfMissingHint')}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Checkbox
-                  label={t('form.launch.workspaceLink')}
-                  inputProps={{
-                    checked: form.workspaceLink,
-                    disabled: submitting,
-                    onChange: (event) =>
-                      patch({ workspaceLink: event.target.checked }),
-                  }}
-                />
-                <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                  {t('form.launch.workspaceLinkHint')}
-                </p>
-              </div>
-            </section>
-
-            <section className="flex flex-col gap-3">
-              <h2 className="m-0 text-lg font-medium">
-                {t('form.section.server')}
-              </h2>
-              <Field
-                label={t('form.server.portLabel')}
-                optional
-                hint={serverPortHint}
-                error={visibleServerPortError}
-                className="max-w-[14rem]"
-              >
-                <Input
-                  ref={serverPortRef}
-                  mono
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder={
-                    imageDocument.data?.server.port != null
-                      ? String(imageDocument.data.server.port)
-                      : t('form.server.portPlaceholder')
-                  }
-                  value={form.serverPort}
-                  disabled={submitting}
-                  onChange={(event) => {
-                    fields.touch('serverPort')
-                    patch({ serverPort: event.target.value })
-                  }}
-                />
-              </Field>
-              {serverPortBusyHint ? (
-                <p
-                  role="status"
-                  className="m-0 max-w-[70ch] text-sm text-warning"
-                >
-                  {serverPortBusyHint}
-                </p>
-              ) : null}
-              <div className="flex max-w-[70ch] flex-col gap-2">
-                <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
-                  {t('form.server.passwordHint', {
-                    store: t(`form.server.store.${passwordStore}`),
-                  })}{' '}
-                  <Link
-                    to="/settings"
-                    aria-label={t('form.server.passwordSettings')}
-                    className="underline underline-offset-2"
+                  <Select
+                    value={form.mode}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      patch({ mode: event.target.value as SandboxMode })
+                    }
                   >
-                    {t('form.server.passwordSettings')}
-                  </Link>
-                </p>
-              </div>
-              {passwordStore === 'file' ? (
-                <p
-                  role="alert"
-                  className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"
+                    <option value="server">{t('modes.server')}</option>
+                    <option value="terminal">{t('modes.terminal')}</option>
+                    <option value="none">{t('modes.none')}</option>
+                  </Select>
+                </Field>
+                <Field
+                  label={t('form.skills.label')}
+                  optional
+                  hint={t('form.skills.hint')}
                 >
-                  {t('form.server.fileWarning')}
-                </p>
-              ) : null}
+                  <Select
+                    value={form.skills ?? ''}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      patch({
+                        skills:
+                          event.target.value === ''
+                            ? null
+                            : (event.target.value as SkillsMode),
+                      })
+                    }
+                  >
+                    <option value="">{t('form.skills.default')}</option>
+                    <option value="off">{t('form.skills.off')}</option>
+                    <option value="readonly">
+                      {t('form.skills.readonly')}
+                    </option>
+                    <option value="readwrite">
+                      {t('form.skills.readwrite')}
+                    </option>
+                  </Select>
+                </Field>
+              </div>
             </section>
-          </div>
-        </details>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('form.section.workspaces')}
+              </h2>
+              {primaryFolderField}
+
+              <div className="flex flex-col gap-2">
+                <p className="m-0 font-medium">
+                  {t('form.folders.additionalTitle')}
+                </p>
+                <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                  {t('form.folders.additionalHint')}
+                </p>
+                {form.additional.map((row, index) => {
+                  const number = index + 1
+                  return (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-start gap-3 rounded-sm border border-border p-2"
+                    >
+                      <Field
+                        label={t('form.folders.pathLabel', { number })}
+                        optional
+                        className="min-w-[16rem] flex-1"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Input
+                            ref={(element) => {
+                              if (element) {
+                                additionalPathRefs.current.set(row.id, element)
+                              } else {
+                                additionalPathRefs.current.delete(row.id)
+                              }
+                            }}
+                            mono
+                            autoComplete="off"
+                            placeholder={t('form.folders.pathPlaceholder')}
+                            value={row.path}
+                            disabled={submitting}
+                            onChange={(event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      additional: previous.additional.map(
+                                        (item) =>
+                                          item.id === row.id
+                                            ? {
+                                                ...item,
+                                                path: event.target.value,
+                                              }
+                                            : item,
+                                      ),
+                                    },
+                              )
+                            }
+                          />
+                          <Button
+                            variant="secondary"
+                            disabled={submitting}
+                            onClick={() =>
+                              setPicker({ kind: 'additional', id: row.id })
+                            }
+                          >
+                            {t('form.folders.choose')}
+                          </Button>
+                        </div>
+                      </Field>
+                      <Field
+                        label={t('form.folders.targetLabel', { number })}
+                        optional
+                        hint={t('form.folders.targetHint')}
+                        className="min-w-[14rem] flex-1"
+                      >
+                        <Input
+                          mono
+                          autoComplete="off"
+                          placeholder={t('form.folders.targetPlaceholder')}
+                          value={row.target}
+                          disabled={submitting}
+                          onChange={(event) =>
+                            setForm((previous) =>
+                              previous === null
+                                ? previous
+                                : {
+                                    ...previous,
+                                    additional: previous.additional.map(
+                                      (item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              target: event.target.value,
+                                            }
+                                          : item,
+                                    ),
+                                  },
+                            )
+                          }
+                        />
+                      </Field>
+                      <div className="flex items-center gap-2 pt-5">
+                        <Checkbox
+                          label={t('form.folders.readOnly')}
+                          inputProps={{
+                            checked: row.readOnly,
+                            disabled: submitting,
+                            onChange: (event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      additional: previous.additional.map(
+                                        (item) =>
+                                          item.id === row.id
+                                            ? {
+                                                ...item,
+                                                readOnly: event.target.checked,
+                                              }
+                                            : item,
+                                      ),
+                                    },
+                              ),
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() =>
+                            setForm((previous) =>
+                              previous === null
+                                ? previous
+                                : {
+                                    ...previous,
+                                    additional: previous.additional.filter(
+                                      (item) => item.id !== row.id,
+                                    ),
+                                  },
+                            )
+                          }
+                        >
+                          {t('form.folders.remove', { number })}
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })}
+                <div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() =>
+                      setForm((previous) =>
+                        previous === null
+                          ? previous
+                          : {
+                              ...previous,
+                              additional: [
+                                ...previous.additional,
+                                {
+                                  id: createRowId(),
+                                  path: '',
+                                  target: '',
+                                  readOnly: false,
+                                },
+                              ],
+                            },
+                      )
+                    }
+                  >
+                    {t('form.folders.add')}
+                  </Button>
+                </div>
+              </div>
+
+              {warningsBlock}
+            </section>
+
+            {resourcesSection}
+
+            {networkSection}
+
+            {extraDetails}
+          </>
+        )}
 
         {submitError ? (
           <div className="flex flex-col items-start gap-2">
@@ -1974,6 +2319,17 @@ export function ProfileForm({
           ) : null}
         </div>
       </Dialog>
+
+      {keyDialogOpen ? (
+        <KeyEntryDialog
+          initialProvider={effectiveProvider}
+          onClose={() => setKeyDialogOpen(false)}
+          onSaved={() => {
+            setKeyDialogOpen(false)
+            void queryClient.invalidateQueries({ queryKey: providerListKey })
+          }}
+        />
+      ) : null}
     </section>
   )
 }

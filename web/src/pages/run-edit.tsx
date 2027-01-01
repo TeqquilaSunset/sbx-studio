@@ -12,6 +12,7 @@ import { profileErrorBody } from '@/features/runs/error-body'
 import { useProfile } from '@/features/runs/use-profiles'
 import { BackLink } from '@/features/shell/BackLink'
 import { useBackAction } from '@/features/shell/use-back-action'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
@@ -20,6 +21,7 @@ export function RunEditPage() {
   const { t, i18n } = useTranslation('runs')
   const { id } = useParams({ from: '/runs/$id' })
   const location = useLocation()
+  const simple = useSimpleInterface()
   const profile = useProfile(id)
   const backAction = useBackAction({
     to: '/runs',
@@ -91,7 +93,10 @@ export function RunEditPage() {
         initial={profile.data.profile}
         savedNotice={state?.profileSaved === true}
       />
-      <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      {/* В режиме сотрудника пароль сервера — техническая подробность за образом */}
+      {simple ? null : (
+        <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
+      )}
     </div>
   )
 }

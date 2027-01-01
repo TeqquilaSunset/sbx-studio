@@ -114,7 +114,9 @@
       "env": "Environment variables",
       "ports": "Ports",
       "launch": "Post-launch actions",
-      "server": "Agent server"
+      "server": "Agent server",
+      "providerKey": "Provider and key",
+      "network": "Network"
     },
     "id": {
       "label": "Identifier",
@@ -200,16 +202,34 @@
       "warningNetworkText": "Folder {{path}} is on a network drive (UNC): the agent and builds may be slow, availability depends on the network.",
       "warningCloudTitle": "Cloud-synced folder",
       "warningCloudText": "Folder {{path}} is synced with cloud storage: the agent may be slow and files may change while it works.",
-      "warningContinue": "Continue"
+      "warningContinue": "Continue",
+      "projectLabel": "Project folder",
+      "projectHint": "Project folder on this machine; you can leave it empty."
     },
     "resources": {
       "cpusLabel": "CPU",
-      "cpusHint": "A positive integer; empty means the sbx default.",
+      "cpusHint": "A positive integer; empty means the default.",
       "memoryLabel": "Memory",
-      "memoryHint": "For example 2g or 512m; empty means the sbx default.",
+      "memoryHint": "For example 2g or 512m; empty means the default.",
       "cpusInvalid": "CPU must be a positive integer",
       "memoryInvalid": "Memory is written as 2g or 512m",
-      "memoryMin": "Memory must be at least 512m"
+      "memoryMin": "Memory must be at least 512m",
+      "cpuPart": "{{cpus}} CPU",
+      "imageHint": "Recommended by the image: {{values}}",
+      "companyHint": "Company default: {{values}}",
+      "defaultHint": "Empty means the default in order: image recommendation → company setting → half of the sbx machine.",
+      "machineCpus": "Machine: {{cpus}}",
+      "machineWithMemory": "Machine: {{cpus}}, {{memory}}",
+      "used": " · running sandboxes use: {{values}}",
+      "usedUnknown": " · usage unknown",
+      "sandboxesPart": "sandboxes: {{count}}",
+      "warningTitle": "The machine may lack resources:",
+      "warning": {
+        "cpusOverMachine": "Requested CPU: {{requested}} — more than on the machine ({{machine}}).",
+        "memoryOverMachine": "Requested memory: {{requested}} — more than on the machine ({{machine}}).",
+        "cpusWithUsed": "CPU needed together with running sandboxes: {{total}} (used {{used}}, requested {{requested}}) — more than on the machine ({{machine}}).",
+        "memoryWithUsed": "Memory needed together with running sandboxes: {{total}} (used {{used}}, requested {{requested}}) — more than on the machine ({{machine}})."
+      }
     },
     "env": {
       "hint": "Sandbox environment variables: key and value.",
@@ -287,7 +307,33 @@
       "text": "Changes will take effect the next time the sandbox is created. To apply them now, delete sandbox {{name}} and launch the profile again.",
       "onRestart": "The provider, mode, client and workspace link are applied on the next profile launch; the password and server port — after the sandbox is restarted."
     },
-    "saveAndLaunch": "Save and launch"
+    "saveAndLaunch": "Save and launch",
+    "employeeSubtitle": "What an employee configures over a ready image: project folder, provider and key, variables, ports, resources and allowed hosts.",
+    "employee": {
+      "image": "Image: {{image}}"
+    },
+    "key": {
+      "label": "Key",
+      "checking": "Checking the key…",
+      "noProvider": "No provider selected — no key needed",
+      "notNeeded": "This provider needs no key",
+      "present": "Key is set",
+      "absent": "Key is not set",
+      "unknown": "Key state is unknown",
+      "add": "Add key",
+      "enter": "Enter key"
+    },
+    "network": {
+      "hint": "Hosts allowed on top of the image: applied on every launch.",
+      "empty": "No remembered hosts",
+      "listLabel": "Allowed hosts on top of the image",
+      "hostLabel": "New host",
+      "hostPlaceholder": "api.example.com:443",
+      "add": "Add host",
+      "remove": "Remove host {{host}}",
+      "removeShort": "Remove",
+      "duplicate": "Host “{{host}}” is already in the list"
+    }
   },
   "password": {
     "title": "Server password",
