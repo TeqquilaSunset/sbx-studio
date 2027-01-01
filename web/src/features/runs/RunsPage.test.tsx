@@ -11,6 +11,7 @@ import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
 import type {
+  Operation,
   ProfileExport,
   ProfileImportResult,
   ProfileView,
@@ -404,5 +405,144 @@ describe('RunsPage', () => {
     expect(
       screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
     ).toHaveAttribute('href', '/library')
+  })
+
+  it('доступна новая версия: пометка на карточке, переключение и автозапуск после пересоздания', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const view: ProfileView = {
+      profile: { ...base.profile, imageVersion: '1.0.0' },
+      sandbox: { name: 'demo-opencode', state: 'running', agent: 'opencode' },
+      address: null,
+    }
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [view],
+      unreadableFiles: [],
+    })
+    vi.spyOn(api, 'listStores').mockResolvedValue([
+      {
+        id: 'corp-nexus',
+        title: 'Корпоративный Nexus',
+        kind: 'oci',
+        endpoint: 'nexus.corp.local:8443',
+        namespace: 'sbx',
+        pathPrefix: null,
+        auth: { method: 'anonymous' },
+        baseHash: 'h-nexus',
+        ca: null,
+        file: null,
+        publicationCount: 1,
+        credentialPresent: false,
+      },
+    ])
+    const item = (version: string) => ({
+      image: 'opencode',
+      version,
+      title: 'OpenCode',
+      size: 1000,
+      createdAt: '2026-12-10T10:00:00.000Z',
+      digest: `sha256:${version}`,
+      reference: `nexus.corp.local:8443/sbx/opencode:${version}`,
+      present: false,
+      published: false,
+    })
+    vi.spyOn(api, 'catalog').mockResolvedValue({
+      store: 'corp-nexus',
+      checkedAt: '2026-12-16T10:00:00.000Z',
+      items: [item('1.0.0'), item('2.0.0')],
+    })
+    vi.spyOn(api, 'readImage').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        version: '2.0.0',
+        volumes: [{ path: '/home/agent/.local/share/opencode', size: '2g' }],
+      },
+      hash: 'h-image',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const timestamp = '2026-12-16T10:00:00.000Z'
+    const switchOp: Operation = {
+      id: 'op-switch',
+      type: 'profile.switch_release',
+      status: 'succeeded',
+      title: {
+        code: 'op.profile.switch_release',
+        params: { id: 'demo-opencode', title: 'OpenCode' },
+      },
+      object: 'demo-opencode',
+      queueClass: 'sandbox:demo-opencode',
+      createdAt: timestamp,
+      startedAt: timestamp,
+      finishedAt: timestamp,
+      steps: [
+        {
+          id: 'profile',
+          title: { code: 'step.switch.profile', params: {} },
+          status: 'succeeded',
+          detail: { id: 'demo-opencode', version: '2.0.0' },
+          startedAt: timestamp,
+          finishedAt: timestamp,
+        },
+        {
+          id: 'sandbox',
+          title: { code: 'step.switch.sandbox', params: {} },
+          status: 'succeeded',
+          detail: { sandbox: 'demo-opencode', removed: true },
+          startedAt: timestamp,
+          finishedAt: timestamp,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    const launchOp: Operation = {
+      ...switchOp,
+      id: 'op-launch-after-switch',
+      type: 'profile.launch',
+      title: {
+        code: 'op.profile.launch',
+        params: { id: 'demo-opencode', title: 'OpenCode' },
+      },
+      steps: [],
+    }
+    const switchSpy = vi
+      .spyOn(api, 'switchProfileRelease')
+      .mockResolvedValue(switchOp)
+    const launchSpy = vi.spyOn(api, 'launchProfile').mockResolvedValue(launchOp)
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === switchOp.id ? switchOp : launchOp,
+    )
+    renderRuns()
+
+    const card = await screen.findByTestId('profile-card')
+    const notice = await within(card).findByTestId('profile-release-update')
+    expect(notice).toHaveTextContent('Доступна версия 2.0.0')
+    await user.click(within(card).getByRole('button', { name: 'Переключить' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Переключить профиль «OpenCode»?',
+    })
+    expect(
+      await within(dialog).findByTestId('switch-agent-data-kept'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Песочница «demo-opencode» будет удалена и пересоздана на новой версии.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Переключить' }),
+    )
+
+    await waitFor(() =>
+      expect(switchSpy).toHaveBeenCalledWith('demo-opencode', {
+        version: '2.0.0',
+      }),
+    )
+    await waitFor(() => expect(launchSpy).toHaveBeenCalledWith('demo-opencode'))
   })
 })

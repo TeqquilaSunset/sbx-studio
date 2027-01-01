@@ -367,6 +367,29 @@ async def run_stop(
 # --- удаление ----------------------------------------------------------------
 
 
+async def verify_sandbox_removed(ctx: OperationContext, client: SbxApi, name: str) -> None:
+    """Сверка отсутствия песочницы в списке ``sbx ls``; осталась — ``sandbox.not_removed``."""
+    remaining = await call_cli(ctx, client, client.list_sandboxes)
+    if any(summary.name == name for summary in remaining):
+        await ctx.log(f"sandbox {name} is still present after removal", level=LogLevel.ERROR)
+        raise CodeError(
+            ErrorBody(
+                code="sandbox.not_removed",
+                params={"name": name},
+                technical=f"sandbox {name} is still present after removal",
+            )
+        )
+
+
+async def remove_sandbox_force(ctx: OperationContext, client: SbxApi, name: str) -> None:
+    """Удаляет песочницу ``sbx rm --force`` и сверяет отсутствие в списке.
+
+    Общая часть удаления без шагов операции: шаги ведёт вызывающий обработчик.
+    """
+    await call_cli(ctx, client, client.remove_sandbox, name)
+    await verify_sandbox_removed(ctx, client, name)
+
+
 async def _remove_sandbox_steps(
     ctx: OperationContext,
     client: SbxApi,
@@ -388,17 +411,11 @@ async def _remove_sandbox_steps(
 
     await checkpoint(ctx)
     ctx.step(verify_step, _step_title("verify"), StepStatus.RUNNING)
-    remaining = await call_cli(ctx, client, client.list_sandboxes)
-    if any(summary.name == name for summary in remaining):
-        await ctx.log(f"sandbox {name} is still present after removal", level=LogLevel.ERROR)
+    try:
+        await verify_sandbox_removed(ctx, client, name)
+    except CodeError:
         ctx.step(verify_step, _step_title("verify"), StepStatus.FAILED, detail={"removed": False})
-        raise CodeError(
-            ErrorBody(
-                code="sandbox.not_removed",
-                params={"name": name},
-                technical=f"sandbox {name} is still present after removal",
-            )
-        )
+        raise
     ctx.step(verify_step, _step_title("verify"), StepStatus.SUCCEEDED, detail={"removed": True})
 
 
@@ -565,9 +582,11 @@ __all__ = [
     "NOT_FOUND_DETAIL",
     "SYSTEM_SANDBOX_AGENT",
     "SYSTEM_SANDBOX_NAME",
+    "remove_sandbox_force",
     "run_cleanup",
     "run_create",
     "run_remove",
     "run_start",
     "run_stop",
+    "verify_sandbox_removed",
 ]

@@ -35,6 +35,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "sandbox.remove",
         "sandbox.cleanup",
         "profile.launch",
+        "profile.switch_release",
         "policy.apply",
         "policy.approval",
         "policy.init",
@@ -119,6 +120,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "policy.rule",
         "policy.rule.remove",
         "profile.launch",
+        "profile.switch_release",
         "provider.switch",
         "sandbox.cleanup",
         "sandbox.create",
@@ -169,6 +171,7 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("sandbox.create").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.stop").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.remove").queue_for("web") == "sandbox:web"
+    assert registry.require("profile.switch_release").queue_for("web") == "sandbox:web"
     assert registry.require("store.fetch").queue_for("ghcr") == "store:ghcr"
     assert registry.require("dist.push").queue_for("nexus") == "store:nexus"
     assert registry.require("library.check").queue_for("main") == "library:main"

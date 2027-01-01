@@ -19,6 +19,8 @@ import type {
 import { downloadText } from '@/shared/lib/download-text'
 import { profileErrorBody } from './error-body'
 import { validateProfileId } from './model'
+import { SwitchReleaseDialog } from './SwitchReleaseDialog'
+import type { ReleaseUpdate } from '@/features/catalog/model'
 import { ErrorCard } from '@/features/shell/states'
 import { hintText, messageText } from '@/features/shell/message-text'
 import { ActionMenu } from '@/shared/ui/action-menu'
@@ -67,7 +69,13 @@ function foldersOf(view: ProfileView): string[] {
   return folders
 }
 
-export function ProfileCard({ view }: { view: ProfileView }) {
+export function ProfileCard({
+  view,
+  update = null,
+}: {
+  view: ProfileView
+  update?: ReleaseUpdate | null
+}) {
   const { t, i18n } = useTranslation('runs')
   const { t: tCommon } = useTranslation('common')
   const navigate = useNavigate()
@@ -75,6 +83,7 @@ export function ProfileCard({ view }: { view: ProfileView }) {
   const remove = useDeleteProfile()
   const duplicate = useDuplicateProfile()
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [switchOpen, setSwitchOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<ReturnType<
     typeof profileErrorBody
   > | null>(null)
@@ -342,6 +351,24 @@ export function ProfileCard({ view }: { view: ProfileView }) {
         ) : null}
       </dl>
 
+      {update ? (
+        <div
+          data-testid="profile-release-update"
+          className="flex flex-wrap items-center gap-2 rounded-sm border border-warning bg-surface-2 px-3 py-2 text-sm"
+        >
+          <span className="font-medium text-warning">
+            {t('update.available', { version: update.latestVersion })}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setSwitchOpen(true)}
+          >
+            {t('update.switch')}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
@@ -430,6 +457,14 @@ export function ProfileCard({ view }: { view: ProfileView }) {
           onDismiss={() => {
             setShortcutNotice(null)
           }}
+        />
+      ) : null}
+
+      {switchOpen && update ? (
+        <SwitchReleaseDialog
+          open
+          targets={[{ profile: view, version: update.latestVersion }]}
+          onClose={() => setSwitchOpen(false)}
         />
       ) : null}
 

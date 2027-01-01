@@ -9,7 +9,14 @@ from typing import cast
 
 import pytest
 
-from sbx_studio.library.models import Image, ImageResources, Provider
+from sbx_studio.library.models import (
+    AGENT_DATA_VOLUME_PATH,
+    Image,
+    ImageResources,
+    ImageVolume,
+    Provider,
+    image_persists_agent_data,
+)
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.validate import (
     validate_document,
@@ -105,6 +112,7 @@ def _schema2_passport(
         providers=[_provider(provider_id, certificates=["demo-ca"])],
         certificate_pems=[PassportCertificate(name="demo-ca", pem=DEMO_PEM)],
         resources=ImageResources(cpus=2, memory="4g"),
+        volumes=[ImageVolume(path=AGENT_DATA_VOLUME_PATH, size="2g", mode="0755")],
     )
 
 
@@ -112,7 +120,7 @@ def test_schema2_labels_roundtrip_and_are_compact() -> None:
     passport = _schema2_passport()
     labels = passport_to_labels(passport)
 
-    assert len(labels) == 19
+    assert len(labels) == 20
     providers_label = labels[f"{PASSPORT_LABEL_PREFIX}providers"]
     assert ": " not in providers_label and ", " not in providers_label
     assert json.loads(providers_label)[0]["endpoint"] == "https://api.corp.test/v1"
@@ -121,6 +129,11 @@ def test_schema2_labels_roundtrip_and_are_compact() -> None:
         "cpus": 2,
         "memory": "4g",
     }
+    assert json.loads(labels[f"{PASSPORT_LABEL_PREFIX}volumes"]) == [
+        {"path": AGENT_DATA_VOLUME_PATH, "size": "2g", "mode": "0755", "tmpfs": False}
+    ]
+    volumes_label = labels[f"{PASSPORT_LABEL_PREFIX}volumes"]
+    assert ": " not in volumes_label and ", " not in volumes_label
 
     decoded = passport_from_labels(labels)
     assert decoded == passport
@@ -130,6 +143,7 @@ def test_schema2_labels_roundtrip_and_are_compact() -> None:
     assert decoded.providers[0].auth.secret is not None
     assert decoded.providers[0].auth.secret.env == "CORP_API_KEY"
     assert decoded.resources == ImageResources(cpus=2, memory="4g")
+    assert decoded.volumes == passport.volumes
 
 
 def test_empty_schema2_fields_are_not_written_and_schema1_reads_as_before() -> None:
@@ -138,6 +152,7 @@ def test_empty_schema2_fields_are_not_written_and_schema1_reads_as_before() -> N
     assert f"{PASSPORT_LABEL_PREFIX}providers" not in labels
     assert f"{PASSPORT_LABEL_PREFIX}certificatePems" not in labels
     assert f"{PASSPORT_LABEL_PREFIX}resources" not in labels
+    assert f"{PASSPORT_LABEL_PREFIX}volumes" not in labels
     decoded = passport_from_labels(labels)
     assert decoded == minimal
     assert decoded is not None and decoded.schema == 2
@@ -155,6 +170,7 @@ def test_empty_schema2_fields_are_not_written_and_schema1_reads_as_before() -> N
     assert legacy.providers == []
     assert legacy.certificate_pems == []
     assert legacy.resources is None
+    assert legacy.volumes == []
 
 
 @pytest.mark.parametrize(
@@ -169,6 +185,9 @@ def test_empty_schema2_fields_are_not_written_and_schema1_reads_as_before() -> N
         ("resources", "{}"),
         ("resources", "null"),
         ("resources", '{"cpus":0}'),
+        ("volumes", "not-json"),
+        ("volumes", '{"path":"/home/agent/.local/share/opencode"}'),
+        ("volumes", '[{"size":"2g"}]'),
     ],
 )
 def test_broken_schema2_labels_raise_value_error(suffix: str, value: str) -> None:
@@ -488,3 +507,111 @@ def test_schema2_passport_can_be_released_from_demo_provider_group(tmp_path: Pat
     assert [item.name for item in passport.certificate_pems] == ["demo-ca"]
     assert passport.provider == "demo-cloud"
     assert passport.certificates == ["demo-ca"]
+
+
+def test_release_passport_carries_volumes_and_image_from_passport_restores_them(
+    tmp_path: Path,
+) -> None:
+    service = _demo_service(tmp_path)
+    bound = service.current()
+    bound.write_document(
+        "image",
+        "volume-image",
+        {
+            "schema": 1,
+            "title": "Volume image",
+            "version": "1.0.0",
+            "agent": {"kind": "opencode"},
+            "volumes": [
+                {"path": AGENT_DATA_VOLUME_PATH, "size": "2g", "mode": "0755"},
+                {"path": "/var/cache/tool", "tmpfs": True},
+            ],
+        },
+        None,
+    )
+
+    passport = release_passport_for_image(bound, "volume-image")
+
+    assert passport.schema == 2
+    assert passport.volumes == [
+        ImageVolume(path=AGENT_DATA_VOLUME_PATH, size="2g", mode="0755"),
+        ImageVolume(path="/var/cache/tool", tmpfs=True),
+    ]
+    assert passport_from_labels(passport_to_labels(passport)) == passport
+    assert manifest_json_for_passport(passport)["volumes"] == [
+        {"path": AGENT_DATA_VOLUME_PATH, "size": "2g", "mode": "0755", "tmpfs": False},
+        {"path": "/var/cache/tool", "size": None, "mode": None, "tmpfs": True},
+    ]
+
+    document = image_document_from_passport(passport)
+    assert document["volumes"] == [
+        {"path": AGENT_DATA_VOLUME_PATH, "size": "2g", "mode": "0755", "tmpfs": False},
+        {"path": "/var/cache/tool", "tmpfs": True},
+    ]
+    assert validate_document("image", "volume-image", new_map(document)) == []
+
+    fresh = _fresh_service(tmp_path / "second")
+    assert ensure_image_from_passport(fresh.current(), passport) == ("volume-image", True)
+    image = cast(Image, fresh.current().read_document("image", "volume-image").model)
+    assert image.volumes == passport.volumes
+    assert image_persists_agent_data(image)
+
+
+def test_image_document_schema1_keeps_no_volumes_but_filled_volumes_are_transferred() -> None:
+    legacy = ReleasePassport(
+        schema=1,
+        image="legacy-volume",
+        version="1.0.0",
+        title="Legacy volume",
+        agent_kind="opencode",
+    )
+    document = image_document_from_passport(legacy)
+    assert "volumes" not in document
+
+    filled = legacy.model_copy(update={"volumes": [ImageVolume(path="/data/tool", size="1g")]})
+    filled_document = image_document_from_passport(filled)
+    assert filled_document["volumes"] == [{"path": "/data/tool", "size": "1g", "tmpfs": False}]
+    assert validate_document("image", "legacy-volume", new_map(filled_document)) == []
+
+
+def test_image_persists_agent_data_requires_non_tmpfs_agent_volume() -> None:
+    base = {
+        "schema": 1,
+        "title": "Agent volume",
+        "version": "1.0.0",
+        "agent": {"kind": "opencode"},
+    }
+    with_volume = Image.model_validate(
+        {**base, "volumes": [{"path": AGENT_DATA_VOLUME_PATH, "size": "2g"}]}
+    )
+    other_volume = Image.model_validate({**base, "volumes": [{"path": "/data/other"}]})
+    tmpfs_volume = Image.model_validate(
+        {**base, "volumes": [{"path": AGENT_DATA_VOLUME_PATH, "tmpfs": True}]}
+    )
+    no_volumes = Image.model_validate(base)
+
+    assert image_persists_agent_data(with_volume)
+    assert not image_persists_agent_data(other_volume)
+    assert not image_persists_agent_data(tmpfs_volume)
+    assert not image_persists_agent_data(no_volumes)
+
+
+def test_schema2_labels_with_volumes_fit_16_kib() -> None:
+    pem_body = "".join("A" * 64 + "\n" for _ in range(30))
+    pem = f"-----BEGIN CERTIFICATE-----\n{pem_body}-----END CERTIFICATE-----\n"
+    passport = _schema2_passport()
+    passport = passport.model_copy(
+        update={
+            "certificate_pems": [PassportCertificate(name="demo-ca", pem=pem)],
+            "volumes": [
+                ImageVolume(path=AGENT_DATA_VOLUME_PATH, size="2g", mode="0755"),
+                ImageVolume(path="/home/agent/.cache/nuget", size="1g"),
+            ],
+        }
+    )
+    labels = passport_to_labels(passport)
+    total_bytes = sum(
+        len(key.encode("utf-8")) + len(value.encode("utf-8")) for key, value in labels.items()
+    )
+    assert total_bytes <= 16 * 1024
+    assert passport_from_labels(labels) == passport

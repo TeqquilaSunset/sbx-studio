@@ -162,6 +162,13 @@ class ProfileService:
                 saved = self._erase_other_places(saved, "file")
         return self._view_of(saved, self._live_sandboxes())
 
+    def set_image_version(self, profile_id: str, version: str) -> ProfileView:
+        """Закрепляет за профилем версию образа существующим путём обновления (FR-REG-17)."""
+        with self._lock:
+            profile = self._require_profile(profile_id)
+            request = _request_of(profile).model_copy(update={"image_version": version})
+            return self.update(request)
+
     def delete(self, profile_id: str) -> bool:
         """Удаляет профиль и его сохранённый пароль сервера.
 

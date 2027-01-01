@@ -21,6 +21,7 @@ import type {
   ProfileImportResult,
   ProfileList,
   ProfileRequest,
+  ProfileSwitchReleaseBody,
   ProfileView,
   SbxenvExport,
   ShortcutCreateBody,
@@ -41,6 +42,7 @@ export type {
   ProfileLibraryRef,
   ProfileList,
   ProfileRequest,
+  ProfileSwitchReleaseBody,
   ProfileView,
   SandboxState,
   SbxenvExport,
@@ -76,6 +78,11 @@ export interface ProfilesApi {
   ): Promise<PasswordInfo>
   /** Запустить профиль: 202 и операция `profile.launch` */
   launchProfile(profileId: string): Promise<Operation>
+  /** Переключить профиль на новую версию образа: 202 и операция `profile.switch_release` */
+  switchProfileRelease(
+    profileId: string,
+    body: ProfileSwitchReleaseBody,
+  ): Promise<Operation>
   /** Создать ярлык профиля на рабочем столе или в меню «Пуск» (201, путь файла) */
   createProfileShortcut(
     profileId: string,
@@ -197,6 +204,16 @@ export function createHttpProfilesApi({
         client.POST('/api/v1/profiles/{profile_id}/launch', {
           ...REQUEST_INIT,
           params: { path: { profile_id: profileId } },
+        }),
+      )
+    },
+
+    switchProfileRelease(profileId, body) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/switch-release', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+          body,
         }),
       )
     },
@@ -739,6 +756,7 @@ export function createMockProfilesApi(
   >()
   const shortcuts = new Map<string, Map<ShortcutLocation, ShortcutInfo>>()
   let launchSeq = 0
+  let switchSeq = 0
 
   const shortcutRoot = (location: ShortcutLocation): string =>
     location === 'desktop'
@@ -1189,6 +1207,75 @@ export function createMockProfilesApi(
         }, 250)
       })
       void runInteractiveLaunch(profile, operation, cancelRef)
+      return structuredClone(operation)
+    },
+
+    async switchProfileRelease(profileId, body) {
+      if (deps.noSbx === true) {
+        throw mockError(503, 'system.no_sbx')
+      }
+      const profile = requireProfile(profileId)
+      const version = body.version.trim()
+      if (!/^\d+\.\d+\.\d+$/.test(version)) {
+        throw mockError(400, 'store.version_invalid', { version })
+      }
+      const current = (profile.imageVersion ?? '').trim()
+      if (current === version) {
+        throw mockError(400, 'profile.version_same', {
+          id: profileId,
+          version,
+        })
+      }
+      switchSeq += 1
+      const timestamp = now().toISOString()
+      const sandboxName = profile.sandbox?.name || profile.image || profile.id
+      const hadSandbox = live.has(profileId)
+      profiles.set(profileId, {
+        ...profile,
+        imageVersion: version,
+        updatedAt: timestamp,
+      })
+      live.delete(profileId)
+      const operation: Operation = {
+        id: `op-switch-${profileId}-${switchSeq}`,
+        type: 'profile.switch_release',
+        status: 'succeeded',
+        title: {
+          code: 'op.profile.switch_release',
+          params: { id: profile.id, title: profile.title },
+        },
+        object: sandboxName,
+        queueClass: `sandbox:${sandboxName}`,
+        createdAt: timestamp,
+        startedAt: timestamp,
+        finishedAt: timestamp,
+        steps: [
+          {
+            id: 'profile',
+            title: { code: 'step.switch.profile', params: {} },
+            status: 'succeeded',
+            detail: { id: profileId, version },
+            startedAt: timestamp,
+            finishedAt: timestamp,
+          },
+          {
+            id: 'sandbox',
+            title: { code: 'step.switch.sandbox', params: {} },
+            status: hadSandbox ? 'succeeded' : 'skipped',
+            detail: hadSandbox
+              ? { sandbox: sandboxName, removed: true }
+              : { sandbox: sandboxName, reason: 'absent' },
+            startedAt: timestamp,
+            finishedAt: timestamp,
+          },
+        ],
+        progress: null,
+        cancellable: false,
+        logSize: 0,
+        logLines: 0,
+        error: null,
+      }
+      deps.recordOperation?.(structuredClone(operation), [])
       return structuredClone(operation)
     },
 

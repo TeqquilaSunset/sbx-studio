@@ -322,6 +322,7 @@
   "cli.policy_already_initialized.action": "To change the mode run sbx policy reset --force (it deletes local sandbox rules and restarts the daemon), then sbx policy init <mode>",
   "profile.id_invalid": "Invalid profile identifier: use 2-63 lowercase Latin letters, digits and hyphens",
   "profile.not_found": "Profile “{{id}}” not found",
+  "profile.version_same": "Profile “{{id}}” is already pinned to version {{version}}",
   "profile.already_exists": "Profile “{{id}}” already exists",
   "profile.file_invalid": "Profile file “{{id}}” cannot be read: {{reason}}",
   "profile.password_missing": "The server password for profile “{{id}}” is not set — generate it",

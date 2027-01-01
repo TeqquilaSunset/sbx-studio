@@ -198,6 +198,22 @@ class Image(CamelModel):
         return self
 
 
+#: Папка данных агента OpenCode внутри песочницы (FR-SBX-17): образ, объявивший
+#: постоянный том на этот путь, сохраняет историю и настройки агента между песочницами.
+AGENT_DATA_VOLUME_PATH = "/home/agent/.local/share/opencode"
+
+
+def image_persists_agent_data(image: Image) -> bool:
+    """Объявляет ли образ постоянный том данных агента (FR-SBX-17).
+
+    Том в оперативной памяти (`tmpfs`) данные между пересозданиями не
+    сохраняет — он не считается.
+    """
+    return any(
+        volume.path == AGENT_DATA_VOLUME_PATH and not volume.tmpfs for volume in image.volumes
+    )
+
+
 class StoreAuth(CamelModel):
     """Способ входа в хранилище; значение ключа не хранится (5.9)."""
 

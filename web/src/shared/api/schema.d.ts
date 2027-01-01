@@ -2676,6 +2676,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/{profile_id}/switch-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Switch Profile Release
+         * @description Переключить профиль на новую версию выпуска (``profile.switch_release``).
+         */
+        post: operations["switch_profile_release_api_v1_profiles__profile_id__switch_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers": {
         parameters: {
             query?: never;
@@ -4746,6 +4766,23 @@ export interface components {
             references: components["schemas"]["ImageReferences"];
         };
         /**
+         * ImageVolume
+         * @description Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs.
+         */
+        ImageVolume: {
+            /** Path */
+            path: string;
+            /** Size */
+            size?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Tmpfs
+             * @default false
+             */
+            tmpfs: boolean;
+        };
+        /**
          * ImportDirectory
          * @description Каталог агента хоста в предпросмотре импорта: путь и найден ли он.
          */
@@ -5966,6 +6003,14 @@ export interface components {
             port?: number | null;
         };
         /**
+         * ProfileSwitchReleaseBody
+         * @description Тело POST /profiles/{profile_id}/switch-release: новая версия образа (FR-REG-17).
+         */
+        ProfileSwitchReleaseBody: {
+            /** Version */
+            version: string;
+        };
+        /**
          * ProfileView
          * @description Профиль и его живые факты: состояние песочницы и адрес сервера.
          */
@@ -6316,6 +6361,8 @@ export interface components {
             /** Certificatepems */
             certificatePems?: components["schemas"]["PassportCertificate"][];
             resources?: components["schemas"]["ImageResources"] | null;
+            /** Volumes */
+            volumes?: components["schemas"]["ImageVolume"][];
         };
         /**
          * ReleaseStatus
@@ -12918,6 +12965,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CatalogLaunchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_profile_release_api_v1_profiles__profile_id__switch_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileSwitchReleaseBody"];
             };
         };
         responses: {

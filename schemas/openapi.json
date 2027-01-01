@@ -6413,6 +6413,56 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/switch-release": {
+      "post": {
+        "summary": "Switch Profile Release",
+        "description": "Переключить профиль на новую версию выпуска (``profile.switch_release``).",
+        "operationId": "switch_profile_release_api_v1_profiles__profile_id__switch_release_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSwitchReleaseBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/providers": {
       "get": {
         "summary": "List Providers",
@@ -11501,6 +11551,48 @@
         "title": "ImageState",
         "description": "Состояние образа: сборка, расхождение состава и ссылки (FR-IMG-17)."
       },
+      "ImageVolume": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "tmpfs": {
+            "type": "boolean",
+            "title": "Tmpfs",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ImageVolume",
+        "description": "Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs."
+      },
       "ImportDirectory": {
         "properties": {
           "path": {
@@ -14446,6 +14538,22 @@
         "title": "ProfileServer",
         "description": "Сервер агента: порт и — при хранении в файле профиля — пароль.\n\nМесто хранения пароля — настройка приложения `serverPasswordStore`,\nобщая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не\nпопадают (`exclude=True`); хранилище профилей читает их напрямую: пароль\nпишет в файл только когда файл — место хранения, `credentialRef` — только\nпока он остался в файле прежней версии."
       },
+      "ProfileSwitchReleaseBody": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ProfileSwitchReleaseBody",
+        "description": "Тело POST /profiles/{profile_id}/switch-release: новая версия образа (FR-REG-17)."
+      },
       "ProfileView": {
         "properties": {
           "profile": {
@@ -15377,6 +15485,13 @@
                 "type": "null"
               }
             ]
+          },
+          "volumes": {
+            "items": {
+              "$ref": "#/components/schemas/ImageVolume"
+            },
+            "type": "array",
+            "title": "Volumes"
           }
         },
         "additionalProperties": false,

@@ -531,6 +531,10 @@ export type ProfileImportResult = components['schemas']['ProfileImportResult']
 /** Итог экспорта в sbxenv.yaml: текст файла и перечень ограничений */
 export type SbxenvExport = components['schemas']['SbxenvExport']
 
+/** Тело POST /profiles/{id}/switch-release: новая версия образа (FR-REG-17) */
+export type ProfileSwitchReleaseBody =
+  components['schemas']['ProfileSwitchReleaseBody']
+
 /** Живое состояние песочницы профиля из `sbx ls` */
 export type SandboxState = components['schemas']['SandboxState']
 
