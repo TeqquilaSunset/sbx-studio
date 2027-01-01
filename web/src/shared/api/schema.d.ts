@@ -3436,6 +3436,16 @@ export interface components {
             entries: components["schemas"]["ArchiveEntryId"][];
         };
         /**
+         * AuthSecret
+         * @description Ссылка на ключ провайдера: домен и имя переменной; значение не хранится (5.2.3).
+         */
+        AuthSecret: {
+            /** Host */
+            host?: string | null;
+            /** Env */
+            env?: string | null;
+        };
+        /**
          * BrowseEntry
          * @description Запись каталога: папка или диск; `has_manifest` — папка является библиотекой.
          */
@@ -4471,6 +4481,20 @@ export interface components {
             id: string;
         };
         /**
+         * ImageResources
+         * @description Рекомендуемые автором ресурсы песочницы (5.2.5).
+         *
+         *     Поля и ограничения те же, что у `sandbox.resources` профиля (5.3):
+         *     `cpus` — целое ≥ 1, `memory` — строка вида `2g`; пустой блок не значил бы
+         *     ничего, поэтому оба пустых поля — ошибка проверки.
+         */
+        ImageResources: {
+            /** Cpus */
+            cpus?: number | null;
+            /** Memory */
+            memory?: string | null;
+        };
+        /**
          * ImageState
          * @description Состояние образа: сборка, расхождение состава и ссылки (FR-IMG-17).
          */
@@ -5038,6 +5062,16 @@ export interface components {
         /** @enum {string} */
         OpenClient: "browser" | "desktop_app" | "desktopApp" | "embedded" | "terminal" | "none";
         /**
+         * OpencodeAgentOptions
+         * @description Параметры провайдера для агента OpenCode (5.2.3).
+         */
+        OpencodeAgentOptions: {
+            /** Name */
+            name?: string | null;
+            /** Npm */
+            npm?: string | null;
+        };
+        /**
          * Operation
          * @description Объект операции: то, что интерфейс получает списком и по событиям.
          */
@@ -5112,6 +5146,44 @@ export interface components {
         };
         Params: {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * PassportCertificate
+         * @description Открытый сертификат удостоверяющего центра в паспорте схемы 2 (5.9.1).
+         */
+        PassportCertificate: {
+            /** Name */
+            name: string;
+            /** Pem */
+            pem: string;
+        };
+        /**
+         * PassportProvider
+         * @description Описание провайдера в паспорте схемы 2: документ 5.2.3 и имя файла `id`.
+         */
+        PassportProvider: {
+            /** @default 1 */
+            schema: components["schemas"]["SchemaVersion"];
+            /** Title */
+            title: string;
+            /** Endpoint */
+            endpoint: string;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            auth?: components["schemas"]["ProviderAuth"];
+            network?: components["schemas"]["ProviderNetwork"];
+            /** Certificates */
+            certificates?: string[];
+            /** Models */
+            models?: components["schemas"]["ProviderModel"][];
+            /** Defaultmodel */
+            defaultModel?: string | null;
+            agent?: components["schemas"]["ProviderAgent"] | null;
+            /** Id */
+            id: string;
         };
         /**
          * PasswordInfo
@@ -5712,6 +5784,36 @@ export interface components {
             rate?: number | null;
         };
         /**
+         * ProviderAgent
+         * @description Блок `agent` провайдера; пока известен только OpenCode (5.2.3).
+         */
+        ProviderAgent: {
+            opencode?: components["schemas"]["OpencodeAgentOptions"] | null;
+        };
+        /**
+         * ProviderAuth
+         * @description Блок `auth` провайдера (5.2.3).
+         */
+        ProviderAuth: {
+            secret?: components["schemas"]["AuthSecret"] | null;
+            /** Header */
+            header?: string | null;
+        };
+        /**
+         * ProviderModel
+         * @description Модель провайдера (5.2.3).
+         */
+        ProviderModel: {
+            /** Id */
+            id: string;
+            /** Title */
+            title?: string | null;
+            /** Context */
+            context?: number | null;
+            /** Output */
+            output?: number | null;
+        };
+        /**
          * ProviderModelView
          * @description Модель провайдера в списке: идентификатор, название и лимиты.
          */
@@ -5752,6 +5854,16 @@ export interface components {
             format: "openai" | "ollama" | "list";
             /** Endpoint */
             endpoint: string;
+        };
+        /**
+         * ProviderNetwork
+         * @description Сеть, нужная провайдеру: группы и службы на хосте (5.2.3).
+         */
+        ProviderNetwork: {
+            /** Groups */
+            groups?: string[];
+            /** Hostservices */
+            hostServices?: string[];
         };
         /**
          * ProviderPutRequest
@@ -5968,6 +6080,11 @@ export interface components {
             size?: number | null;
             /** Sha256 */
             sha256?: string | null;
+            /** Providers */
+            providers?: components["schemas"]["PassportProvider"][];
+            /** Certificatepems */
+            certificatePems?: components["schemas"]["PassportCertificate"][];
+            resources?: components["schemas"]["ImageResources"] | null;
         };
         /**
          * ReleaseStatus
@@ -6538,6 +6655,8 @@ export interface components {
             /** Limitations */
             limitations?: components["schemas"]["Localized"][];
         };
+        /** @constant */
+        SchemaVersion: 1;
         /**
          * SecretImportBody
          * @description Тело POST /secrets/import: файл и номера записей, которые пользователь подтвердил.
