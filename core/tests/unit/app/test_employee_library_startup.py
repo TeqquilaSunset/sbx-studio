@@ -97,6 +97,8 @@ async def test_startup_full_mode_does_not_create_starter_library(
     make_state: Callable[..., AppState],
 ) -> None:
     state = make_state()
+    # Полный режим — существующая установка (чистая установка даёт режим сотрудника, T-3.14.1).
+    state.settings.update(lambda data: setattr(data, "simple_interface", False))
     composition = compose(
         state,
         sbx_api=FakeSbx(RecordStore(FIXTURES)),

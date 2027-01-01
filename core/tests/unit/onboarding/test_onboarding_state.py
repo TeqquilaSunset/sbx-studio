@@ -20,6 +20,9 @@ from sbx_studio.store.settings import SettingsStore
 
 
 def _service(tmp_path: Path) -> OnboardingService:
+    # Проверки состояния — про полный режим: чистая установка теперь даёт
+    # режим сотрудника (T-3.14.1), поэтому выключаем его явно.
+    (tmp_path / "settings.json").write_text('{"simpleInterface": false}', encoding="utf-8")
     settings = SettingsStore(tmp_path / "settings.json")
     # Для проверок состояния службе достаточно хранилища; прочие зависимости
     # не вызываются, поэтому допустимы заглушки-объекты.
