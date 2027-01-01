@@ -16,6 +16,7 @@ from sbx_studio.profiles import service as service_module
 from sbx_studio.profiles.models import (
     CredentialRef,
     Profile,
+    ProfilePort,
     ProfileRequest,
     ProfileSandbox,
     ProfileServer,
@@ -1144,3 +1145,126 @@ def test_move_without_file_changes_does_not_rewrite_profile(tmp_path: Path) -> N
 
     assert (moved.source, moved.generated) == ("keyring", False)
     assert store.path_for("demo").read_bytes() == before
+
+
+# --- данные «Доктора»: порты профилей и пароль сервера (T-3.14.19) ------------
+
+
+def _doctor_service(
+    tmp_path: Path, *, credentials: FakeCredentials | None = None
+) -> tuple[ProfileService, ProfileStore, SettingsStore, FakeCredentials]:
+    data_dir = tmp_path / "data"
+    settings = SettingsStore(data_dir / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "lib", "Тест")
+    root = library.current().root
+    (root / "images").mkdir(exist_ok=True)
+    (root / "images" / "opencode.yaml").write_text(
+        "schema: 1\ntitle: OpenCode\nversion: '1.0.0'\nagent:\n  kind: opencode\n",
+        encoding="utf-8",
+    )
+    (root / "images" / "shell.yaml").write_text(
+        "schema: 1\ntitle: Shell\nversion: '1.0.0'\nagent:\n  kind: shell\n",
+        encoding="utf-8",
+    )
+    store = ProfileStore(data_dir)
+    fake = credentials if credentials is not None else FakeCredentials()
+    service = ProfileService(
+        store=store, settings=settings, credentials=fake.as_store(), library=library
+    )
+    return service, store, settings, fake
+
+
+def test_port_plans_follow_launch_rules(tmp_path: Path) -> None:
+    service, store, _settings, _credentials = _doctor_service(tmp_path)
+    store.create(make_profile("default-port", sandbox_name="oc1", server_port=None))
+    mapped = make_profile("mapped", sandbox_name="oc2", server_port=None)
+    mapped = mapped.model_copy(
+        update={
+            "sandbox": mapped.sandbox.model_copy(
+                update={
+                    "ports": [
+                        ProfilePort(sandbox=4096, host=14096),
+                        ProfilePort(sandbox=80, host=18080),
+                    ]
+                }
+            )
+        }
+    )
+    store.create(mapped)
+    explicit = make_profile("explicit", sandbox_name="oc3", server_port=5000)
+    explicit = explicit.model_copy(
+        update={
+            "sandbox": explicit.sandbox.model_copy(
+                update={"ports": [ProfilePort(sandbox=5000, host=15000)]}
+            )
+        }
+    )
+    store.create(explicit)
+    store.create(make_profile("shell", image="shell", sandbox_name="sh", server_port=None))
+
+    plans = {plan.sandbox: plan for plan in service.port_plans()}
+
+    # Запуск публикует порт сервера по умолчанию и для образа без агента — как launch.plan.
+    assert set(plans) == {"oc1", "oc2", "oc3", "sh"}
+    assert plans["oc1"].ports == (4096,)
+    assert plans["oc2"].ports == (14096, 18080)
+    assert plans["oc2"].profile == "Profile mapped"
+    assert plans["oc3"].ports == (15000,)
+    assert plans["sh"].ports == (4096,)
+
+
+def test_password_stored_for_keyring_and_memory(tmp_path: Path) -> None:
+    service, store, settings, credentials = _doctor_service(tmp_path)
+    store.create(make_profile("oc", sandbox_name="oc-sbx", server_port=None))
+    store.create(make_profile("second", sandbox_name="oc-sbx", server_port=None))
+    use_store(settings, "keyring")
+    # Внешний пароль приложением не сохранён
+    assert service.password_stored_for("oc-sbx") is False
+    assert service.profile_id_for_sandbox("oc-sbx") == "oc"
+    assert service.profile_id_for_sandbox("missing") is None
+
+    # Хранилище ОС: ключ песочницы
+    credentials.data[server_password_key("oc-sbx")] = "secret"
+    assert service.password_stored_for("oc-sbx") is True
+    # Песочница без профиля: значение ищется по тому же ключу
+    assert service.password_stored_for("no-profile") is False
+    credentials.data[server_password_key("no-profile")] = "secret"
+    assert service.password_stored_for("no-profile") is True
+
+    # Память ядра
+    credentials.data.clear()
+    use_store(settings, "memory")
+    assert service.password_stored_for("oc-sbx") is False
+    service.ensure_password("oc")
+    assert service.password_stored_for("oc-sbx") is True
+
+
+def test_password_stored_for_file_and_missing_profile(tmp_path: Path) -> None:
+    service, store, settings, _credentials = _doctor_service(tmp_path)
+    use_store(settings, "file")
+    store.create(make_profile("file-profile", sandbox_name="file-sbx", server_port=None))
+    assert service.password_stored_for("file-sbx") is False
+    service.replace_password("file-profile", "file-secret")
+    assert service.password_stored_for("file-sbx") is True
+    assert service.password_stored_for("other-sbx") is False
+
+
+def test_password_stored_for_keyring_unavailable_fallbacks(tmp_path: Path) -> None:
+    credentials = FakeCredentials(available=False)
+    service, store, settings, _fake = _doctor_service(tmp_path, credentials=credentials)
+    use_store(settings, "keyring")
+    store.create(make_profile("oc", sandbox_name="oc-sbx", server_port=None))
+    assert service.password_stored_for("oc-sbx") is False
+
+    # Запасная память службы при недоступном хранилище ОС
+    service.ensure_password("oc")
+    assert service.password_stored_for("oc-sbx") is True
+    assert service.password_stored_for("no-profile") is False
+
+    # Постоянный пароль в файле при недоступном хранилище ОС не теряется
+    use_store(settings, "file")
+    store.create(make_profile("file-profile", sandbox_name="file-sbx", server_port=None))
+    service.replace_password("file-profile", "file-secret")
+    use_store(settings, "keyring")
+    assert service.password_stored_for("file-sbx") is True

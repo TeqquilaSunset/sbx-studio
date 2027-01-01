@@ -23,13 +23,14 @@ import re
 import secrets
 import string
 import threading
+from dataclasses import dataclass
 from functools import lru_cache
 from time import monotonic
 from typing import cast
 
 from sbx_studio import __version__
 from sbx_studio.catalogs import Catalog, load_catalogs
-from sbx_studio.launch.plan import server_sandbox_port
+from sbx_studio.launch.plan import publish_specs, server_sandbox_port
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.platform.credentials import CredentialStore, server_password_key
@@ -50,6 +51,7 @@ from sbx_studio.profiles.models import (
 )
 from sbx_studio.profiles.sbxenv import build_sbxenv, sbxenv_limitations, sbxenv_yaml
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.sandboxes.ports import host_port_of
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping, SandboxSummary
 from sbx_studio.shared.models import utcnow
@@ -63,6 +65,15 @@ PASSWORD_LENGTH = 32
 _PASSWORD_ALPHABET = string.ascii_letters + string.digits
 #: Срок кэша портов песочницы для живых фактов профилей (секунды).
 PORTS_CACHE_TTL_S = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class ProfilePortPlan:
+    """Профиль и порты хоста, которые его запуск займёт публикациями (T-3.14.19)."""
+
+    profile: str
+    sandbox: str
+    ports: tuple[int, ...]
 
 
 def generate_password() -> str:
@@ -313,6 +324,68 @@ class ProfileService:
             new_value = generate_password() if value is None else value
             self._store_password(profile, source, new_value)
             return PasswordInfo(source=source, generated=value is None, warning=warning)
+
+    # --- данные «Доктора»: порты профилей и пароль сервера (T-3.14.19) -------
+
+    def port_plans(self) -> list[ProfilePortPlan]:
+        """Порты хоста, которые профили собираются занять при запуске.
+
+        Для каждого профиля — публикации ``sandbox.ports`` и порт сервера
+        агента по правилам запуска (``launch.plan.publish_specs``: явный порт
+        профиля или порт образа, с учётом публикации сервера). Профиль без
+        портов не попадает в перечень; образ не разбирается — остаются явные
+        порты профиля.
+        """
+        plans: list[ProfilePortPlan] = []
+        for profile in self._store.list():
+            try:
+                image: Image | None = self._resolve_image(profile)
+            except CodeError:
+                image = None
+            ports = _profile_host_ports(profile, image)
+            if not ports:
+                continue
+            plans.append(
+                ProfilePortPlan(
+                    profile=profile.title or profile.id,
+                    sandbox=profile.sandbox.name or profile.image or profile.id,
+                    ports=ports,
+                )
+            )
+        return plans
+
+    def password_stored_for(self, sandbox: str) -> bool | None:
+        """Есть ли сохранённый приложением пароль сервера для песочницы.
+
+        Ищет значение по ключу песочницы в месте из настройки
+        ``serverPasswordStore`` и в прежних местах (файл профиля с тем же
+        именем песочницы, память службы, хранилище ОС) — без генерации и
+        переноса. Внешний пароль, не сохранённый приложением, заданным не
+        считается. ``None`` — хранилище ОС не ответило.
+        """
+        with self._lock:
+            key = server_password_key(sandbox)
+            profiles = [
+                profile for profile in self._store.list() if self._password_key(profile) == key
+            ]
+            if profiles:
+                unknown = False
+                for profile in profiles:
+                    state = self._password_present(profile)
+                    if state is True:
+                        return True
+                    if state is None:
+                        unknown = True
+                return None if unknown else False
+            return self._stored_without_profile(key)
+
+    def profile_id_for_sandbox(self, sandbox: str) -> str | None:
+        """Идентификатор первого профиля с этой песочницей (для перехода из «Доктора»)."""
+        key = server_password_key(sandbox)
+        for profile in self._store.list():
+            if self._password_key(profile) == key:
+                return profile.id
+        return None
 
     # --- внутреннее -----------------------------------------------------------
 
@@ -620,6 +693,72 @@ class ProfileService:
             profile = self._store.update(profile)
         return profile, target, warning, value
 
+    def _password_present(self, profile: Profile) -> bool | None:
+        """Есть ли сохранённое значение пароля — без генерации, переноса и записи.
+
+        Повторяет порядок чтения ``_reconcile_store``: место из настройки и
+        прежние места (файл, память, хранилище ОС). ``None`` — значение не
+        удалось прочитать из хранилища ОС и в файле его тоже нет.
+        Вызывается под ``lock``.
+        """
+        configured = self._password_store()
+        target, _warning = self._source_by(configured)
+        key = self._password_key(profile)
+        keyring_suspect = key in self._stale_keyring
+        in_file = profile.server.password is not None
+        if target == "file":
+            if in_file:
+                return True
+        elif target == "keyring":
+            if not keyring_suspect:
+                try:
+                    if self._read_password(profile, "keyring") is not None:
+                        return True
+                except CodeError:
+                    if in_file:
+                        return True
+                    return None
+        elif configured == "keyring" and in_file:
+            # Хранилище ОС недоступно, а постоянный пароль лежит в файле
+            return True
+        elif self._read_password(profile, "memory") is not None:
+            return True
+        for place in self._previous_places(profile, target):
+            try:
+                if self._read_password(profile, place) is not None:
+                    return True
+            except CodeError:
+                # Прежнее место не читается — остальные всё ещё проверяемы
+                continue
+        return False
+
+    def _stored_without_profile(self, key: str) -> bool | None:
+        """Пароль по ключу песочницы, когда профиля с ней нет: память и хранилище ОС."""
+        configured = self._password_store()
+        target, _warning = self._source_by(configured)
+        suspect = key in self._stale_keyring
+        if target == "keyring" and not suspect:
+            try:
+                if self._read_credential(key) is not None:
+                    return True
+            except CodeError:
+                return None
+        if self._memory_passwords.get(key) is not None:
+            return True
+        if not suspect and self._keyring_available():
+            try:
+                if self._read_credential(key) is not None:
+                    return True
+            except CodeError:
+                return None
+        return False
+
+    def _read_credential(self, key: str) -> str | None:
+        credentials = self._credentials
+        if credentials is None:
+            return None
+        return credentials.get(key)
+
     def _erase_stale_keyring(self, profile: Profile) -> None:
         """Стирает из хранилища ОС значение, заменённое, пока оно было недоступно.
 
@@ -659,10 +798,7 @@ class ProfileService:
 
     def _read_password(self, profile: Profile, source: PasswordSource) -> str | None:
         if source == "keyring":
-            credentials = self._credentials
-            if credentials is None:
-                return None
-            return credentials.get(self._password_key(profile))
+            return self._read_credential(self._password_key(profile))
         if source == "memory":
             return self._memory_passwords.get(self._password_key(profile))
         return profile.server.password
@@ -776,6 +912,26 @@ class ProfileService:
         return True
 
 
+def _profile_host_ports(profile: Profile, image: Image | None) -> tuple[int, ...]:
+    """Порты хоста по правилам запуска; без образа — только явные порты профиля."""
+    if image is not None:
+        ports: list[int] = []
+        for spec in publish_specs(profile, image):
+            port = host_port_of(spec)
+            if port is not None and port not in ports:
+                ports.append(port)
+        return tuple(ports)
+    hosts: list[int] = [item.host for item in profile.sandbox.ports]
+    if profile.server.port is not None:
+        mapped = next(
+            (item.host for item in profile.sandbox.ports if item.sandbox == profile.server.port),
+            profile.server.port,
+        )
+        if mapped not in hosts:
+            hosts.append(mapped)
+    return tuple(dict.fromkeys(hosts))
+
+
 def _request_of(profile: Profile) -> ProfileRequest:
     """Поля профиля без служебных отметок времени и без пароля сервера."""
     request = ProfileRequest.model_validate(
@@ -856,4 +1012,9 @@ def _error(code: str, params: Params, *, technical: str = "") -> CodeError:
     return CodeError(ErrorBody(code=code, params=params, technical=technical))
 
 
-__all__ = ["PASSWORD_LENGTH", "ProfileService", "generate_password"]
+__all__ = [
+    "PASSWORD_LENGTH",
+    "ProfilePortPlan",
+    "ProfileService",
+    "generate_password",
+]

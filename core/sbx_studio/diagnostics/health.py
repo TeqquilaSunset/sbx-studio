@@ -53,10 +53,11 @@ from sbx_studio.diagnostics.log_level import (
     PROXY_CATEGORY,
 )
 from sbx_studio.diagnostics.policy_mode import POLICY_MODES, policy_mode_from_message
-from sbx_studio.diagnostics.ports import BuilderStatusProvider
+from sbx_studio.diagnostics.ports import BuilderStatusProvider, ServerPasswordProvider
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.validate import WARNING_CODES, ValidationResult
 from sbx_studio.pipeline.service import CHECK_SANDBOX_PREFIX, SANDBOX_PREFIX
+from sbx_studio.sandboxes.ports import port_in_use
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot
 from sbx_studio.sbx.capability_table import VERIFIED_MAX, VERIFIED_MIN, is_verified, parse_version
 from sbx_studio.sbx.client import SbxApi
@@ -212,15 +213,36 @@ class StoreHealth:
 
 
 @dataclass(frozen=True)
+class ProfilePorts:
+    """Профиль запуска и порты хоста, которые он собирается занять (T-3.14.19)."""
+
+    profile: str
+    sandbox: str
+    ports: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class SandboxCertificatesState:
+    """Работающая песочница: сертификаты её образов и файлы хранилища доверия."""
+
+    sandbox: str
+    required: tuple[str, ...]
+    installed: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class HealthDeps:
     """Источники данных провайдеров; собирает корень композиции.
 
     Необязательные порты (``builder``, ``approvals``, ``registry_probe``,
-    ``hypervisor``, ``sandboxes_busy``) подключаются по мере готовности слайсов;
-    сетевые и дисковые функции подменяются в тестах. ``hypervisor`` — проверка
+    ``hypervisor``, ``sandboxes_busy``, ``profile_ports``, ``server_passwords``,
+    ``sandbox_certificates``) подключаются по мере готовности слайсов; сетевые
+    и дисковые функции подменяются в тестах. ``hypervisor`` — проверка
     платформы гипервизора без ``sbx`` (FR-ONB-03): ``True``/``False``/``None``.
     ``sandboxes_busy`` сообщает, что активна операция, создающая песочницы
-    приложения: тогда их имена не считаются остатками.
+    приложения: тогда их имена не считаются остатками. ``port_checker`` —
+    проверка занятости порта хоста (по умолчанию ``sandboxes.ports.port_in_use``):
+    ``True`` — порт занят.
     """
 
     library: LibraryService
@@ -239,6 +261,10 @@ class HealthDeps:
     demo: bool = False
     sandboxes_busy: Callable[[], bool] | None = None
     stores: Callable[[], list[StoreHealth]] | None = None
+    profile_ports: Callable[[], list[ProfilePorts]] | None = None
+    server_passwords: ServerPasswordProvider | None = None
+    sandbox_certificates: Callable[[], list[SandboxCertificatesState]] | None = None
+    port_checker: Callable[[int], bool] | None = None
 
 
 type CheckProvider = Callable[[_Compute], HealthCheck | Awaitable[HealthCheck]]
@@ -816,13 +842,125 @@ def check_build_sandboxes(ctx: _Compute) -> HealthCheck:
 
 
 def check_profile_ports(ctx: _Compute) -> HealthCheck:
-    del ctx  # профилей запуска в этой версии ещё нет
-    return _check(status="skipped", detail=Localized(code="health.detail.profile_ports_skipped"))
+    """Порты хоста, которые профили собираются занять, свободны (T-3.14.19).
+
+    Норма — порты ``server.port`` и ``sandbox.ports[].host`` свободны или их
+    держит работающая песочница этого же профиля: такие профили не проверяются.
+    Занятый порт у остальных — предупреждение с перечнем «профиль (порт)».
+    """
+    source = ctx.deps.profile_ports
+    if source is None:
+        return _check(
+            status="skipped", detail=Localized(code="health.detail.profile_ports_skipped")
+        )
+    try:
+        plans = source()
+    except CodeError:
+        return _source_failed(ctx)
+    if not plans:
+        return _check(status="ok", detail=Localized(code="health.detail.profile_ports_none"))
+    if ctx.deps.client is None:
+        return _no_sbx()
+    sandboxes = ctx.sandboxes()
+    if sandboxes is None:
+        return _source_failed(ctx)
+    running = {summary.name for summary in sandboxes if summary.status == "running"}
+    checker = ctx.deps.port_checker or port_in_use
+    busy: list[tuple[str, int]] = []
+    checked = 0
+    for plan in plans:
+        # Своя работающая песочница уже держит свои порты — это норма.
+        if plan.sandbox in running:
+            continue
+        checked += 1
+        busy.extend((plan.profile, port) for port in plan.ports if checker(port))
+    if busy:
+        params: Params = {
+            "profile": busy[0][0],
+            "port": busy[0][1],
+            "profiles": ", ".join(f"{profile} ({port})" for profile, port in busy),
+            "count": len(busy),
+        }
+        return _check(
+            status="warn",
+            detail=Localized(code="health.detail.profile_ports_busy", params=params),
+            problem=Localized(code="health.problem.profile_ports", params=params),
+        )
+    if checked == 0:
+        return _check(
+            status="ok",
+            detail=Localized(
+                code="health.detail.profile_ports_running", params={"count": len(plans)}
+            ),
+        )
+    return _check(
+        status="ok",
+        detail=Localized(code="health.detail.profile_ports_free", params={"count": checked}),
+    )
 
 
 def check_server_password(ctx: _Compute) -> HealthCheck:
-    del ctx  # источник пароля сервера агента появится вместе с профилями запуска
-    return _check(status="skipped", detail=Localized(code="health.detail.server_password_skipped"))
+    """Пароль сервера агента задан приложением для работающих песочниц (T-3.14.19).
+
+    Норма — у каждой работающей песочницы с сервером агента (агент
+    ``opencode`` в ``sbx ls``) пароль сервера сохранён приложением в месте из
+    настройки ``serverPasswordStore``; внешний пароль не считается.
+    """
+    provider = ctx.deps.server_passwords
+    if provider is None:
+        return _check(
+            status="skipped", detail=Localized(code="health.detail.server_password_skipped")
+        )
+    if ctx.deps.client is None:
+        return _no_sbx()
+    sandboxes = ctx.sandboxes()
+    if sandboxes is None:
+        return _source_failed(ctx)
+    targets = [
+        summary
+        for summary in sandboxes
+        if summary.status == "running" and summary.agent == "opencode"
+    ]
+    if not targets:
+        return _check(status="ok", detail=Localized(code="health.detail.server_password_none"))
+    missing: list[str] = []
+    unknown: list[str] = []
+    for summary in targets:
+        try:
+            stored = provider.stored(summary.name)
+        except CodeError:
+            return _source_failed(ctx)
+        if stored is True:
+            continue
+        if stored is None:
+            unknown.append(summary.name)
+        else:
+            missing.append(summary.name)
+    if missing:
+        params: Params = {"sandboxes": ", ".join(missing), "count": len(missing)}
+        action = _action("health.action.set_server_password")
+        if len(missing) == 1:
+            profile_id = provider.profile_for(missing[0])
+            if profile_id is not None:
+                action = _action("health.action.set_server_password", profile=profile_id)
+        return _check(
+            status="warn",
+            detail=Localized(code="health.detail.server_password_missing", params=params),
+            problem=Localized(code="health.problem.server_password", params=params),
+            action=action,
+        )
+    if unknown:
+        return _check(
+            status="unknown",
+            detail=Localized(
+                code="health.detail.server_password_unknown",
+                params={"sandboxes": ", ".join(unknown), "count": len(unknown)},
+            ),
+        )
+    return _check(
+        status="ok",
+        detail=Localized(code="health.detail.server_password_ok", params={"count": len(targets)}),
+    )
 
 
 def check_approvals(ctx: _Compute) -> HealthCheck:
@@ -870,9 +1008,55 @@ def check_certificates(ctx: _Compute) -> HealthCheck:
 
 
 def check_sandbox_certificates(ctx: _Compute) -> HealthCheck:
-    del ctx  # сертификаты в песочницах появятся вместе с экраном сертификатов
+    """Сертификаты образов работающих песочниц установлены в песочницах (T-3.14.19).
+
+    Норма — все сертификаты ``image.certificates`` образов, из которых собраны
+    работающие песочницы, есть в хранилище доверия этих песочниц (файл
+    ``<имя>.crt`` образа или ``sbx-studio-<имя>.crt`` ручной установки).
+    """
+    if ctx.validation() is None:
+        return _check(status="unknown", detail=Localized(code="health.detail.no_library"))
+    source = ctx.deps.sandbox_certificates
+    if source is None:
+        return _check(
+            status="skipped", detail=Localized(code="health.detail.sandbox_certificates_skipped")
+        )
+    if ctx.deps.client is None:
+        return _no_sbx()
+    try:
+        states = source()
+    except CodeError:
+        return _source_failed(ctx)
+    if states is None:
+        return _source_failed(ctx)
+    gaps = [
+        (state.sandbox, [name for name in state.required if name not in state.installed])
+        for state in states
+    ]
+    gaps = [(sandbox, names) for sandbox, names in gaps if names]
+    if not gaps:
+        if not states:
+            return _check(
+                status="ok", detail=Localized(code="health.detail.sandbox_certificates_none")
+            )
+        return _check(
+            status="ok",
+            detail=Localized(
+                code="health.detail.sandbox_certificates_ok", params={"count": len(states)}
+            ),
+        )
+    params: Params = {
+        "sandboxes": "; ".join(f"{sandbox}: {', '.join(names)}" for sandbox, names in gaps),
+        "count": len(gaps),
+    }
+    action = _action("health.action.open_certificates")
+    if len(gaps) == 1:
+        action = _action("health.action.open_certificates", sandbox=gaps[0][0])
     return _check(
-        status="skipped", detail=Localized(code="health.detail.sandbox_certificates_skipped")
+        status="warn",
+        detail=Localized(code="health.detail.sandbox_certificates_missing", params=params),
+        problem=Localized(code="health.problem.sandbox_certificates", params=params),
+        action=action,
     )
 
 
@@ -1209,7 +1393,9 @@ __all__ = [
     "HealthDeps",
     "HealthService",
     "HealthSummary",
+    "ProfilePorts",
     "RegistryOutcome",
+    "SandboxCertificatesState",
     "SbxHealth",
     "build_providers",
 ]

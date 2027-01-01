@@ -60,6 +60,8 @@ const TARGETS: Record<string, HealthActionTarget> = {
     to: '/environment/certificates',
   },
   'health.action.open_stores': { kind: 'navigate', to: '/distribution/stores' },
+  // Пароль сервера агента задаётся в форме профиля запуска (T-3.14.19)
+  'health.action.set_server_password': { kind: 'navigate', to: '/runs' },
 }
 
 /** Куда ведёт действие; неизвестный код — обновление проверки */
@@ -80,6 +82,26 @@ export function healthActionTarget(
     const image = params?.['image']
     if (typeof image === 'string' && image !== '') {
       return { ...target, search: { image } }
+    }
+  }
+  // «Задать пароль» одного профиля открывает форму этого профиля, где блок
+  // «Пароль сервера»; нескольких — общий список профилей
+  if (code === 'health.action.set_server_password') {
+    const profile = params?.['profile']
+    if (typeof profile === 'string' && profile !== '') {
+      return { kind: 'navigate', to: `/runs/${encodeURIComponent(profile)}` }
+    }
+    return { kind: 'navigate', to: '/runs' }
+  }
+  // Для одной песочницы — вкладка «Сертификаты» её карточки, иначе общий раздел
+  if (code === 'health.action.open_certificates') {
+    const sandbox = params?.['sandbox']
+    if (typeof sandbox === 'string' && sandbox !== '') {
+      return {
+        kind: 'navigate',
+        to: `/sandboxes/${encodeURIComponent(sandbox)}`,
+        search: { tab: 'certificates' },
+      }
     }
   }
   return target
