@@ -3,8 +3,9 @@
 Единая точка всех собственных сетевых запросов ядра: системный прокси
 (`urllib.request.getproxies()` — переменные окружения и реестр Windows) с
 правилами обхода (`proxy_bypass()` — `no_proxy` и список исключений Windows,
-включая `<local>`), системное хранилище доверия (truststore — работает
-за корпоративным прокси с подменой TLS), таймауты и сокрытие секретов
+включая `<local>`) и списком обхода из настроек приложения `proxyBypass`
+(`configure_proxy_bypass`, T-3.14.17), системное хранилище доверия (truststore —
+работает за корпоративным прокси с подменой TLS), таймауты и сокрытие секретов
 в журналах запросов через `SecretScrubber`. При импорте модуля никаких
 запросов не делается; исходящие запросы допустимы только из перечня 4.13.
 """
@@ -20,7 +21,7 @@ import os
 import re
 import ssl
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,6 +56,44 @@ RETRY_DELAYS: tuple[float, ...] = (0.5, 2.0)
 #: Ответы, которые стоят повтора: перегрузка, шлюзы, лимиты.
 _TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 _USER_AGENT = f"sbx-studio/{__version__}"
+
+# Адреса обхода прокси из настроек приложения (`proxyBypass`, 5.4, T-3.14.17):
+# действуют для всех клиентов, созданных `create_client`. Меняется из
+# композиции при старте и на успешное обновление настроек (`app/proxy_settings.py`).
+_proxy_bypass_entries: tuple[str, ...] = ()
+
+
+def configure_proxy_bypass(entries: Iterable[str] | None) -> None:
+    """Задаёт список адресов, которые идут мимо прокси для всех клиентов ядра.
+
+    Объединяется с правилами обхода ОС (`proxy_bypass()` / `no_proxy`): адрес
+    идёт напрямую, если его исключает любое из правил. Пустой список —
+    прежнее поведение (только правила ОС).
+    """
+    global _proxy_bypass_entries
+    _proxy_bypass_entries = tuple(entry.strip() for entry in entries or () if entry.strip())
+
+
+def proxy_bypass_entries() -> tuple[str, ...]:
+    """Текущий список обхода прокси из настроек приложения (для проверок)."""
+    return _proxy_bypass_entries
+
+
+def _combine_bypass(
+    base: Callable[[str], bool] | None, entries: Sequence[str]
+) -> Callable[[str], bool] | None:
+    """Итоговое правило обхода: системное ИЛИ список настроек приложения."""
+    cleaned = tuple(entry.strip() for entry in entries if entry.strip())
+    if not cleaned:
+        return base
+    list_bypass = partial(bypass_from_list, no_value=",".join(cleaned))
+    if base is None:
+        return list_bypass
+
+    def bypass(host: str) -> bool:
+        return base(host) or list_bypass(host)
+
+    return bypass
 
 
 def getproxies_all() -> dict[str, str]:
@@ -239,24 +278,30 @@ def create_client(
     proxies: Mapping[str, str | None] | None = None,
     scrubber: SecretScrubber | None = None,
     ca_file: Path | None = None,
+    bypass_entries: Sequence[str] | None = None,
 ) -> httpx.AsyncClient:
     """Фабрика для всех собственных запросов ядра (стек 4.4).
 
     Прокси берутся из `urllib.request.getproxies()` (окружение плюс системный
     прокси Windows), правила обхода — из `proxy_bypass()` (`no_proxy`, список
-    исключений Windows); `proxies` подменяет их в тестах (ключ "no" — список
-    обхода). Доверие — системное хранилище (truststore) с проверкой имени,
-    поэтому корпоративная подмена TLS не ломает запросы (NFR-CMP-06).
-    `ca_file` — дополнительный PEM сертификата центра сертификации хранилища
-    (FR-REG-10) поверх системного доверия. `trust_env=False`: окружение уже
-    учтено в getproxies().
+    исключений Windows) и списка настроек приложения `proxyBypass`
+    (`configure_proxy_bypass`, T-3.14.17); адрес идёт напрямую, если его
+    исключает любое из правил. `proxies` подменяет прокси в тестах (ключ "no" —
+    список обхода), `bypass_entries` — список настроек (по умолчанию текущий).
+    Доверие — системное хранилище (truststore) с проверкой имени, поэтому
+    корпоративная подмена TLS не ломает запросы (NFR-CMP-06). `ca_file` —
+    дополнительный PEM сертификата центра сертификации хранилища (FR-REG-10)
+    поверх системного доверия. `trust_env=False`: окружение уже учтено в
+    getproxies().
     """
+    entries = _proxy_bypass_entries if bypass_entries is None else bypass_entries
     if proxies is None:
         proxies = dict(getproxies_all())
-        bypass: Callable[[str], bool] | None = proxy_bypass
+        bypass = _combine_bypass(proxy_bypass, entries)
     else:
         no_value = proxies.get("no")
-        bypass = None if no_value is None else partial(bypass_from_list, no_value=no_value)
+        base = None if no_value is None else partial(bypass_from_list, no_value=no_value)
+        bypass = _combine_bypass(base, entries)
     urls = proxy_urls(proxies)
     context = trust_context(ca_file)
     transport = ProxyRoutingTransport(urls, bypass, limits=limits, verify=context) if urls else None
@@ -544,10 +589,12 @@ __all__ = [
     "DownloadProgress",
     "ProxyRoutingTransport",
     "bypass_from_list",
+    "configure_proxy_bypass",
     "create_client",
     "download_asset",
     "getproxies_all",
     "is_loopback",
+    "proxy_bypass_entries",
     "proxy_urls",
     "trust_context",
 ]

@@ -61,6 +61,7 @@ from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.providers_part import build_providers_part
+from sbx_studio.app.proxy_settings import listen_proxy_bypass
 from sbx_studio.app.pty_part import build_pty_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
@@ -788,6 +789,9 @@ def compose(
         history=history,
         engine=engine,
     )
+    # Обход прокси для запросов приложения (`proxyBypass`, T-3.14.17):
+    # применяется при старте и на каждое успешное обновление настроек.
+    listen_proxy_bypass(state.settings)
 
     prune_task: asyncio.Task[None] | None = None
     orphan_task: asyncio.Task[None] | None = None

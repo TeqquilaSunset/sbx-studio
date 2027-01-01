@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from sbx_studio.company.models import CompanyProfile
 from sbx_studio.library.models import Image, LibraryManifest, NetworkGroup, Provider, Store
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,7 @@ SCHEMAS: dict[str, type[Any]] = {
     "provider": Provider,
     "image": Image,
     "store": Store,
+    "company-profile": CompanyProfile,
 }
 
 

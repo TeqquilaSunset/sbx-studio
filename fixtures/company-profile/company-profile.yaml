@@ -1,0 +1,118 @@
+# ОБРАЗЕЦ профиля компании (5.12, FR-REG-14, T-3.14.15).
+# Администратор кладёт такой YAML в то же docker-хранилище, что и выпуски;
+# схема полей — schemas/company-profile.json. Паролей и значений ключей здесь
+# нет: в auth — только способ входа и имя пользователя, у провайдера — ссылка
+# на переменную ключа.
+schema: 1
+title: Профиль компании «Пример»
+version: "2027.01"
+updatedAt: "2027-01-01T10:00:00Z"
+
+# Настройки sbx: прокси демона и песочниц, исключения, телеметрия, политика.
+sbx:
+  proxy: http://proxy.corp.example:8080
+  noProxy:
+    - nexus.corp.example
+    - "*.corp.example"
+    - .internal.example
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+  # true — телеметрия включена (telemetry.disabled=false), false — выключена.
+  telemetry: false
+  # Режим глобальной политики: deny-all, balanced или allow-all.
+  policyMode: deny-all
+
+# Настройки самого приложения: обход прокси для его запросов и ресурсы по умолчанию.
+app:
+  proxyBypass:
+    - nexus.corp.example
+    - "*.corp.example"
+    - .internal.example
+    - 10.0.0.0/8
+    - 192.168.0.0/16
+  defaultResources:
+    cpus: 2
+    memory: 4g
+
+# Хранилища: откуда прочитан профиль и (при необходимости) дополнительные.
+# В этой задаче блок информативный — автоматическое подключение не выполняется.
+stores:
+  - title: Корпоративный Nexus
+    kind: oci
+    endpoint: nexus.corp.example:8443
+    namespace: releases
+    pathPrefix: /repository/sbx-studio
+    ca: demo-ca
+    auth:
+      method: credentials
+      username: employee
+
+# Открытые сертификаты удостоверяющих центров (PEM); закрытых ключей нет.
+certificates:
+  - name: demo-ca
+    pem: |
+      -----BEGIN CERTIFICATE-----
+      MIIDiTCCAnGgAwIBAgIUKzvG9R/MD6c2s/9+lEYC7WHHP+0wDQYJKoZIhvcNAQEL
+      BQAwSzEbMBkGA1UEAwwSc2J4LXN0dWRpbyBEZW1vIENBMRgwFgYDVQQKDA9zYngt
+      c3R1ZGlvIERlbW8xEjAQBgNVBAsMCWRlbW8tb25seTAgFw0yNjEyMTUwMjU2NTRa
+      GA8yMTI2MTEyMTAyNTY1NFowSzEbMBkGA1UEAwwSc2J4LXN0dWRpbyBEZW1vIENB
+      MRgwFgYDVQQKDA9zYngtc3R1ZGlvIERlbW8xEjAQBgNVBAsMCWRlbW8tb25seTCC
+      ASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAKj0Yw86O884iGwP4A6gMtla
+      GUSb720ZLzowL0za6ln3krV8L6wnaoLLCi1Cii3dgfYwEPq+o6SstcIhp4WuQ4zL
+      E9yC6qJNCss/Set4agWoYM48B0hJ7hY/Fwd7k4tg+U2JN/yRYqINsnLVQFCE9yzV
+      mnKveUXQWzMX2RzuJyblYZwpH5ayivkfRfGBQwMFsHMZ1A57Dt/JtwtWuV0DPETw
+      mtzoUF1u8qBYBc9VBWKZ5QUbx5e5ZoU2+nLeRVuB1qe1wDGF6fpHQG6uIVbAikDb
+      70PS90cFdMEfZlC9a/tuf1BzArYPUR1XYBQvkzJGFquMqtUL5BFIlREprENKZD0C
+      AwEAAaNjMGEwHQYDVR0OBBYEFGnAfL9VTzcntHyZyCEoxYCNy9lhMB8GA1UdIwQY
+      MBaAFGnAfL9VTzcntHyZyCEoxYCNy9lhMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0P
+      AQH/BAQDAgEGMA0GCSqGSIb3DQEBCwUAA4IBAQAzStezInuXkfVMOElOjRGsqMJr
+      rXB3ZeAYmh1XwGykXIqEag+QN8ZPktiIw1BT7//BZIQL/1gHxgjJ/iAcsnbW4yih
+      DhuBL8a8EeCDD23dsEcUnVyAzoOeEDLz1cTXLYo1JwzkKcaffhvrEtI+2ioqzfdL
+      NtHD522bmfxDw8gM3jLKDvNDQ4Yg9TnsvWhUxhG9lbwVDBebw8MBa9umKxB/B4te
+      2H81tF2p6/GciDIqC5cK+gjEp3tzXw/qHTFXlJdfj7jR/NLMPiQjMM8AW4+4EIfD
+      UDzxysiEwbk6N2Fe8ney8j4wUjoB39Y3zhWhAHtPVL4SzX10gUNjWiS9qZyX
+      -----END CERTIFICATE-----
+
+# Описания облачных провайдеров без значений ключей (паспорт, схема 2).
+providers:
+  - id: demo-cloud
+    schema: 1
+    title: Демо-облако
+    endpoint: https://api.demo-cloud.test/v1
+    local: false
+    auth:
+      secret:
+        env: DEMO_CLOUD_API_KEY
+    network:
+      groups:
+        - demo-cloud
+    certificates:
+      - demo-ca
+    models:
+      - id: demo-large
+        title: Демо-большая
+        context: 262144
+        output: 32768
+      - id: demo-fast
+        title: Демо-быстрая
+        context: 131072
+        output: 16384
+    defaultModel: demo-fast
+    agent:
+      opencode:
+        name: Демо-облако
+        npm: "@demo/opencode-provider"
+  - id: demo-local
+    schema: 1
+    title: Демо-локальный
+    endpoint: http://localhost:11434/v1
+    local: true
+    network:
+      hostServices:
+        - localhost:11434
+    models:
+      - id: demo-local-8b
+        title: Демо-локальная 8B
+        context: 32768
+        output: 8192
+    defaultModel: demo-local-8b

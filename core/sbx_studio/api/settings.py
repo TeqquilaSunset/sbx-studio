@@ -37,6 +37,8 @@ class SettingsPatch(CamelModel):
     # Системные уведомления о входящих разрешениях (FR-NET-08, T-3.2.1).
     approval_system_notifications: bool | None = None
     hidden_hosts: list[str] | None = None
+    # Внутренние адреса в обход прокси для запросов приложения (T-3.14.17).
+    proxy_bypass: list[str] | None = None
     advanced_mode: bool | None = None
     # Упрощённый режим интерфейса (FR-APP-08): применяется сразу.
     simple_interface: bool | None = None

@@ -6968,6 +6968,8 @@ export interface components {
             approvalSystemNotifications: boolean;
             /** Hiddenhosts */
             hiddenHosts?: string[];
+            /** Proxybypass */
+            proxyBypass?: string[];
             /**
              * Advancedmode
              * @default false
@@ -7021,6 +7023,8 @@ export interface components {
             approvalSystemNotifications?: boolean | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
+            /** Proxybypass */
+            proxyBypass?: string[] | null;
             /** Advancedmode */
             advancedMode?: boolean | null;
             /** Simpleinterface */

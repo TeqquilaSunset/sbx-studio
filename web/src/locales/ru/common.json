@@ -150,6 +150,7 @@
   "store.passport_unavailable": "Паспорт выпуска недоступен без загрузки тара ({{store}}, {{image}}:{{version}})",
   "store.template_load_failed": "Не удалось загрузить шаблон выпуска {{image}}:{{version}} в sbx",
   "store.unused_username": "Имя пользователя задано при анонимном входе — поле лишнее",
+  "company.profile_invalid": "Профиль компании не разбирается — проверьте YAML по схеме schemas/company-profile.json",
   "group.name_invalid": "Имя группы недопустимо: {{name}} — буквы, цифры и дефисы, 2-41 символ",
   "provider.name_invalid": "Имя провайдера недопустимо: {{name}} — буквы, цифры и дефисы, 2-41 символ",
   "store.name_invalid": "Имя хранилища недопустимо: {{name}} — буквы, цифры и дефисы, 2-41 символ",
