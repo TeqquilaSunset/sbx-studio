@@ -10,7 +10,7 @@
 // Технические сведения inspect — в свёрнутом блоке «Подробности» на «Обзоре».
 
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -22,6 +22,8 @@ import { SandboxEnvView } from '@/features/environment/SandboxEnvView'
 import { SandboxProviderTab } from '@/features/providers/SandboxProviderTab'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { BackLink } from '@/features/shell/BackLink'
+import { useBackAction } from '@/features/shell/use-back-action'
 import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { formatDateTime, formatNumber } from '@/shared/lib/format'
@@ -210,16 +212,21 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
       : tabState.tab
   const selectTab = (id: string) => {
     setTabState({ tab: id as TabId, searchTab: requestedTab })
+    // Вкладка — в адресе заменой записи (FR-NAV-04): в историю не пишется,
+    // возврат по истории открывает ту же вкладку
+    void navigate({
+      to: '/sandboxes/$name',
+      params: { name },
+      search: { tab: id },
+      replace: true,
+    })
   }
+  const backAction = useBackAction({
+    to: '/sandboxes',
+    label: t('card.toList'),
+  })
 
-  const backLink = (
-    <Link
-      to="/sandboxes"
-      className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
-    >
-      {t('card.back')}
-    </Link>
-  )
+  const backLink = <BackLink to="/sandboxes" label={t('card.back')} />
 
   if (environment.kind === 'loading') {
     return <LoadingState label={t('card.loading')} />
@@ -251,11 +258,8 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
           title={t('card.notFound')}
           hint={t('card.notFoundHint', { name })}
           action={
-            <Button
-              variant="secondary"
-              onClick={() => void navigate({ to: '/sandboxes' })}
-            >
-              {t('card.toList')}
+            <Button variant="secondary" onClick={backAction.go}>
+              {backAction.label}
             </Button>
           }
         />

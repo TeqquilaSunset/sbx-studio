@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 
 import { trapTabKey } from '@/shared/lib/focus-trap'
 import { cn } from '@/shared/lib/cn'
+import { registerDialog } from '@/shared/ui/dialog-stack'
 
 /*
    Диалог (T-1.7.2, 12.9): подложка цвета --overlay, панель 10 px радиусом
@@ -59,6 +60,12 @@ export function Dialog({
     onCloseRef.current = onClose
     onPrimaryRef.current = onPrimary
   })
+
+  // Открытое окно попадает в стек: «Назад» сначала закрывает верхнее окно
+  useEffect(() => {
+    if (!open) return
+    return registerDialog(() => onCloseRef.current())
+  }, [open])
 
   useEffect(() => {
     if (!open) {

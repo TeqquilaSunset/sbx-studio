@@ -44,7 +44,12 @@ test.describe('Песочницы', () => {
       .fill('C:/work/proj')
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
-    // Профиль сохранён и запускается одной кнопкой
+    // Профиль сохранён: форма остаётся по своему адресу, к списку — по меню
+    await expect(page).toHaveURL(new RegExp(`/runs/${id}$`))
+    await page
+      .getByRole('navigation', { name: 'sbx-studio' })
+      .getByRole('link', { name: 'Профили запуска' })
+      .click()
     await expect(page).toHaveURL(/\/runs$/)
     const card = page.locator(
       `[data-testid="profile-card"][data-profile-id="${id}"]`,

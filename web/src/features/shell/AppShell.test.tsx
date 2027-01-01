@@ -583,7 +583,7 @@ describe('AppShell: несохранённые изменения формы (T-
     expect(
       within(banner).queryByText('есть несохранённые изменения'),
     ).toBeNull()
-    expect(document.title).toBe('Ключи и провайдеры › Ключи — sbx-studio')
+    expect(document.title).toBe('Ключи — sbx-studio')
   })
 
   it('при несохранённой форме в шапке «●» и подпись, заголовок — с пометкой', async () => {
@@ -598,13 +598,13 @@ describe('AppShell: несохранённые изменения формы (T-
     expect(
       within(banner).getByText('есть несохранённые изменения'),
     ).toBeInTheDocument()
-    expect(document.title).toBe('● Ключи и провайдеры › Ключи — sbx-studio')
+    expect(document.title).toBe('● Ключи — sbx-studio')
 
     act(() => {
       setFormState('provider', { dirty: false, saving: false })
     })
     expect(within(banner).queryByText('●')).toBeNull()
-    expect(document.title).toBe('Ключи и провайдеры › Ключи — sbx-studio')
+    expect(document.title).toBe('Ключи — sbx-studio')
   })
 
   it('на обзоре без пути заголовок — раздел и имя приложения, с правками — с «●»', async () => {

@@ -114,7 +114,7 @@ test('состояние образа, правка исходника и диа
   await expect(page.getByLabel(text.titleLabel)).toHaveValue(newTitle)
 
   // Возврат к списку и дублирование образа: действие — в меню строки
-  await page.getByRole('button', { name: text.backToList }).click()
+  await page.getByRole('button', { name: text.backToList, exact: true }).click()
   await page
     .getByRole('row', { name: new RegExp(demo.shell) })
     .getByRole('button', { name: new RegExp(`^${text.more}`) })
@@ -143,7 +143,7 @@ test('состояние образа, правка исходника и диа
   await page.getByRole('tab', { name: text.lifecycleTab }).click()
   await expect(page.getByText(text.templateAbsent)).toBeVisible()
   await expect(page.getByText(text.tarAbsent)).toBeVisible()
-  await page.getByRole('button', { name: text.backToList }).click()
+  await page.getByRole('button', { name: text.backToList, exact: true }).click()
 
   // Удаление копии: ввод идентификатора и исчезновение строки
   await page

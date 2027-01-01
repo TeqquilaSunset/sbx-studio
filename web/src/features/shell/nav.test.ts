@@ -1,159 +1,214 @@
-// Тесты пути к экрану для верхней строки (T-3.12.24): раздел-владелец, пункт
-// меню и хвост адреса — известные подэкраны ключом словаря, имя объекта
-// сегментом, адрес вне меню — пустой путь. Целевая структура меню —
+// Тесты крошек и названий страниц (FR-NAV-01, D-79, 6.3): у страниц верхнего
+// уровня крошек нет — заголовок остаётся один; у вложенных экранов —
+// раздел › объект › вкладка со ссылками на уровни. Целевая структура меню —
 // 01.01.2027 (T-3.14.2, T-3.14.27).
 
 import { describe, expect, it } from 'vitest'
 
-import { sectionTrail } from './nav'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
 
-describe('sectionTrail (T-3.12.24)', () => {
-  it('вложенный пункт: владелец, пункт, хвоста нет', () => {
-    expect(sectionTrail('/environment/keys')).toEqual({
-      ownerKey: 'nav.keysProviders',
-      leafKey: 'nav.environmentKeys',
-      tailKey: null,
-      tail: null,
-    })
-  })
+import {
+  breadcrumbsFor,
+  crumbText,
+  pageTitleFor,
+  withoutObjectCrumbs,
+} from './breadcrumbs'
+import { activeNavId, navItems } from './nav'
 
-  it('пункт верхнего уровня: владельца нет', () => {
-    expect(sectionTrail('/network')).toEqual({
-      ownerKey: null,
-      leafKey: 'nav.network',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/library')).toEqual({
-      ownerKey: null,
-      leafKey: 'nav.library',
-      tailKey: null,
-      tail: null,
-    })
-  })
+function labels(path: string, search?: Record<string, unknown>): string[] {
+  return breadcrumbsFor(path, search).map(crumbText)
+}
 
-  it('«Профили запуска» и «Созданные» — пункты группы «Песочницы»', () => {
-    expect(sectionTrail('/runs')).toEqual({
-      ownerKey: 'nav.sandboxes',
-      leafKey: 'nav.runs',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/sandboxes')).toEqual({
-      ownerKey: 'nav.sandboxes',
-      leafKey: 'nav.sandboxesCreated',
-      tailKey: null,
-      tail: null,
-    })
-  })
-
-  it('имя объекта — хвост адреса', () => {
-    expect(sectionTrail('/sandboxes/dotnet10')).toEqual({
-      ownerKey: 'nav.sandboxes',
-      leafKey: 'nav.sandboxesCreated',
-      tailKey: null,
-      tail: 'dotnet10',
-    })
-  })
-
-  it('каталог и хранилища — пункты группы «Готовые образы»', () => {
-    expect(sectionTrail('/catalog')).toEqual({
-      ownerKey: 'nav.readyImages',
-      leafKey: 'nav.catalog',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/distribution/stores/corp')).toEqual({
-      ownerKey: 'nav.readyImages',
-      leafKey: 'nav.distributionStores',
-      tailKey: null,
-      tail: 'corp',
-    })
-  })
-
-  it('известные подэкраны — ключ словаря вместо сегмента адреса', () => {
-    expect(sectionTrail('/runs/new')).toEqual({
-      ownerKey: 'nav.sandboxes',
-      leafKey: 'nav.runs',
-      tailKey: 'nav.runNew',
-      tail: null,
-    })
-    expect(sectionTrail('/environment/providers/new')).toEqual({
-      ownerKey: 'nav.keysProviders',
-      leafKey: 'nav.environmentProviders',
-      tailKey: 'nav.providerNew',
-      tail: null,
-    })
-    expect(sectionTrail('/images/new')).toEqual({
-      ownerKey: 'nav.images',
-      leafKey: 'nav.images',
-      tailKey: 'nav.imageNew',
-      tail: null,
-    })
-  })
-
-  it('экран сборки принадлежит образу: /images/<id>/build показывает только <id>', () => {
-    expect(sectionTrail('/images/dotnet10/build')).toEqual({
-      ownerKey: 'nav.images',
-      leafKey: 'nav.images',
-      tailKey: null,
-      tail: 'dotnet10',
-    })
-  })
-
-  it('хвост адреса декодируется', () => {
-    expect(sectionTrail('/sandboxes/%D1%82%D0%B5%D1%81%D1%82').tail).toBe(
-      'тест',
-    )
-  })
-
-  it('журнал операций: только раздел, идентификатор операции не показывается', () => {
-    expect(sectionTrail('/operations/abc')).toEqual({
-      ownerKey: null,
-      leafKey: 'nav.operations',
-      tailKey: null,
-      tail: null,
-    })
-  })
-
-  it('адрес вне меню — пустой путь', () => {
-    for (const path of ['/gallery', '/onboarding', '/login', '/catalog-old']) {
-      expect(sectionTrail(path), path).toEqual({
-        ownerKey: null,
-        leafKey: null,
-        tailKey: null,
-        tail: null,
-      })
+describe('breadcrumbsFor (T-3.14.21)', () => {
+  it('страницы верхнего уровня крошек не имеют', () => {
+    for (const path of [
+      '/',
+      '/catalog',
+      '/runs',
+      '/sandboxes',
+      '/library',
+      '/images',
+      '/network',
+      '/environment/keys',
+      '/environment/providers',
+      '/environment/variables',
+      '/environment/certificates',
+      '/environment/skills',
+      '/integrations/mcp',
+      '/integrations/volumes',
+      '/diagnostics',
+      '/diagnostics/logs',
+      '/operations',
+      '/settings',
+      '/settings/sbx',
+      '/distribution/stores',
+      '/distribution/tars',
+      '/distribution/builds',
+    ]) {
+      expect(breadcrumbsFor(path), path).toEqual([])
     }
   })
 
-  it('«Тома» и «Навыки агентов» — пункты группы «Интеграции»', () => {
-    expect(sectionTrail('/integrations/volumes')).toEqual({
-      ownerKey: 'nav.integrations',
-      leafKey: 'nav.volumes',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/environment/skills')).toEqual({
-      ownerKey: 'nav.integrations',
-      leafKey: 'nav.skills',
-      tailKey: null,
-      tail: null,
-    })
+  it('карточка песочницы: раздел › объект › вкладка', () => {
+    const crumbs = breadcrumbsFor('/sandboxes/dotnet10', { tab: 'network' })
+    expect(crumbs.map(crumbText)).toEqual(['Песочницы', 'dotnet10', 'Сеть'])
+    expect(crumbs.map((crumb) => crumb.kind)).toEqual([
+      'section',
+      'object',
+      'tab',
+    ])
+    expect(crumbs[0]?.to).toBe('/sandboxes')
+    expect(crumbs[1]?.to).toBe('/sandboxes/dotnet10')
+    expect(crumbs[2]?.to).toBeUndefined()
   })
 
-  it('«Шаблоны и тары» и «История сборок» — пункты группы «Образы»', () => {
-    expect(sectionTrail('/distribution/tars')).toEqual({
-      ownerKey: 'nav.images',
-      leafKey: 'nav.distributionTars',
-      tailKey: null,
-      tail: null,
-    })
-    expect(sectionTrail('/distribution/builds')).toEqual({
-      ownerKey: 'nav.images',
-      leafKey: 'nav.dist-builds',
-      tailKey: null,
-      tail: null,
-    })
+  it('вкладка по умолчанию — «Обзор»; неизвестная вкладка — тоже', () => {
+    expect(labels('/sandboxes/dotnet10')).toEqual([
+      'Песочницы',
+      'dotnet10',
+      'Обзор',
+    ])
+    expect(labels('/sandboxes/dotnet10', { tab: 'state' })).toEqual([
+      'Песочницы',
+      'dotnet10',
+      'Обзор',
+    ])
+  })
+
+  it('имя объекта в крошке декодируется', () => {
+    expect(
+      breadcrumbsFor('/sandboxes/%D1%82%D0%B5%D1%81%D1%82')[1]?.label,
+    ).toBe('тест')
+  })
+
+  it('редактор образа: «Образы › dotnet10 › Основное» и вкладка из адреса', () => {
+    expect(labels('/images', { image: 'dotnet10' })).toEqual([
+      'Образы',
+      'dotnet10',
+      'Основное',
+    ])
+    expect(labels('/images', { image: 'dotnet10', tab: 'source' })).toEqual([
+      'Образы',
+      'dotnet10',
+      'Исходник',
+    ])
+    // Список образов без параметра image крошек не имеет
+    expect(breadcrumbsFor('/images')).toEqual([])
+  })
+
+  it('сборка образа и новый образ', () => {
+    expect(labels('/images/dotnet10/build')).toEqual([
+      'Образы',
+      'dotnet10',
+      'Сборка',
+    ])
+    expect(labels('/images/new')).toEqual(['Образы', 'Новый образ'])
+  })
+
+  it('профили запуска: «Песочницы › Профили запуска › …»', () => {
+    expect(labels('/runs/new')).toEqual([
+      'Песочницы',
+      'Профили запуска',
+      'Новый профиль',
+    ])
+    expect(labels('/runs/dotnet10')).toEqual([
+      'Песочницы',
+      'Профили запуска',
+      'dotnet10',
+    ])
+  })
+
+  it('провайдер, хранилище и операция', () => {
+    expect(labels('/environment/providers/new')).toEqual([
+      'Ключи и провайдеры',
+      'Провайдеры',
+      'Новый провайдер',
+    ])
+    expect(labels('/environment/providers/corp')).toEqual([
+      'Ключи и провайдеры',
+      'Провайдеры',
+      'corp',
+    ])
+    expect(labels('/distribution/stores/corp-nexus')).toEqual([
+      'Готовые образы',
+      'Хранилища',
+      'corp-nexus',
+    ])
+    expect(labels('/operations/abc')).toEqual([
+      'Диагностика',
+      'Операции',
+      'abc',
+    ])
+  })
+
+  it('без имени несуществующего объекта остаются только разделы', () => {
+    const crumbs = withoutObjectCrumbs(
+      breadcrumbsFor('/sandboxes/ghost', { tab: 'network' }),
+    )
+    expect(crumbs.map(crumbText)).toEqual(['Песочницы'])
+    expect(
+      withoutObjectCrumbs(breadcrumbsFor('/distribution/stores/ghost')).map(
+        crumbText,
+      ),
+    ).toEqual(['Готовые образы', 'Хранилища'])
+  })
+
+  it('адрес вне меню крошек не имеет', () => {
+    for (const path of ['/gallery', '/onboarding', '/login', '/catalog-old']) {
+      expect(breadcrumbsFor(path), path).toEqual([])
+    }
+  })
+
+  it('скрытый в режиме сотрудника раздел крошек не имеет', () => {
+    const simpleItems = navItems.filter(
+      (item) => !item.modes || item.modes.includes('simple'),
+    )
+    expect(
+      breadcrumbsFor('/images', { image: 'dotnet10' }, simpleItems),
+    ).toEqual([])
+    // Видимая карточка песочницы — с крошками
+    expect(labels('/sandboxes/dotnet10')).toEqual([
+      'Песочницы',
+      'dotnet10',
+      'Обзор',
+    ])
+  })
+})
+
+describe('pageTitleFor (T-3.14.21)', () => {
+  it('страницы верхнего уровня — короткое название из меню', async () => {
+    await i18n.changeLanguage('ru')
+    expect(pageTitleFor('/diagnostics')).toBe('Доктор')
+    expect(pageTitleFor('/operations')).toBe('Операции')
+    expect(pageTitleFor('/settings')).toBe('Настройки приложения')
+    expect(pageTitleFor('/settings/sbx')).toBe('Настройки sbx')
+    expect(pageTitleFor('/sandboxes')).toBe('Созданные песочницы')
+    expect(pageTitleFor('/catalog')).toBe('Каталог')
+    expect(pageTitleFor('/runs')).toBe('Профили запуска')
+  })
+
+  it('вложенные экраны — крошки через разделитель', () => {
+    expect(pageTitleFor('/sandboxes/dotnet10', { tab: 'network' })).toBe(
+      'Песочницы › dotnet10 › Сеть',
+    )
+    expect(pageTitleFor('/runs/dotnet10')).toBe(
+      'Песочницы › Профили запуска › dotnet10',
+    )
+  })
+
+  it('скрытое имя объекта не называется', () => {
+    expect(pageTitleFor('/sandboxes/ghost', undefined, navItems, true)).toBe(
+      'Песочницы',
+    )
+  })
+})
+
+describe('activeNavId', () => {
+  it('подсвечивает пункт с самым длинным путём-префиксом', () => {
+    expect(activeNavId('/settings/sbx')).toBe('settings-sbx')
+    expect(activeNavId('/settings')).toBe('settings-app')
+    expect(activeNavId('/sandboxes/dotnet10')).toBe('sandboxes')
+    expect(activeNavId('/unknown')).toBeNull()
   })
 })

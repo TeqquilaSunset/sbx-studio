@@ -29,12 +29,14 @@ export function ImagesPage() {
   const draftExists = useDraftExists('image-new')
   const discardDraft = useDiscardDraft()
 
+  // Редактор — диалог по query-параметру (FR-NAV-04): открытие и закрытие
+  // не пишут историю, адрес остаётся видимым
   const closeEditor = () => {
-    void navigate({ to: '/images', search: {} })
+    void navigate({ to: '/images', search: {}, replace: true })
   }
 
   const openImage = (id: string) => {
-    void navigate({ to: '/images', search: { image: id } })
+    void navigate({ to: '/images', search: { image: id }, replace: true })
   }
 
   if (searchImage !== null) {
@@ -54,7 +56,11 @@ export function ImagesPage() {
             })
           }}
           onRenamed={(newId) => {
-            void navigate({ to: '/images', search: { image: newId } })
+            void navigate({
+              to: '/images',
+              search: { image: newId },
+              replace: true,
+            })
           }}
         />
       </section>

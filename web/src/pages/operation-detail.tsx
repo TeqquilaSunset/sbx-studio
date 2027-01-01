@@ -13,6 +13,7 @@ import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { useBackAction } from '@/features/shell/use-back-action'
 import {
   ErrorCard,
   ErrorState,
@@ -40,6 +41,10 @@ export function OperationDetailPage() {
   const navigate = useNavigate()
   const repeat = useRepeatOperation()
   const cancel = useCancelOperation()
+  const backAction = useBackAction({
+    to: '/operations',
+    label: t('detail.back'),
+  })
   const [confirmRemove, setConfirmRemove] = useState(false)
 
   if (operation.isPending) {
@@ -51,11 +56,8 @@ export function OperationDetailPage() {
         <NotFoundState
           title={t('detail.notFound')}
           action={
-            <Button
-              variant="secondary"
-              onClick={() => void navigate({ to: '/operations' })}
-            >
-              {t('detail.back')}
+            <Button variant="secondary" onClick={backAction.go}>
+              {backAction.label}
             </Button>
           }
         />

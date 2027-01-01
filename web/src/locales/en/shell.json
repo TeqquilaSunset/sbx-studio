@@ -36,6 +36,21 @@
     "settingsSbx": "sbx",
     "operations": "Operations"
   },
+  "history": {
+    "settingsApp": "Application settings",
+    "settingsSbx": "sbx settings",
+    "sandboxesCreated": "Created sandboxes"
+  },
+  "crumbs": {
+    "build": "Build"
+  },
+  "navigation": {
+    "backHistory": "Back in history",
+    "forwardHistory": "Forward in history",
+    "backTo": "Back: {{title}}",
+    "forwardTo": "Forward: {{title}}",
+    "recent": "Recent pages"
+  },
   "topbar": {
     "operationsOpen": "Show operations panel",
     "runningAria_one": "{{count}} operation running",
@@ -48,7 +63,7 @@
     "statusLoading": "Reading core status…",
     "approvalsAria": "Awaiting approval: {{count}} — open the network section",
     "unsaved": "has unsaved changes",
-    "trailAria": "Screen path"
+    "trailAria": "Breadcrumbs"
   },
   "demo": "Demo: no real sbx",
   "daemon": {

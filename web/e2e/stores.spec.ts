@@ -46,7 +46,7 @@ test.describe('Хранилища и каталог', () => {
       page.locator('[data-catalog-item="dotnet10:1.0.0"]'),
     ).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'К списку хранилищ' }).click()
+    await page.getByRole('link', { name: 'Назад: Хранилища' }).click()
     await expect(
       page.getByRole('heading', { name: 'Хранилища', level: 1 }),
     ).toBeVisible()

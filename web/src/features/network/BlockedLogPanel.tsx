@@ -21,6 +21,7 @@ import {
 } from '@/shared/api/queries'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { formatDate, formatNumber, formatTime } from '@/shared/lib/format'
@@ -84,6 +85,7 @@ export function BlockedLogPanel() {
   const updateSettings = useUpdateSettings()
   const status = useSystemStatus()
   const environment = useEnvironment()
+  const simple = useSimpleInterface()
   const demo = status.data?.demo ?? false
 
   const [sandbox, setSandbox] = useState('')
@@ -311,20 +313,26 @@ export function BlockedLogPanel() {
                       >
                         {t('log.allowAction')}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAction(entry, 'image')}
-                      >
-                        {t('log.addToImage')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openAction(entry, 'group')}
-                      >
-                        {t('log.addToGroup')}
-                      </Button>
+                      {/* В режиме сотрудника «Добавить в образ» и «Добавить
+                          в группу» скрыты (FR-NAV-05) */}
+                      {!simple ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openAction(entry, 'image')}
+                          >
+                            {t('log.addToImage')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openAction(entry, 'group')}
+                          >
+                            {t('log.addToGroup')}
+                          </Button>
+                        </>
+                      ) : null}
                       {userHidden ? (
                         <Button
                           variant="ghost"

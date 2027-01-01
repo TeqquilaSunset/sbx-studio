@@ -35,6 +35,13 @@ test.describe('Профили запуска', () => {
     await page.getByLabel('Основная папка', { exact: true }).fill('C:/work/e2e')
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
+    // Сохранение не уводит со страницы: профиль открыт по своему адресу
+    await expect(page).toHaveURL(/\/runs\/e2e-run$/)
+    await expect(page.getByText('Сохранено')).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'sbx-studio' })
+      .getByRole('link', { name: 'Профили запуска' })
+      .click()
     await expect(page).toHaveURL(/\/runs$/)
     const card = page.locator(
       '[data-testid="profile-card"][data-profile-id="e2e-run"]',

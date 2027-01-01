@@ -30,6 +30,13 @@ export async function createSandboxViaProfile(
     .getByLabel('Основная папка', { exact: true })
     .fill(options.folder ?? 'C:/work/proj')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  // Сохранение остаётся на форме профиля по адресу /runs/<id>; к списку —
+  // по меню (перезагрузка потеряла бы состояние заглушки)
+  await expect(page).toHaveURL(new RegExp(`/runs/${name}$`))
+  await page
+    .getByRole('navigation', { name: 'sbx-studio' })
+    .getByRole('link', { name: 'Профили запуска' })
+    .click()
   await expect(page).toHaveURL(/\/runs$/)
 
   const card = page.locator(

@@ -48,6 +48,7 @@ import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
 import { useInterfaceMode } from '@/features/shell/interface-mode'
+import { attachNavigationTracker } from '@/features/shell/navigation-tracker'
 import {
   LoadingState,
   PageNotFoundState,
@@ -472,7 +473,7 @@ function buildRouteTree() {
  *  Прокручивается область содержания каркаса, а не окно (6.3), поэтому
  *  при переходе маршрутизатор сбрасывает прокрутку и её — как раньше окно */
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({
+  const router = createRouter({
     routeTree: buildRouteTree(),
     history,
     // Граница ошибок отрисовки: любая страница при исключении показывает
@@ -482,6 +483,9 @@ export function createAppRouter(history?: RouterHistory) {
     defaultNotFoundComponent: PageNotFoundState,
     scrollToTopSelectors: [() => document.getElementById('sbx-main')],
   })
+  // История посещений, прокрутка и действия «Назад»/«Вперёд» (10.83)
+  attachNavigationTracker(router)
+  return router
 }
 
 export const router = createAppRouter()
