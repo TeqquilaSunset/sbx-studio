@@ -38,6 +38,7 @@ const PROFILE: Profile = {
     clone: false,
     ephemeral: false,
   },
+  network: { extraAllow: ['api.example.com:443'] },
   provider: 'demo-cloud',
   launch: {
     buildIfMissing: false,
@@ -152,6 +153,7 @@ describe('profile-model', () => {
         clone: false,
         ephemeral: false,
       },
+      network: { extraAllow: ['api.example.com:443'] },
       provider: 'demo-cloud',
       launch: {
         buildIfMissing: false,

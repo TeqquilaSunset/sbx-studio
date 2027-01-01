@@ -24,6 +24,7 @@ from sbx_studio.profiles.models import (
     OpenClient,
     Profile,
     ProfileLaunch,
+    ProfileNetwork,
     ProfilePort,
     ProfileResources,
     ProfileSandbox,
@@ -53,7 +54,7 @@ from sbx_studio.sbx.models import (
 )
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.scrubber import SecretScrubber
-from sbx_studio.store.settings import SettingsStore
+from sbx_studio.store.settings import DefaultResources, SettingsStore
 
 
 def make_engine(tmp_path: Path) -> OperationEngine:
@@ -567,6 +568,7 @@ def make_profile(
     ports: Sequence[ProfilePort] = (),
     cpus: int | None = None,
     memory: str | None = None,
+    extra_allow: Sequence[str] = (),
     open_client: OpenClient = "browser",
     build_if_missing: bool = True,
     workspace_link: bool = True,
@@ -593,6 +595,7 @@ def make_profile(
             ports=list(ports),
             skills=skills,
         ),
+        network=ProfileNetwork(extra_allow=list(extra_allow)),
         launch=ProfileLaunch(
             build_if_missing=build_if_missing,
             open_client=open_client,
@@ -611,10 +614,13 @@ def make_service(
     transport: httpx.AsyncBaseTransport | None = None,
     terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
     registry_releases: Any = None,
+    default_resources: DefaultResources | None = None,
 ) -> tuple[LaunchService, OperationEngine, ProfileService, ProfileStore]:
     engine = make_engine(tmp_path)
     store = ProfileStore(tmp_path / "data")
     settings = SettingsStore(tmp_path / "profile-settings.json")
+    if default_resources is not None:
+        settings.update(lambda data: setattr(data, "default_resources", default_resources))
     profiles = ProfileService(
         store=store,
         settings=settings,
@@ -630,6 +636,7 @@ def make_service(
         transport=transport,
         terminal_opener=terminal_opener,
         registry_releases=registry_releases,
+        settings=settings,
     )
     return service, engine, profiles, store
 

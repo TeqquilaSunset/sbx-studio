@@ -301,6 +301,7 @@ const DEMO_PROFILE_REQUEST: ProfileRequest = {
     clone: false,
     ephemeral: false,
   },
+  network: { extraAllow: [] },
   provider: null,
   launch: {
     buildIfMissing: true,
@@ -432,6 +433,7 @@ function profileRequestOf(profile: Profile): ProfileExport['profile'] {
           ephemeral: sandbox.ephemeral ?? false,
         }
       : undefined,
+    network: { extraAllow: [...(profile.network?.extraAllow ?? [])] },
     provider: profile.provider ?? null,
     launch: launch
       ? {
@@ -569,6 +571,7 @@ function toStoredProfile(
       clone: sandbox?.clone ?? false,
       ephemeral: sandbox?.ephemeral ?? false,
     },
+    network: { extraAllow: [...(request.network?.extraAllow ?? [])] },
     provider: request.provider ?? null,
     launch: {
       buildIfMissing: launch?.buildIfMissing ?? true,

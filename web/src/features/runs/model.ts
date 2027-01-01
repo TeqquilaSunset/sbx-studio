@@ -54,6 +54,9 @@ export interface ProfileFormState {
   additional: AdditionalFolderRow[]
   cpus: string
   memory: string
+  // Запомненные хосты сети профиля (network.extraAllow, FR-PRF-15): форма
+  // сети не правит, но сохраняет их при записи профиля
+  extraAllow: string[]
   envRows: EnvRow[]
   portRows: PortRow[]
   openClient: OpenClient
@@ -84,6 +87,7 @@ export function emptyProfileForm(
     additional: [],
     cpus: '',
     memory: '',
+    extraAllow: [],
     envRows: [],
     portRows: [],
     openClient: 'browser',
@@ -122,6 +126,7 @@ export function profileToForm(profile: Profile): ProfileFormState {
     cpus:
       sandbox?.resources?.cpus != null ? String(sandbox.resources.cpus) : '',
     memory: sandbox?.resources?.memory ?? '',
+    extraAllow: [...(profile.network?.extraAllow ?? [])],
     envRows: Object.entries(sandbox?.env ?? {}).map(([key, value], index) => ({
       id: index + 1,
       key,
@@ -307,6 +312,7 @@ export function buildProfileRequest(
       clone: form.clone,
       ephemeral: form.ephemeral,
     },
+    network: { extraAllow: [...(form.extraAllow ?? [])] },
     provider: provider === '' ? null : provider,
     launch: {
       buildIfMissing: form.buildIfMissing,

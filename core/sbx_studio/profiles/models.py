@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import re
 import warnings
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
+from sbx_studio.library.validate import check_host_entry
 from sbx_studio.shared.models import CamelModel, UtcDateTime
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
@@ -46,10 +47,43 @@ class ProfileWorkspaces(CamelModel):
 
 
 class ProfileResources(CamelModel):
-    """Ресурсы песочницы; `None` — значения по умолчанию `sbx`."""
+    """Ресурсы песочницы; `None` — значения по умолчанию `sbx`.
+
+    Порядок источников при запуске (T-3.14.13): профиль → ресурсы образа →
+    настройка приложения `defaultResources` → умолчание `sbx`; каждое поле
+    выбирается независимо (`launch.plan.effective_resources`).
+    """
 
     cpus: int | None = Field(default=None, ge=1)
     memory: str | None = None
+
+
+def _check_extra_allow_host(value: str) -> str:
+    """Хост дополнительного разрешения: правила записи хостов библиотеки (FR-PRF-15).
+
+    Запись не нормализуется: допустимы точный домен, `*.domain`, `**.domain`,
+    IP, CIDR и `хост:порт`; схема, путь, пробелы, верхний регистр и звёздочка
+    не в начале — ошибка проверки профиля.
+    """
+    rule = check_host_entry(value)
+    if rule is not None:
+        raise ValueError(f"invalid host {value!r}: {rule[0]}")
+    return value
+
+
+ExtraAllowHost = Annotated[str, AfterValidator(_check_extra_allow_host)]
+
+
+class ProfileNetwork(CamelModel):
+    """Сеть профиля: дополнительные разрешения, выданные с «запомнить» (5.3).
+
+    `extraAllow` — хосты, которые профиль разрешает при каждом запуске
+    (правило песочницы действует до её пересоздания, а профиль выдаёт его
+    снова). Список может быть пустым; существующие профили без блока читаются
+    как пустой список.
+    """
+
+    extra_allow: list[ExtraAllowHost] = Field(default_factory=list)
 
 
 class ProfilePort(CamelModel):
@@ -132,6 +166,7 @@ with warnings.catch_warnings():
         image: str = ""
         image_version: str | None = None
         sandbox: ProfileSandbox = Field(default_factory=ProfileSandbox)
+        network: ProfileNetwork = Field(default_factory=ProfileNetwork)
         provider: str | None = None
         launch: ProfileLaunch = Field(default_factory=ProfileLaunch)
         server: ProfileServer = Field(default_factory=ProfileServer)
@@ -254,6 +289,7 @@ __all__ = [
     "PROFILE_ID_PATTERN",
     "PROFILE_ID_RE",
     "CredentialRef",
+    "ExtraAllowHost",
     "OpenClient",
     "PasswordInfo",
     "PasswordSource",
@@ -265,6 +301,7 @@ __all__ = [
     "ProfileLaunch",
     "ProfileLibraryRef",
     "ProfileList",
+    "ProfileNetwork",
     "ProfilePort",
     "ProfileRequest",
     "ProfileResources",

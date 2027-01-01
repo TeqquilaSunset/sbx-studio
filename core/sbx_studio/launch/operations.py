@@ -718,6 +718,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- sandbox ----------------------------------------------------------
+    defaults = service.settings.data.default_resources if service.settings is not None else None
+    cpus, memory = plan.effective_resources(profile, image, defaults)
     created = False
     if existing is not None and existing.status == "running":
         ctx.set_cancellable(False)
@@ -756,8 +758,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                                 agent="shell",
                                 workspaces=plan.workspace_specs(profile),
                                 env=env,
-                                cpus=profile.sandbox.resources.cpus,
-                                memory=profile.sandbox.resources.memory,
+                                cpus=cpus,
+                                memory=memory,
                                 publish=plan.publish_specs(profile, image),
                                 skills=profile.sandbox.skills,
                             )
@@ -771,8 +773,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                                 agent="shell",
                                 workspaces=plan.workspace_specs(profile),
                                 env=env,
-                                cpus=profile.sandbox.resources.cpus,
-                                memory=profile.sandbox.resources.memory,
+                                cpus=cpus,
+                                memory=memory,
                                 publish=plan.publish_specs(profile, image),
                                 skills=profile.sandbox.skills,
                             )
@@ -890,7 +892,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     # --- rules ------------------------------------------------------------
     ctx.step("rules", _title("rules"), StepStatus.RUNNING)
     try:
-        needed_hosts = await asyncio.to_thread(_required_hosts, bound, image, profile.provider)
+        image_hosts = await asyncio.to_thread(_required_hosts, bound, image, profile.provider)
+        # Дополнительные разрешения профиля («Разрешить и запомнить», FR-PRF-15)
+        # выдаются при каждом запуске; дубликаты хостов не повторяются.
+        needed_hosts = list(dict.fromkeys([*image_hosts, *profile.network.extra_allow]))
         current_rules = await call_cli(ctx, client, client.policy_list)
     except CodeError as error:
         ctx.step("rules", _title("rules"), StepStatus.FAILED)

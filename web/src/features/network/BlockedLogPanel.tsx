@@ -44,8 +44,10 @@ import {
 } from '@/shared/ui/table'
 
 import { HostActionDialog, type HostActionScope } from './HostActionDialog'
+import { useRememberHost } from './remember-host'
 import {
   networkKeys,
+  useCreateSandboxRule,
   useNetworkLog,
   useRefreshOnRuleOperation,
 } from './use-network'
@@ -96,6 +98,14 @@ export function BlockedLogPanel() {
   const [notice, setNotice] = useState<{ text: string } | null>(null)
   const [pendingOpId, setPendingOpId] = useState<string | null>(null)
   const [hideError, setHideError] = useState<ErrorBody | null>(null)
+  const [rememberPending, setRememberPending] = useState<string | null>(null)
+  const [rememberError, setRememberError] = useState<{
+    kind: 'rule' | 'profile'
+    host: string
+    error: ErrorBody
+  } | null>(null)
+  const createRule = useCreateSandboxRule()
+  const rememberHost = useRememberHost()
   useRefreshOnRuleOperation(pendingOpId)
 
   useEffect(() => {
@@ -159,6 +169,48 @@ export function BlockedLogPanel() {
   const openAction = (entry: LogEntry, scope: HostActionScope = 'sandbox') => {
     setActionScope(scope)
     setActionEntry(entry)
+  }
+
+  // «Разрешить и запомнить» (FR-PRF-15): сначала обычное разрешение этой
+  // песочнице, затем хост дописывается в network.extraAllow профиля. Сбой
+  // запоминания не откатывает разрешение — ошибка показывается отдельно.
+  const allowAndRemember = async (entry: LogEntry) => {
+    const key = `${entry.sandboxId}-${entry.host}`
+    setRememberError(null)
+    setNotice(null)
+    setRememberPending(key)
+    try {
+      let operation
+      try {
+        operation = await createRule.mutateAsync({
+          sandbox: entry.sandboxId,
+          decision: 'allow',
+          resources: [entry.host],
+        })
+      } catch (error) {
+        setRememberError({
+          kind: 'rule',
+          host: entry.host,
+          error: toErrorBody(error),
+        })
+        return
+      }
+      setPendingOpId(operation.id)
+      try {
+        await rememberHost.remember(entry.sandboxId, [entry.host])
+        setNotice({
+          text: t('log.rememberedNotice', { host: entry.host }),
+        })
+      } catch (error) {
+        setRememberError({
+          kind: 'profile',
+          host: entry.host,
+          error: toErrorBody(error),
+        })
+      }
+    } finally {
+      setRememberPending(null)
+    }
   }
 
   if (environment.kind === 'loading') {
@@ -228,6 +280,27 @@ export function BlockedLogPanel() {
           namespaces={['network', 'settings']}
         />
       ) : null}
+      {rememberError?.kind === 'rule' ? (
+        <ApiErrorCard
+          title={t('log.rememberRuleFailed')}
+          error={rememberError.error}
+          namespaces={['network', 'operations']}
+        />
+      ) : null}
+      {rememberError?.kind === 'profile' ? (
+        <div className="flex flex-col gap-2">
+          <p role="status" className="m-0 text-md">
+            {t('log.rememberProfileFailedText', {
+              host: rememberError.host,
+            })}
+          </p>
+          <ApiErrorCard
+            title={t('log.rememberProfileFailed')}
+            error={rememberError.error}
+            namespaces={['network', 'settings']}
+          />
+        </div>
+      ) : null}
 
       {log.isPending ? <LoadingState label={t('log.loading')} /> : null}
       {log.isError ? (
@@ -263,6 +336,16 @@ export function BlockedLogPanel() {
               const userHidden = hiddenHosts.some((key) =>
                 hiddenMatches(key, entry.host),
               )
+              const profile = rememberHost.profileFor(entry.sandboxId)
+              const alreadyRemembered =
+                profile !== undefined &&
+                rememberHost.isRemembered(entry.sandboxId, entry.host)
+              const rememberKey = `${entry.sandboxId}-${entry.host}`
+              const rememberTitle = alreadyRemembered
+                ? t('log.rememberAlready')
+                : !rememberHost.profilesLoading && profile === undefined
+                  ? t('log.rememberNoProfile')
+                  : undefined
               return (
                 <TableRow
                   key={`${entry.sandboxId}-${entry.host}`}
@@ -310,6 +393,23 @@ export function BlockedLogPanel() {
                         onClick={() => openAction(entry)}
                       >
                         {t('log.allowAction')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={
+                          demo ||
+                          profile === undefined ||
+                          alreadyRemembered ||
+                          rememberPending === rememberKey ||
+                          rememberHost.isPending
+                        }
+                        title={rememberTitle}
+                        onClick={() => void allowAndRemember(entry)}
+                      >
+                        {alreadyRemembered
+                          ? t('log.rememberedAction')
+                          : t('log.rememberAction')}
                       </Button>
                       <Button
                         variant="ghost"

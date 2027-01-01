@@ -31,6 +31,7 @@ from sbx_studio.sandboxes.terminal import TerminalSession, client_prefix, open_s
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
+from sbx_studio.store.settings import SettingsStore
 
 
 class LaunchService:
@@ -48,6 +49,7 @@ class LaunchService:
         terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
         registry_releases: RegistryReleaseResolver | None = None,
         passports: StorePassportService | None = None,
+        settings: SettingsStore | None = None,
     ) -> None:
         self._profiles = profiles
         self._client = client
@@ -58,6 +60,7 @@ class LaunchService:
         self._terminal_opener = terminal_opener
         self._registry_releases = registry_releases
         self._passports = passports
+        self._settings = settings
 
     @property
     def profiles(self) -> ProfileService:
@@ -83,6 +86,11 @@ class LaunchService:
     def transport(self) -> httpx.AsyncBaseTransport | None:
         """Транспорт HTTP-проверок (точка подмены для тестов)."""
         return self._transport
+
+    @property
+    def settings(self) -> SettingsStore | None:
+        """Настройки приложения: ресурсы песочниц по умолчанию (T-3.14.13)."""
+        return self._settings
 
     @property
     def registry_releases(self) -> RegistryReleaseResolver | None:

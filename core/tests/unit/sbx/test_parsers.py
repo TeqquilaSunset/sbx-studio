@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from sbx_studio.sbx.models import DiagnoseSummary, VersionInfo
-from sbx_studio.sbx.parsers import SbxError, parse_diagnose, parse_kit_builder_status, parse_version
+from sbx_studio.sbx.parsers import (
+    SbxError,
+    parse_diagnose,
+    parse_kit_builder_status,
+    parse_sandboxes,
+    parse_version,
+)
 
 
 def test_unknown_fields_are_skipped() -> None:
@@ -160,3 +166,32 @@ def test_sbx_error_body_carries_truncated_output() -> None:
 
     # Ошибка не из CLI вывода не несёт.
     assert ErrorBody(code="op.failed").output == ""
+
+
+def test_parse_sandboxes_reads_cpus_memory_and_memory_mib() -> None:
+    sandboxes = parse_sandboxes(
+        [
+            {
+                "name": "builder",
+                "id": "id-1",
+                "agent": "sbx-kit-builder",
+                "status": "stopped",
+                "cpus": 4,
+                "memory": "8192m",
+                "memory_mib": 8192,
+            },
+            {
+                "name": "old",
+                "id": "id-2",
+                "agent": "shell",
+                "status": "running",
+            },
+        ]
+    )
+
+    assert sandboxes[0].cpus == 4
+    assert sandboxes[0].memory == "8192m"
+    assert sandboxes[0].memory_mib == 8192
+    assert sandboxes[1].cpus is None
+    assert sandboxes[1].memory is None
+    assert sandboxes[1].memory_mib is None

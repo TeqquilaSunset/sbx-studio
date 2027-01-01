@@ -21,6 +21,7 @@ import type {
   LogEntry,
   Operation,
   PolicyLogView,
+  ProfileView,
   SandboxSummary,
   Settings,
   SystemStatus,
@@ -102,6 +103,43 @@ function settings(overrides: Partial<Settings> = {}): Settings {
   }
 }
 
+function profileView(extraAllow: string[] = []): ProfileView {
+  const sandboxName = 'sbxstudio-probe-net'
+  return {
+    profile: {
+      schema: 1,
+      id: 'probe-profile',
+      title: 'Probe profile',
+      library: null,
+      image: 'opencode',
+      imageVersion: null,
+      sandbox: {
+        name: sandboxName,
+        mode: 'server',
+        workspaces: { primary: null, additional: [] },
+        resources: { cpus: null, memory: null },
+        env: {},
+        ports: [],
+        skills: null,
+        clone: false,
+        ephemeral: false,
+      },
+      network: { extraAllow },
+      provider: null,
+      launch: {
+        buildIfMissing: true,
+        openClient: 'browser',
+        desktopApp: null,
+        workspaceLink: true,
+      },
+      server: { port: 4096 },
+      autostart: false,
+    },
+    sandbox: null,
+    address: null,
+  }
+}
+
 function operation(id = 'op-rule'): Operation {
   return {
     id,
@@ -156,7 +194,13 @@ function renderPanel() {
   return router
 }
 
-function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
+function mockBase(
+  options: {
+    demo?: boolean
+    hiddenHosts?: string[]
+    profiles?: ProfileView[]
+  } = {},
+) {
   vi.spyOn(api, 'listSandboxes').mockResolvedValue([sandbox('dotnet10')])
   vi.spyOn(api, 'systemStatus').mockResolvedValue({
     demo: options.demo ?? false,
@@ -164,6 +208,10 @@ function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
   vi.spyOn(api, 'getSettings').mockResolvedValue(
     settings({ hiddenHosts: options.hiddenHosts ?? [] }),
   )
+  vi.spyOn(api, 'listProfiles').mockResolvedValue({
+    profiles: options.profiles ?? [],
+    unreadableFiles: [],
+  })
   const logSpy = vi
     .spyOn(api, 'getNetworkLog')
     .mockImplementation(async (query?: NetworkLogQuery) =>
@@ -983,5 +1031,118 @@ describe('BlockedLogPanel — действия из журнала', () => {
       screen.getByRole('link', { name: 'Открыть Доктора' }),
     ).toHaveAttribute('href', '/diagnostics')
     expect(screen.queryByText('sbx.command_failed')).not.toBeInTheDocument()
+  })
+})
+
+describe('BlockedLogPanel — «Разрешить и запомнить» (FR-PRF-15)', () => {
+  it('подаёт правило и дописывает хост в network.extraAllow профиля', async () => {
+    const user = userEvent.setup()
+    mockBase({ profiles: [profileView()] })
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation('op-allow-remember'))
+    const update = vi
+      .spyOn(api, 'updateProfile')
+      .mockResolvedValue(profileView(['example.com:443']))
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    expect(row).not.toBeNull()
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Разрешить и запомнить',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('sbxstudio-probe-net', {
+        decision: 'allow',
+        resources: ['example.com:443'],
+      }),
+    )
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        'probe-profile',
+        expect.objectContaining({
+          id: 'probe-profile',
+          image: 'opencode',
+          network: { extraAllow: ['example.com:443'] },
+        }),
+      ),
+    )
+    expect(
+      await screen.findByText(
+        'Хост example.com:443 разрешён и запомнен в профиле — правило действует при каждом запуске.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('выключена без профиля и объясняет, что запоминать негде', async () => {
+    mockBase({ profiles: [] })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    const button = within(row as HTMLElement).getByRole('button', {
+      name: 'Разрешить и запомнить',
+    })
+    await waitFor(() => expect(button).toBeDisabled())
+    expect(button).toHaveAttribute(
+      'title',
+      'Песочница создана вне профиля — запомнить правило негде',
+    )
+  })
+
+  it('не дублирует хост: уже запомненный показывает «Уже запомнено»', async () => {
+    mockBase({ profiles: [profileView(['example.com:443'])] })
+    const update = vi.spyOn(api, 'updateProfile')
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    const button = await within(row as HTMLElement).findByRole('button', {
+      name: 'Уже запомнено',
+    })
+    expect(button).toBeDisabled()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('ошибка запоминания не откатывает разрешение песочницы', async () => {
+    const user = userEvent.setup()
+    mockBase({ profiles: [profileView()] })
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation('op-allow-remember'))
+    vi.spyOn(api, 'updateProfile').mockRejectedValue(
+      new ApiError(400, {
+        code: 'request.invalid',
+        params: {},
+        technical: 'bad request',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Разрешить и запомнить',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('sbxstudio-probe-net', {
+        decision: 'allow',
+        resources: ['example.com:443'],
+      }),
+    )
+    expect(
+      await screen.findByText(
+        /Правило для песочницы разрешено, но в профиль не записано/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Не удалось запомнить хост в профиле'),
+    ).toBeInTheDocument()
   })
 })

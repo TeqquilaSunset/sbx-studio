@@ -88,6 +88,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resources
+         * @description Ресурсы машины и сумма по работающим песочницам; без sbx `used` = null.
+         */
+        get: operations["resources_api_v1_system_resources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/exit": {
         parameters: {
             query?: never;
@@ -5004,6 +5024,19 @@ export interface components {
             tail?: string[];
         };
         /**
+         * MachineResources
+         * @description Возможности машины: число процессоров и физическая память в байтах.
+         *
+         *     ``memoryBytes`` — ``None``, если ОС не дала объём памяти; процессоры —
+         *     число, 0 если неизвестно.
+         */
+        MachineResources: {
+            /** Cpus */
+            cpus: number;
+            /** Memorybytes */
+            memoryBytes?: number | null;
+        };
+        /**
          * McpAuthBody
          * @description Тело POST /mcp/servers/{name}/auth: области доступа для этой авторизации.
          */
@@ -5639,6 +5672,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5784,6 +5818,19 @@ export interface components {
             unreadableFiles?: components["schemas"]["UnreadableProfileFile"][];
         };
         /**
+         * ProfileNetwork
+         * @description Сеть профиля: дополнительные разрешения, выданные с «запомнить» (5.3).
+         *
+         *     `extraAllow` — хосты, которые профиль разрешает при каждом запуске
+         *     (правило песочницы действует до её пересоздания, а профиль выдаёт его
+         *     снова). Список может быть пустым; существующие профили без блока читаются
+         *     как пустой список.
+         */
+        ProfileNetwork: {
+            /** Extraallow */
+            extraAllow?: string[];
+        };
+        /**
          * ProfilePolicyView
          * @description Политика в составе профиля управления с пометкой источника.
          */
@@ -5842,6 +5889,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5885,6 +5933,7 @@ export interface components {
             /** Imageversion */
             imageVersion?: string | null;
             sandbox?: components["schemas"]["ProfileSandbox"];
+            network?: components["schemas"]["ProfileNetwork"];
             /** Provider */
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
@@ -5898,6 +5947,10 @@ export interface components {
         /**
          * ProfileResources
          * @description Ресурсы песочницы; `None` — значения по умолчанию `sbx`.
+         *
+         *     Порядок источников при запуске (T-3.14.13): профиль → ресурсы образа →
+         *     настройка приложения `defaultResources` → умолчание `sbx`; каждое поле
+         *     выбирается независимо (`launch.plan.effective_resources`).
          */
         ProfileResources: {
             /** Cpus */
@@ -7597,6 +7650,14 @@ export interface components {
             warnings?: components["schemas"]["Issue"][];
         };
         /**
+         * SystemResources
+         * @description Ответ ``GET /api/v1/system/resources``: машина и занятость.
+         */
+        SystemResources: {
+            machine: components["schemas"]["MachineResources"];
+            used?: components["schemas"]["UsedResources"] | null;
+        };
+        /**
          * SystemStatus
          * @description Состояние ядра для каркаса интерфейса (FR-APP-04).
          */
@@ -7871,6 +7932,18 @@ export interface components {
             code: string;
         };
         /**
+         * UsedResources
+         * @description Сумма ресурсов работающих песочниц и их число.
+         */
+        UsedResources: {
+            /** Cpus */
+            cpus: number;
+            /** Memorybytes */
+            memoryBytes: number;
+            /** Sandboxes */
+            sandboxes: number;
+        };
+        /**
          * ValidateOut
          * @description Результат проверки: ошибки в ``issues``, предупреждения — в ``warnings``.
          */
@@ -8064,6 +8137,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+        };
+    };
+    resources_api_v1_system_resources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemResources"];
                 };
             };
         };
